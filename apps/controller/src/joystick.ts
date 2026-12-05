@@ -3,7 +3,8 @@
 /** Stick radius in CSS px (UI size, not a game number). */
 const RADIUS_PX = 56;
 const DEAD = 0.12;
-const SEND_EVERY_MS = 50; // 20 Hz
+/** Minimum gap between two sends (the protocol allows 20/s). A change goes out at once if the gap has passed. */
+const SEND_EVERY_MS = 50;
 
 export class Joystick {
   private pointerId: number | null = null;
@@ -13,7 +14,8 @@ export class Joystick {
   private y = 0;
   private lastX = 0;
   private lastY = 0;
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private lastSentAt = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly zone: HTMLElement,
@@ -61,7 +63,7 @@ export class Joystick {
     this.base.classList.add('active');
     this.x = 0;
     this.y = 0;
-    this.timer = setInterval(() => this.flush(), SEND_EVERY_MS);
+    this.lastSentAt = 0;
   }
 
   private move(event: PointerEvent): void {
@@ -84,6 +86,7 @@ export class Joystick {
       this.x = dx / RADIUS_PX;
       this.y = dy / RADIUS_PX;
     }
+    this.flush();
   }
 
   private up(event: PointerEvent): void {
@@ -93,21 +96,35 @@ export class Joystick {
   }
 
   private finish(): void {
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
+    this.timer = undefined;
     this.x = 0;
     this.y = 0;
     this.lastX = 0;
     this.lastY = 0;
+    this.lastSentAt = performance.now();
     this.send(0, 0);
     this.rest();
   }
 
+  /**
+   * Send the current value now when it changed and 50 ms have passed since the last send (leading edge);
+   * otherwise arm one trailing send for the end of the window, so the last value is never lost.
+   */
   private flush(): void {
+    this.timer = undefined;
+    if (this.pointerId === null) return;
     const x = Math.round(this.x * 100) / 100;
     const y = Math.round(this.y * 100) / 100;
     if (x === this.lastX && y === this.lastY) return;
+    const wait = this.lastSentAt + SEND_EVERY_MS - performance.now();
+    if (wait > 0) {
+      this.timer ??= setTimeout(() => this.flush(), wait);
+      return;
+    }
     this.lastX = x;
     this.lastY = y;
+    this.lastSentAt = performance.now();
     this.send(x, y);
   }
 }

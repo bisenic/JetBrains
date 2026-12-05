@@ -4,6 +4,7 @@ import {
   encodeGlyph,
   Ev,
   type CharacterId,
+  type DrawingRejection,
   type ConnectionStatus,
   type MePayload,
   type ModeId,
@@ -142,11 +143,18 @@ const pad = new DrawPad(padEl, {
   onSubmit: onDrawn,
 });
 
+const REJECTION_TEXT: Record<DrawingRejection, string> = {
+  empty: 'Draw a shape!',
+  too_few_points: 'Draw a shape!',
+  too_many_strokes: 'Too many strokes!',
+  too_small: 'Draw bigger!',
+};
+
 function onDrawn(strokes: Stroke[]): void {
   // A tiny scribble would be stretched to full size by `encodeGlyph`, so it is rejected here, on raw strokes.
   const rejected = checkDrawing(strokes, { width: padEl.clientWidth, height: padEl.clientHeight }, event.drawing);
   if (rejected) {
-    if (rejected === 'too_small') showPopup('Draw bigger!', 'fizzle');
+    showPopup(REJECTION_TEXT[rejected], 'fizzle');
     return;
   }
   const glyph = encodeGlyph(strokes, event.drawing.pointsPerStroke);
