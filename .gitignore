@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vite/
+*.log
+.DS_Store
+.idea/workspace.xml
+.idea/shelf/
+data/runtime/
+.env

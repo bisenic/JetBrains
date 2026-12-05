@@ -1,0 +1,257 @@
+# Syntax Brawl: Game Design
+
+> Working title. Booth party game for the JetBrains Air hackathon.
+> Phones are controllers, one big screen is the stage, a round lasts at most 2 minutes.
+
+## 1. One-line pitch
+
+**Draw code symbols on your phone to cast them as attacks in a 3D arena.** Draw a `λ` and it flies across
+the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you get a red
+**`Syntax error!`** instead.
+
+## 2. Core loop (what a player does)
+
+1. Scan the QR code on the big screen. No app, no account.
+2. Pick 1 of 3 random characters (characters are unique within a match).
+3. Vote for a game mode (3 options, 10 s).
+4. Play a round of at most 120 s: move, draw, fire.
+5. Results, plus a 5 s "Did you know?" card with a real JetBrains IDE tip. Then the next round.
+
+## 3. Phone controller (landscape)
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  [HP ███████░░]   Kodee        λ x2           ⏱ 1:12         │
+│                                                              │
+│   ( joystick )     ┌──────── draw area ────────┐   ( FIRE )  │
+│      left          │        faint hint: λ      │    right    │
+│      thumb         │  draw ANYWHERE in the box │   grey when │
+│                    └───────────────────────────┘    empty    │
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **Left:** virtual joystick (movement). The character faces its movement direction.
+- **Center:** empty drawing square. A **faint hint** of the current target shape sits in the middle.
+  The shape may be drawn anywhere and at any size inside the square, because recognition normalizes
+  position and scale. After each drawing the canvas clears and the score pops up (`87!`).
+- **Right:** FIRE button.
+  - Grey: nothing loaded.
+  - **STACK** attacks show `x3`.
+  - **BURST** attacks show an ammo strip (`▶ ▶ ▷`) that empties shot by shot.
+  - **Hold to auto-fire:** BURST attacks fire one shot every `intervalMs` while the button is held.
+    STACK attacks fire one charge per tap.
+- **Aim:** soft auto-aim. The shot goes to the nearest enemy inside a 60° cone in the facing direction,
+  and straight ahead if there is none. Players look at the phone while drawing, so aiming must be forgiving.
+- **iOS:** can't lock orientation from a web page, so show a "rotate your phone" overlay. Can't vibrate.
+  Audio starts only after a tap. Disable pinch-zoom and pull-to-refresh.
+
+## 4. Drawing rules
+
+- **Every shape takes at most 2 strokes.** (`>>>` is the only exception: it is a boost shape with 3 tiny
+  strokes, and you can drop it if it plays badly.)
+- **More complex shape = stronger attack.** Each shape has a complexity tier:
+
+| Tier | What | Damage range (per hit, before accuracy) |
+|------|------|------------------------------------------|
+| T1 | 1 simple stroke (`~`, `Σ`, `✓`) | 8 – 14 |
+| T2 | 1 complex stroke or 2 simple ones (`λ`, `<-`, `&`, `{}`, `!`) | 12 – 20 |
+| T3 | 2 complex strokes (boost shapes: `?.`, `go`, `$`, `∅`, `@`...) | 16 – 28 |
+
+- **Accuracy 0–100** comes from the shape recognizer (see §8).
+  - `< 40` → **fizzle**: nothing is loaded and `Syntax error!` pops over the character on the big screen.
+  - `40–100` → damage = `lerp(min, max, (acc − 40) / 60)`.
+  - `100` (≥ 95) → `0 warnings!` pop + small bonus (+10% dmg).
+- The thresholds are configurable per event (`difficulty: kids | normal | hard`).
+
+## 5. Attack types
+
+| Type | One drawing gives | FIRE button | Example |
+|------|-------------------|-------------|---------|
+| **STACK** | 1 charge. Draw again to stack up to `maxStack`. | Shows `xN`. One tap = one charge. | `λ x3` |
+| **BURST** | N projectiles at once (an ammo clip). | Ammo strip empties per shot. Hold = auto-fire. | `>>` → 2 × `>` |
+
+- Loaded attacks form a **FIFO queue** per player, capped at `maxLoaded` per character.
+  A boost shape and the base shape can sit in the queue together.
+- Every attack does **some damage + one bonus effect**. Each effect must be understandable after seeing it once.
+
+## 6. Characters
+
+All characters are **chibi humanoids** (big head, short body) on **one shared skeleton**, so they share
+one animation set (idle, run, cast, hit, death, victory). Each one is clearly recognizable through
+silhouette, colours and props. A colored ring under the feet and a floating name tag identify each player.
+
+> Licensing: **Ferris** is CC0 (public domain). **Go gopher** is CC BY 4.0, so credit Renee French on the
+> credits screen. **Kodee** follows the official Kotlin mascot guidelines (assets on kotlinlang.org).
+> The other characters are original designs inspired by the JetBrains IDE they represent.
+
+Stats are starting values: tune them in `data/characters.json`, not in code.
+
+---
+
+### 6.1 Kodee: Kotlin / IntelliJ IDEA (all-rounder)
+HP 100 · speed 1.0 · maxLoaded 3
+
+| | Shape | Strokes / tier | Type | Damage | Effect |
+|-|-------|----------------|------|--------|--------|
+| Base | `λ` **Lambda Boomerang** | 2 / T2 | STACK ×3 | 12–20 per pass | Flies to max range and **comes back to Kodee**, hitting on the way out **and** back. On the return pass it pulls the enemy ~1 m toward Kodee. |
+| Boost | `?.` **Safe Call** | 2 / T3 | STACK ×1 | 16–28 | Boomerang. If it hits, Kodee gets a **shield** that absorbs the next hit (3 s). |
+
+3D morph: purple `λ` spinning flat like a boomerang, with a trail.
+Tip card: *"Kotlin lambdas: IntelliJ IDEA can convert anonymous classes to lambdas with Alt+Enter."*
+
+### 6.2 Gopher: Go / GoLand (grabber)
+HP 110 · speed 0.95 · maxLoaded 2
+
+| | Shape | Strokes / tier | Type | Damage | Effect |
+|-|-------|----------------|------|--------|--------|
+| Base | `<-` **Channel Pull** | 2 / T2 | STACK ×2 | 12–20 | Hook: the hit enemy is **pulled right next to Gopher**. |
+| Boost | `go` **Goroutines** | 2 / T3 | BURST ×3 | 6–10 each | Each shot releases a **mini gopher** that runs to the nearest enemy and bites. |
+
+3D morph: blue `<-` turns into a stretching cable or pipe with a grabber.
+Tip: *"GoLand: Ctrl+Alt+B jumps to an interface's implementations."*
+
+### 6.3 Ferris: Rust / RustRover (tank)
+HP 150 · speed 0.8 · maxLoaded 2
+
+| | Shape | Strokes / tier | Type | Damage | Effect |
+|-|-------|----------------|------|--------|--------|
+| Base | `&` **Borrow** | 1 / T2 | STACK ×2 | 14–22 | **Steals one loaded charge or shot** from the hit enemy into Ferris's queue. If the enemy had none, it is slowed by 30% for 1.5 s. |
+| Boost | `?` **Try Operator** | 2 / T3 | STACK ×1 | 0 + reflect | For 2 s, the **next projectile that hits Ferris is reflected** back to its owner at full damage. |
+
+3D morph: orange `&` becomes a snapping crab claw.
+Tip: *"RustRover shows inferred types inline, so you can see what the borrow checker sees."*
+
+### 6.4 Leo: C/C++ / CLion (pusher)
+HP 100 · speed 1.0 · maxLoaded 2 clips
+
+| | Shape | Strokes / tier | Type | Damage | Effect |
+|-|-------|----------------|------|--------|--------|
+| Base | `>>` **Bit Shift** | 2 / T2 | BURST ×2 | 8–14 each | Each `>` **shifts** (knocks back) the target 1.5 m. |
+| Boost | `>>>` **Unsigned Shift** | 3 / T3 | BURST ×3 | 10–16 each | Same, with 2.5 m knockback. Pushing someone into a wall stuns them for 0.5 s. |
+
+3D morph: small glowing chevrons (`>`) flying in a line.
+Tip: *"CLion: Shift+F6 renames a symbol across the whole project."*
+
+### 6.5 Py: Python / PyCharm (snake charmer, homing)
+HP 90 · speed 1.05 · maxLoaded 3
+
+| | Shape | Strokes / tier | Type | Damage | Effect |
+|-|-------|----------------|------|--------|--------|
+| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy, then poisons it for 2 dmg/s over 3 s. |
+| Boost | `@` **Decorator Trap** | 1 / T3* | STACK ×1 | 25 | Places a **coiled snake trap** on the ground (6 s). The first enemy to step on it is bitten and **rooted** for 1 s. |
+
+\* `@` is one stroke but complex, so it counts as T3.
+3D morph: a little green-yellow snake slithering through the air.
+Tip: *"PyCharm: Ctrl+Alt+L reformats your code to PEP 8."*
+
+### 6.6 Storm: JS/TS / WebStorm (rapid fire)
+HP 85 · speed 1.15 · maxLoaded 1 clip
+
+| | Shape | Strokes / tier | Type | Damage | Effect |
+|-|-------|----------------|------|--------|--------|
+| Base | `{}` **Callback Bolts** | 2 / T2 | BURST ×6, hold = 150 ms | 4–7 each | Lightning bolts. Each hit **chains** to a second enemy within 2 m for half damage. |
+| Boost | `$` **Template Storm** | 2 / T3 | BURST ×10, hold = 120 ms | 5–8 each | Bigger bolts with the same chain effect. |
+
+3D morph: cyan `{ }` crackling lightning.
+Tip: *"WebStorm: Alt+Enter on a string → convert to template literal."*
+
+### 6.7 Grip: SQL / DataGrip (shotgun + walls)
+HP 110 · speed 0.95 · maxLoaded 2
+
+| | Shape | Strokes / tier | Type | Damage | Effect |
+|-|-------|----------------|------|--------|--------|
+| Base | `Σ` **SELECT SUM()** | 1 / T1 | STACK ×2 | 5 pellets × 4–7 | **Shotgun cone** with small knockback. The closer you are, the more pellets hit. |
+| Boost | `∅` **TRUNCATE Wall** | 2 / T3 | STACK ×1 | 10 on spawn | Raises a **wall** (a 3 m "table") in front of Grip for 5 s that blocks projectiles. |
+
+3D morph: pellets become tiny database cylinders, and the wall is a spreadsheet-like slab.
+Tip: *"DataGrip: Ctrl+Enter runs the statement under the caret."*
+
+### 6.8 Idea: IntelliJ IDEA inventor, lightbulb head (support / control)
+HP 95 · speed 1.0 · maxLoaded 2
+
+| | Shape | Strokes / tier | Type | Damage | Effect |
+|-|-------|----------------|------|--------|--------|
+| Base | `!` **Inspection Flash** | 2 / T2 | STACK ×2 | 10–15 | Cone flash. Hit enemies are **blinded** for 1.5 s: **their FIRE button greys out on their phone**. |
+| Boost | `✓` **Quick-Fix** | 1 / T3* | STACK ×1 | 0 | **Heals 25 HP** to Idea (and to teammates within 3 m in team modes). |
+
+\* treated as T3 for its effect value.
+3D morph: a lightbulb flash wave, and a green checkmark burst for the heal.
+Tip: *"Alt+Enter is the most useful shortcut in every JetBrains IDE: it shows quick-fixes."*
+
+---
+
+**Optional 9th, if time allows:** *Rider* (C#/.NET, game-dev knight). Base `C` sword-arc melee with
+knockback, boost `[]` "Attribute" shield wall.
+
+### Character selection
+- With 8 characters and at most 6 players per match, each new player is offered **3 random characters
+  not taken yet** in that match. Pick within 10 s or one is auto-picked.
+- A late joiner gets 3 from the remaining pool. If fewer than 3 are free, show what is left.
+
+## 7. Arena boosts (pickups)
+
+Glowing IDE icons spawn every ~15 s at random spots. Walking over one gives the effect:
+
+| Pickup | Effect |
+|--------|--------|
+| **Refactor** | Your target shape switches to your **boost shape** for 15 s (the hint on the phone changes). |
+| **Code Completion** | For your next 2 drawings the shape is **half pre-drawn**, and accuracy gets a +20 floor. |
+| **Multi-cursor** | Your next shot fires **×3** in a small fan. |
+| **Ctrl+Z** | Undo all damage you took in the last 3 s. |
+| **Debugger** | Reveals HP bars of all enemies and shows the lowest-HP target with a red marker for 8 s. |
+
+On pickup, the big screen shows the real shortcut (*"Multi-cursor: Alt+Click in any JetBrains IDE"*).
+
+## 8. Shape recognition
+
+- **Algorithm:** `$Q` / `$P` point-cloud recognizer (Vatavu, Anthony, Wobbrock).
+  - It is multistroke, and stroke order and direction don't matter.
+  - Resampling plus translate-to-centroid plus scale normalization give **position and size invariance**.
+  - It is **not** rotation invariant (good: `<-` ≠ `->`, `>>` ≠ `<<`).
+- **Score:** distance to the player's **current target template** → 0–100 via a calibrated curve.
+  If the drawing is closer to *another* shape of the same character, cap the score at 50.
+- **Rejections:** bounding box < 15% of the canvas, too many strokes (> 3), or too few points.
+- **Templates:** each team member draws each shape 5–10× on a phone in the `/calibrate` page.
+  The results are saved as JSON in `data/templates/`.
+- The **same TypeScript module** runs on the phone (instant feedback) and on the server (authoritative score).
+
+## 9. Drawn glyph → big screen → 3D
+
+1. The phone sends the strokes **normalized to 0–1 within the drawing's bounding box**, resampled to
+   ~32 points per stroke and quantized to 0–255 (about 100 bytes per glyph).
+2. The server stores it as a `glyph` and sends it **once** to the screen. Projectiles in the snapshots
+   only reference `glyphId`.
+3. **MVP:** the screen renders the glyph **exactly as drawn** as a glowing neon line in the player's
+   colour. While loaded it floats above the character's head (`x2`); when fired it flies as the projectile.
+4. **Polish (phase 3, documented now, built later):** right after firing, the neon glyph **morphs into a
+   3D object** (dissolve + particles, about 0.2 s): `~` → snake, `λ` → boomerang, `&` → crab claw,
+   `>` → chevrons, `{}` → lightning. **On hit:** an impact effect (sparks, a damage number, a short
+   camera shake on big hits). **At max range:** the projectile fades and dissolves. No hit effect.
+
+## 10. Game modes (pick 3 random for the vote; max 120 s each)
+
+| Mode | Players | Late join | Win condition |
+|------|---------|-----------|---------------|
+| **Deathmatch** | 2–6 FFA | ✅ (2 s spawn shield) | Most KOs when time runs out. Respawn after 3 s. |
+| **Production Bug** | 3–6 | ❌ (queue) | Last round's winner is the **Bug**: 2× size, +60% HP. Everyone else teams up against it. Max 3 reigns, then Hall of Fame. |
+| **Merge Conflict** | 4–6, 2 teams | ✅ (joins the smaller team) | The team with the most KOs wins. |
+| **Bug Swarm** | 1–6 co-op | ✅ | Survive waves of bug enemies, with a shared team score. Good for kids and strangers. |
+
+- **Queue:** players who can't join yet see their position and a countdown, plus a **practice mode**
+  where they draw their character's shapes and see their scores.
+- Between rounds: results (5 s) → tip card (5 s) → vote (10 s) → character pick (10 s).
+
+## 11. Booth / operator features
+
+- One command or double-click starts everything (`start.command` / `start.bat` → `pnpm start`), then
+  opens the big screen in fullscreen with a big QR code.
+- **Attract mode:** while nobody is playing, the screen loops bots fighting, shows the QR code and the
+  rule in one line: *"Scan · Draw code · Smash"*.
+- `/admin` (PIN):
+  - event name, difficulty, round length, enabled modes and characters, prize thresholds;
+  - **Reset** (soft = end round, hard = wipe the leaderboard);
+  - live stats: players today, rounds, average accuracy, top 10;
+  - CSV export (nickname, best score, optional email for the raffle).
+- The state survives crashes. The server snapshots to disk every 2 s and on round end, and restores on start.
+  Phones auto-reconnect with their token.
+- **Offline mode:** everything runs on the booth laptop over its own hotspot. No internet needed.

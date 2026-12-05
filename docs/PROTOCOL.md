@@ -1,0 +1,102 @@
+# Network protocol (contract)
+
+> **Source of truth.** `packages/shared/src/protocol.ts` must match this file.
+> Agents must NOT change message shapes without a human approving it. Propose the change in the PR description.
+
+Transport: **Socket.IO** (WebSocket with automatic reconnect). One Node server serves:
+- `/`: phone controller (Vite build)
+- `/screen`: big screen (Vite build, Three.js)
+- `/admin`: operator panel
+- `/calibrate`: template recording tool (dev only)
+
+Socket.IO rooms: `screen`, `players`, `admin`.
+Coordinates: arena plane **x/z in metres**, origin at the centre, y is up.
+Time: server ms (`Date.now()`). The server sends `serverTime` so clients can compute an offset.
+
+## Shared types
+
+```ts
+type PlayerId = string;           // short id, e.g. "p7"
+type CharacterId = 'kodee'|'gopher'|'ferris'|'leo'|'py'|'storm'|'grip'|'idea';
+type ModeId = 'deathmatch'|'production_bug'|'merge_conflict'|'bug_swarm';
+type ShapeId = 'lambda'|'safe_call'|'chan'|'go'|'amp'|'try'|'shr'|'ushr'
+             |'tilde'|'at'|'braces'|'dollar'|'sigma'|'empty_set'|'bang'|'check';
+type AttackKind = 'stack'|'burst';
+
+/** Strokes normalized to 0..1 inside the drawing's own bounding box,
+ *  ~32 points per stroke, each coordinate quantized to 0..255. Max 3 strokes. */
+type Glyph = { strokes: number[][] }; // each stroke = [x0,y0,x1,y1,...] (uint8 values)
+
+type Phase = 'attract'|'vote'|'pick'|'playing'|'results'|'tip';
+```
+
+## Phone → server
+
+| Event | Payload | Notes |
+|-------|---------|-------|
+| `join` | `{ name: string, token?: string }` | `token` from localStorage → resume the same player |
+| `pickCharacter` | `{ id: CharacterId }` | must be one of the offered ones |
+| `vote` | `{ mode: ModeId }` | |
+| `input` | `{ x: number, y: number }` | joystick −1..1, sent ≤ 20/s, **volatile** |
+| `draw` | `{ glyph: Glyph, localScore: number }` | the server re-scores; the server score is authoritative |
+| `fireDown` | `{}` | STACK: fires 1 charge. BURST: fires and starts auto-fire |
+| `fireUp` | `{}` | stops auto-fire |
+| `practiceDraw` | `{ glyph: Glyph }` | queue/practice mode, returns `practiceResult` |
+
+## Server → phone
+
+| Event | Payload |
+|-------|---------|
+| `welcome` | `{ id: PlayerId, token: string, color: string, serverTime: number }` |
+| `phase` | `{ phase: Phase, endsAt: number, mode?: ModeId }` |
+| `offer` | `{ characters: CharacterId[] }` (1–3) |
+| `voteStart` | `{ modes: ModeId[], endsAt: number }` |
+| `queue` | `{ position: number, startsAt: number }` |
+| `me` | `{ hp, maxHp, character, targetShape: ShapeId, loaded: LoadedAttack[], blindedUntil?: number, boostUntil?: number }`, sent on change, ≤ 10/s |
+| `drawResult` | `{ shape: ShapeId, score: number, fizzle: boolean }` |
+| `practiceResult` | `{ shape: ShapeId, score: number }` |
+| `roundEnd` | `{ rank: number, kos: number, bestScore: number, tip: string }` |
+
+```ts
+type LoadedAttack = { shape: ShapeId, kind: AttackKind, glyphId: string,
+                      charges: number /* STACK: xN, BURST: shots left */, maxCharges: number };
+```
+
+## Server → screen
+
+| Event | Payload |
+|-------|---------|
+| `config` | `{ eventName, joinUrl, arena: string }` |
+| `phase` | same as the phone |
+| `lobby` | `{ players: {id,name,color,character?}[], votes?: Record<ModeId, number> }` |
+| `glyph` | `{ id: string, playerId: PlayerId, glyph: Glyph, shape: ShapeId, color: string }`, sent **once** per drawing |
+| `snapshot` | 20/s, see below |
+| `fx` | `{ type: 'hit'|'ko'|'perfect'|'fizzle'|'pickup'|'reflect'|'heal'|'stun', x, z, playerId?, value?, text? }` |
+| `roundEnd` | `{ ranking: {id,name,character,kos,score}[] }` |
+
+```ts
+type Snapshot = {
+  t: number;
+  timeLeft: number;
+  players: { id, x, z, rot, hp, maxHp, character, color, state: 'alive'|'dead'|'shielded',
+             loaded: { glyphId: string, charges: number }[] }[];
+  projectiles: { id, glyphId, shape: ShapeId, x, z, rot, ownerId }[];
+  pickups: { id, type, x, z }[];
+  traps: { id, type, x, z, ownerId }[];   // Py's @, Grip's wall
+};
+```
+
+The screen interpolates between the last two snapshots (render ~100 ms behind) for smooth motion.
+
+## Admin (HTTP, PIN in header `x-admin-pin`)
+
+- `GET /api/admin/stats` → `{ playersToday, rounds, avgAccuracy, top: [...] }`
+- `GET/PUT /api/admin/config` → the `event.json` contents
+- `POST /api/admin/reset` with `{ hard: boolean }`
+- `GET /api/admin/export.csv`
+
+## Persistence
+
+- `data/runtime/state.json`: written atomically (write tmp + rename) every 2 s and on round end.
+  Holds players (token → name, stats), the leaderboard and the current phase.
+- On boot: load state.json. Interrupted rounds restart at the lobby, but players and the leaderboard are kept.

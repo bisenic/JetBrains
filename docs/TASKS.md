@@ -1,0 +1,151 @@
+# Agent task cards
+
+Each card = one Air session = one git worktree/branch (`feat/<id>-<slug>`).
+Paste the **Prompt** into the agent. Before finishing, every agent must run `pnpm typecheck && pnpm test`.
+A human reviews the diff in the IDE, comments on lines, and merges to `main`. Then add a line to `docs/AIR_LOG.md`.
+
+Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Model** = recommended.
+
+---
+
+## Phase 0: foundation
+
+### T0: Monorepo scaffold · Owner A · Model Fable 5.2
+**Prompt:**
+> Read `AGENTS.md`, `docs/GAME_DESIGN.md` and `docs/PROTOCOL.md`. Create a pnpm-workspaces TypeScript monorepo
+> with this layout: `packages/shared`, `apps/server` (Node 22, Express + Socket.IO, serves the built clients),
+> `apps/controller`, `apps/screen` (Three.js), `apps/admin` (all three Vite apps).
+> Root scripts: `pnpm dev` (server + all Vite dev servers with a proxy to the server), `pnpm build`, `pnpm start`
+> (build + serve everything from one port), `pnpm typecheck`, `pnpm test` (Vitest).
+> The server prints the LAN URL and an ASCII QR code on start. Each app shows a "hello" page that
+> connects to Socket.IO and logs `connected`. TS strict everywhere. Keep dependencies minimal.
+
+**Done when:** `pnpm i && pnpm dev` works. A phone on the same Wi‑Fi opens the controller and the screen shows it connected.
+
+### T1: Shared contract + data · Owner A · Model Fable 5.2 (human reviews line by line!)
+**Prompt:**
+> Implement `packages/shared` exactly per `docs/PROTOCOL.md`: all types, event name constants,
+> typed Socket.IO `ClientToServerEvents`/`ServerToClientEvents` for the phone, screen and admin.
+> Create `data/characters.json` and `data/attacks.json` from `docs/GAME_DESIGN.md` §4–§6 (every character,
+> base + boost shape, kind stack/burst, charges, intervalMs, dmg min/max, tier, speed, range, effect id + params),
+> `data/pickups.json` (§7), `data/modes.json` (§10), `data/event.json` (event name, difficulty, round length,
+> enabled modes/characters, prizes, admin PIN), `data/tips.json` (one tip per character/pickup, Win + Mac shortcut).
+> Add zod (or hand-written) validation and typed loaders. Add glyph helpers: normalize strokes to their
+> bounding box, resample to N points, quantize to uint8, and the inverse.
+
+**Done when:** loaders are unit-tested, and a bad JSON fails loudly on server start.
+
+---
+
+## Phase 1: MVP (parallel)
+
+### T2: Shape recognizer + calibration · Owner C · **run in TWO agents and compare** (Claude vs Junie Lite/Codex)
+**Prompt:**
+> In `packages/shared/src/recognizer/` implement the $Q point-cloud recognizer (multistroke; translation + scale
+> invariant, NOT rotation invariant). API: `score(glyph, targetShape, characterShapes, difficulty) → { score: 0..100, fizzle }`
+> per `docs/GAME_DESIGN.md` §4 and §8: lerp damage thresholds, fizzle below 40, cap at 50 if closer to another
+> shape of the same character, reject tiny drawings / >3 strokes / too few points.
+> Templates load from `data/templates/<shape>.json` (multiple samples per shape).
+> Add a `/calibrate` page (in the controller app, dev only): pick a shape, draw it, save the sample via a server
+> endpoint into `data/templates/`, and show the live score against the existing templates.
+> Vitest: synthetic templates, translated and scaled copies must score > 90, other shapes < 50, and runtime < 2 ms per call.
+
+**Done when:** tests pass, and the human picks the better of the two implementations and writes why in AIR_LOG.
+
+### T3: Server core · Owner A · Model Fable 5.2
+**Prompt:**
+> Implement the authoritative game server in `apps/server` per `docs/PROTOCOL.md` and `docs/GAME_DESIGN.md`.
+> Phases: attract → vote → pick → playing → results → tip → loop. Join with a resume token, a unique colour
+> per player, an offer of 3 random untaken characters, and auto-pick after 10 s. A 20 Hz fixed-step simulation:
+> movement on a circular arena with a few obstacles, a loaded-attack FIFO queue (stack vs burst, maxLoaded),
+> `draw` → re-score with the shared recognizer → `drawResult` + `glyph` to the screen, `fireDown`/`fireUp` with
+> burst auto-fire at `intervalMs`, soft auto-aim (nearest enemy within a 60° cone), projectiles with speed/range,
+> collisions, damage, KO + 3 s respawn, a 120 s round timer, `snapshot` 20/s to the screen, `me` on change to the phone.
+> Implement Deathmatch only, and only the effects of Kodee (boomerang return + pull), Leo (knockback), Py (homing +
+> poison) and Ferris (borrow/steal + slow). Keep each effect as a small function in `effects/` registered by effect id.
+
+**Done when:** a Vitest simulation test runs 2 bots through a round. Manual: 2 phones + screen play a round.
+
+### T4: Phone controller · Owner C · Model Opus/Sonnet
+**Prompt:**
+> Implement `apps/controller` per `docs/GAME_DESIGN.md` §3 and `docs/PROTOCOL.md`. Landscape layout: left joystick
+> (pointer events, multitouch safe), centre drawing canvas (draw anywhere, faint hint of the current target shape in
+> the middle, max 3 strokes, auto-submit 350 ms after the last stroke, clear + show the score popup), right FIRE
+> button (grey when empty, `xN` for stack, an ammo strip for burst, hold = `fireDown`/`fireUp`). Also the screens for
+> name entry, character pick (3 cards), mode vote, queue + practice mode, round results + tip, and a "rotate your phone"
+> overlay. Persist the token in localStorage and auto-reconnect. Disable pinch zoom, double-tap zoom and pull-to-refresh.
+> Send input ≤ 20/s as volatile. Must work in iOS Safari and Android Chrome.
+
+**Done when:** tested on a real iPhone and a real Android phone. The token survives a locked screen and a reload.
+
+### T5: Big screen MVP · Owner B · Model Opus/Sonnet
+**Prompt:**
+> Implement `apps/screen` with Three.js per `docs/GAME_DESIGN.md` §9–§11 and `docs/PROTOCOL.md`.
+> A fixed perspective camera at ~40° looking down (Brawl Stars style) that frames the whole arena, with a slight
+> zoom to fit the players. The arena is a floor and obstacles in JetBrains gradient colours. Placeholder characters:
+> a capsule + a sphere head in the player colour, a ring under the feet, a name tag. Snapshot interpolation
+> (render 100 ms behind). Glyphs: on a `glyph` event, build a glowing neon line from the strokes (player colour,
+> bloom). While loaded it floats above the owner's head with `xN`; projectiles render their glyph flying, facing
+> their direction. `fx` events: floating damage numbers, `Syntax error!` (red) and `0 warnings!` (green) pops.
+> HUD: timer, scoreboard, and a big join QR + URL in the corner. Lobby / vote / pick / results screens readable
+> from 10 m (huge text).
+
+**Done when:** it runs at 60 fps on the booth laptop with 6 players + 30 projectiles.
+
+---
+
+## Phase 2: full game
+
+### T6: Remaining characters · Owner A (delegate) · Model Opus
+> Implement the effects for Gopher (pull to self; `go` mini-gopher burst), Storm (chain lightning bolts, burst with hold),
+> Grip (shotgun cone + knockback; `∅` wall that blocks projectiles), Idea (cone blind → the target's phone greys out FIRE via
+> `me.blindedUntil`; `✓` heal), and the boost effects of Kodee (`?.` shield), Ferris (`?` reflect), Leo (`>>>`, wall stun)
+> and Py (`@` trap with root). Each effect is one function plus a unit test.
+
+### T7: Pickups · Owner A (delegate) · Model Sonnet
+> Pickups per GAME_DESIGN §7: spawning, pickup on overlap, effects (Refactor → the target shape becomes the boost shape
+> for 15 s, Code Completion, Multi-cursor, Ctrl+Z damage undo with a 3 s damage history, Debugger reveal).
+> Send `fx: pickup` with the tip text so the screen shows the real shortcut.
+
+### T8: Modes, vote, late join, queue · Owner A · Model Fable 5.2
+> The mode framework per GAME_DESIGN §10: a vote of 3 random enabled modes (ties = random), and Production Bug (last
+> winner is the Bug: 2× scale, +60% HP, max 3 reigns → Hall of Fame), Merge Conflict (2 teams, colours, friendly fire
+> off), Bug Swarm (co-op waves of simple AI bugs, team score). Late join where the mode allows it (2 s spawn shield).
+> Otherwise a queue with position + countdown, and practice mode for queued players.
+
+### T9: Persistence + crash recovery · Owner A (delegate) · Model Sonnet
+> Atomic JSON snapshot of players/tokens/leaderboard/stats every 2 s and on round end (`data/runtime/state.json`).
+> Restore on boot. An interrupted round goes back to the lobby without losing players. Test: kill -9 mid-round, restart,
+> and the phones reconnect into the same identity.
+
+### T10: Admin panel · Owner C · Model Sonnet
+> `apps/admin`: PIN login. Edit `event.json` live (event name, difficulty, round length, enabled modes/characters,
+> prizes). Soft reset / hard reset with confirmation. Live stats (players today, rounds, avg accuracy, top 10),
+> CSV export. A big friendly UI for non-technical staff.
+
+### T11: One-click start + offline · Owner C · Model Sonnet
+> `start.command` (macOS) and `start.bat` (Windows): check Node, install if needed, build once, start, and open the
+> screen fullscreen in the default browser. Pick the LAN IP of the active interface (prefer a hotspot interface).
+> Document the hotspot setup in the README (macOS Internet Sharing / Windows Mobile Hotspot). No internet required at runtime.
+
+### T12: Bots + load test · Owner A (delegate) · Model Sonnet
+> `scripts/bots.ts`: N headless Socket.IO clients that join, pick, vote, move randomly, submit template glyphs with noise,
+> and fire. Report the server tick time and the snapshot size. Also use the bots for the attract mode demo on the screen.
+
+### T13: Models + animations · Owner B · Model Opus
+> Load `.glb` characters from `assets/models/` (fallback to placeholders if missing), share one AnimationMixer setup
+> (idle/run/cast/hit/death/victory, crossfade 0.15 s), drive the animations from the snapshot state and the fx events,
+> and tint/outline in the player colour.
+
+---
+
+## Phase 3: polish
+
+### T14: Glyph → 3D morph + FX · Owner B · Model Opus
+> Per GAME_DESIGN §9 step 4: after firing, the neon glyph dissolves into a 3D projectile object for its shape
+> (snake, boomerang, crab claw, chevrons, lightning, pellets...) in 0.2 s with particles. Impact effect on hit,
+> fade/dissolve at max range, camera shake on big hits, sounds (Web Audio, start after the first click on the screen).
+
+### T15: Booth juice · Owner C · Model Sonnet
+> Tip cards between rounds from `data/tips.json`, the Hall of Fame wall, an attract-mode loop with bots + a giant QR +
+> the one-line rule "Scan · Draw code · Smash", and an event name banner.
