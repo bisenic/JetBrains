@@ -861,7 +861,7 @@ export class World implements EffectContext {
         color: f.color,
         state: this.stateOf(f),
         ...(f.alive && f.fire.aiming ? { aim: round2(f.fire.aimAngle) } : {}),
-        loaded: f.loaded.map((entry) => ({ glyphId: entry.shots[0]?.glyphId ?? '', charges: entry.shots.length })),
+        loaded: f.loaded.map((entry) => ({ glyphId: entry.shots[0]?.glyphId ?? '', shape: entry.shape, charges: entry.shots.length })),
         ...(f.team !== null ? { team: f.team } : {}),
         ...(f.scale !== 1 ? { scale: f.scale } : {}),
       })),

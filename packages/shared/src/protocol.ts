@@ -216,7 +216,8 @@ export interface SnapshotPlayer {
   state: PlayerState;
   /** Radians, present only while that player is dragging to aim. */
   aim?: number;
-  loaded: { glyphId: string; charges: number }[];
+  /** The FIFO queue, next shot first. `shape` tells the screen which attack fires next (for the aim indicator). */
+  loaded: { glyphId: string; shape: ShapeId; charges: number }[];
   /** Team modes only: 0 or 1. Absent = free for all. */
   team?: number;
   /** Size multiplier, present only when it is not 1 (the Production Bug is 2). */

@@ -68,7 +68,12 @@ type Phase = 'attract'|'vote'|'pick'|'playing'|'results'|'tip';
 Server rules for firing: tap (`fireDown` then `fireUp` without `angle`, shorter than `holdMs`) fires once with auto-aim.
 `fireDown` held longer than `holdMs` with no `aim` = BURST auto-fire at `intervalMs` until `fireUp` (STACK keeps waiting).
 `aim` received = aiming state, no firing until `fireUp`. If `aim` stops for `aimTimeoutMs` the aiming state ends and
-`fireUp` is treated as a tap. All numbers come from `data/event.json`.
+`fireUp` is treated as a tap. A shot fires the moment `fireUp` arrives, not on the next tick. If the attack is still
+cooling down (`intervalMs`), the shot is kept for `bufferMs` and fires as soon as it can; with nothing loaded, or while
+blinded or stunned, it is dropped. Auto-aim picks the nearest enemy the attack can reach (its `geometry` in
+`data/attacks.json`) inside `autoAimConeDeg` around the facing direction.
+The phone decides tap or aimed shot (`tapMs`, `aimDeadZonePx`, `aimDeadZonePct`): a quick press that barely moved is
+sent as a tap even if the thumb slid. All numbers come from `data/event.json` (`fire`).
 | `practiceDraw` | `{ glyph: Glyph }` | queue/practice mode, returns `practiceResult` |
 
 ## Server → phone
@@ -108,7 +113,8 @@ type Snapshot = {
   timeLeft: number;
   players: { id, x, z, rot, hp, maxHp, character, color, state: 'alive'|'dead'|'shielded',
              aim?: number /* radians, present only while that player is dragging to aim */,
-             loaded: { glyphId: string, charges: number }[],
+             loaded: { glyphId: string, shape: ShapeId, charges: number }[] /* FIFO, next shot first; `shape` =
+                        which attack fires next, so the aim indicator never depends on a `glyph` the screen missed */,
              team?: number  /* team modes only: 0 or 1 */,
              scale?: number /* size multiplier, present only when not 1 (Production Bug) */ }[];
   projectiles: { id, glyphId, shape: ShapeId, x, z, rot, ownerId }[];

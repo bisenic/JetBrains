@@ -442,3 +442,17 @@ describe('firing rules: nothing the player asks for is swallowed', () => {
     expect(world.projectiles).toHaveLength(1);
   });
 });
+
+describe('snapshot: the next attack', () => {
+  it('names the shape of every loaded entry, next shot first, so the screen can draw the real aim indicator', () => {
+    const { world } = makeWorld();
+    place(world, 'k', 'kodee', 0);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.load('k', GLYPH, 'safe_call', 80, false);
+    expect(world.snapshot(0).players[0]?.loaded).toEqual([
+      { glyphId: 'g1', shape: 'lambda', charges: 2 },
+      { glyphId: 'g3', shape: 'safe_call', charges: 1 },
+    ]);
+  });
+});

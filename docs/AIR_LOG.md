@@ -59,12 +59,11 @@ One line per significant agent task. This is the source for the Air walkthrough 
   Windows (start, quit, hard kill → server gone after 11 s, reuse of `pnpm dev`); `start.bat` end to end.
 - **Not checked:** FIRE with a real thumb (no Chrome on this machine for touch emulation, no phone); `start.command`
   on a Mac; boost attacks in live play (nothing gives a boost until pickups, T7).
-- **Open for the human:** proposed, not made: `shape` on `snapshot.players[].loaded[]`, so a screen that connects
-  mid-round knows the next attack (today it learns it from `glyph`, sent once; until then it draws no indicator);
-  PROTOCOL.md wording for the firing rules (buffered shots, `tapMs`) is not updated. Godot export presets are not
-  done (no export templates installed). Persistence (T9) does not exist yet, so "save state on exit" is only the
-  shutdown path it will hook into.
-- **Human reviewed / changed:** _(add)_
+- **Open:** Godot export presets are not done (no export templates installed). Persistence (T9) does not exist yet,
+  so "save state on exit" is only the shutdown path it will hook into.
+- **Human reviewed / changed:** approved two protocol changes after the READY message: `shape` on
+  `snapshot.players[].loaded[]` (a screen that connects mid-round now knows the next attack) and the new wording of
+  the firing rules in PROTOCOL.md. Then asked for the merge into `main` and the push. _(add: phone test notes)_
 
 ## Agent comparison: T2 recognizer
 
