@@ -1,0 +1,145 @@
+/* The tester's panel (playground.ts). Only on a server that has the playground. */
+
+.pg-available .hud {
+  padding-right: 62px; /* room for the button */
+}
+
+.pg-toggle {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 5px);
+  right: calc(env(safe-area-inset-right) + 10px);
+  z-index: 50; /* over the "paused" veil, under "rotate your phone" */
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 2px solid var(--panel-2);
+  border-radius: 50%;
+  font-weight: 800;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 1.1rem;
+  line-height: 1;
+  touch-action: manipulation;
+}
+.pg-toggle.open {
+  border-color: var(--green);
+}
+
+.pg-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 10px
+    calc(env(safe-area-inset-left) + 12px);
+  background: rgba(8, 8, 14, 0.94);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.pg-panel[hidden] {
+  display: none;
+}
+
+.pg-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding-right: 52px; /* the toggle sits here */
+}
+.pg-title {
+  font-size: 1.05rem;
+}
+.pg-status {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.pg-note {
+  flex: 1;
+  color: var(--orange);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.pg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.pg-label {
+  flex: none;
+  width: 54px;
+  padding-top: 9px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pg-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pg-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 2px solid var(--panel-2);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.pg-chip:active {
+  background: var(--panel-2);
+}
+.pg-chip:disabled {
+  opacity: 0.3;
+}
+.pg-chip.on {
+  border-color: var(--green);
+  background: var(--panel-2);
+}
+.pg-fighter {
+  padding: 3px 10px 3px 4px;
+  border-color: color-mix(in srgb, var(--card) 45%, var(--panel-2));
+}
+.pg-fighter.on {
+  border-color: var(--card);
+  box-shadow: 0 0 10px -2px var(--card);
+}
+.pg-face {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 7px;
+  pointer-events: none;
+}
+.pg-chip-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+.pg-chip-text small {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.pg-exit {
+  border-color: var(--orange);
+  color: var(--orange);
+}

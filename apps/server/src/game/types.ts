@@ -150,6 +150,10 @@ export interface Projectile {
   returning: boolean;
   /** `travelled` when it turned for home (boomerang speed curve). */
   turnedAtM: number;
+  /** `geometry.lifeMs`: the world time it is gone at, Infinity = no lifetime. */
+  until: number;
+  /** `geometry.bounces` it still has: jumps from a hit target on to the next one. */
+  bouncesLeft: number;
   /** Not a drawing but an item's shot. Its damage is flat: the owner's items do not change it. */
   kind?: 'rocket';
 }

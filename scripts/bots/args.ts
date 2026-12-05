@@ -6,6 +6,8 @@ export interface BotOptions {
   seed: number;
   fireMs: number;
   drawMs: number;
+  /** 1 = the bots' own screen connection starts each round from the lobby; 0 = leave that to the operator (Esc). */
+  start: number;
 }
 
 export const DEFAULT_OPTIONS: BotOptions = {
@@ -15,6 +17,7 @@ export const DEFAULT_OPTIONS: BotOptions = {
   seed: 1,
   fireMs: 900,
   drawMs: 1500,
+  start: 1,
 };
 
 const NUMBER_FLAGS = {
@@ -23,6 +26,7 @@ const NUMBER_FLAGS = {
   '--seed': 'seed',
   '--fire-ms': 'fireMs',
   '--draw-ms': 'drawMs',
+  '--start': 'start',
 } as const;
 
 /** Parses `--count 30 --url ws://host:3000 ...` (also `--count=30`). Throws an Error with a readable message. */

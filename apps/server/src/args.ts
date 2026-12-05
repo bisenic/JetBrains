@@ -1,6 +1,11 @@
-/** Command line of the server: `node dist/server.mjs [--dev] [--port=3000] [--exit-with-screen] [--parent-pid=<pid>] [--log-file=<path>]`. */
+/** Command line of the server: `node dist/server.mjs [--dev] [--playground] [--port=3000] [--exit-with-screen] [--parent-pid=<pid>] [--log-file=<path>]`. */
 export interface ServerArgs {
   dev: boolean;
+  /**
+   * The fighter playground for testers is available (`--playground` or `SB_PLAYGROUND=1`; always in `--dev`).
+   * Never on a booth server: any phone could then end the round.
+   */
+  playground: boolean;
   port: number;
   /** Started by the Godot screen: exit when no screen has been connected for a while (see `ScreenWatch`). */
   exitWithScreen: boolean;
@@ -21,6 +26,7 @@ export function parseServerArgs(argv: readonly string[], env: NodeJS.ProcessEnv 
   const parent = Number(value('parent-pid'));
   return {
     dev: argv.includes('--dev'),
+    playground: argv.includes('--dev') || argv.includes('--playground') || env.SB_PLAYGROUND === '1',
     port,
     exitWithScreen: argv.includes('--exit-with-screen'),
     parentPid: Number.isInteger(parent) && parent > 0 ? parent : undefined,

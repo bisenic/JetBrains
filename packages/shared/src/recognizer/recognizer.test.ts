@@ -38,12 +38,12 @@ describe('$Q cloud', () => {
     expect(mean(cloud?.ys ?? new Float64Array())).toBeCloseTo(0, 9);
   });
 
-  it('keeps a dot: `!` is not `|`', () => {
-    const bang = makeCloud(SYNTHETIC_SHAPES.bang, 32, 0.2);
-    const bar = makeCloud([SYNTHETIC_SHAPES.bang[0] as Stroke], 32, 0.2);
-    if (!bang || !bar) throw new Error('no cloud');
-    expect(cloudMatch(bang, bang)).toBe(0);
-    expect(cloudMatch(bang, bar)).toBeGreaterThan(0.5); // without the dot points it would be ~0
+  it('keeps a dot: `?` is not a bare hook', () => {
+    const mark = makeCloud(SYNTHETIC_SHAPES.try, 32, 0.2);
+    const hook = makeCloud([SYNTHETIC_SHAPES.try[0] as Stroke], 32, 0.2);
+    if (!mark || !hook) throw new Error('no cloud');
+    expect(cloudMatch(mark, mark)).toBe(0);
+    expect(cloudMatch(mark, hook)).toBeGreaterThan(0.5); // without the dot points it would be ~0
   });
 
   it('is zero for the same cloud and ignores stroke order and direction', () => {
@@ -85,17 +85,17 @@ describe('recognizer: synthetic templates', () => {
     }
   });
 
-  // Shapes that are almost the same drawing: `?.` vs `?` (only the dot moves), `$` vs `!` (a bar and a
-  // small mark) and `!` vs `?` (a stroke above a dot). They belong to different characters, so a player is never asked to tell them apart; the
-  // recognizer only has to keep them clearly below the real shape.
+  // Shapes that are almost the same drawing: `?.` vs `?` (only the dot moves), and `||` vs `$` and `λ` (tall,
+  // narrow, two long strokes). They belong to different characters, so a player is never asked to tell them
+  // apart; the recognizer only has to keep them clearly below the real shape.
   // `∞` and `@` are both loops (Air and Py).
   const LOOK_ALIKES = new Set([
     'safe_call:try',
     'try:safe_call',
     'dollar:bang',
     'bang:dollar',
-    'bang:try',
-    'try:bang',
+    'lambda:bang',
+    'bang:lambda',
     'loop:at',
     'at:loop',
     'loop:whirl',
@@ -159,7 +159,7 @@ describe('recognizer: synthetic templates', () => {
     expect(scoreAlone(encodeGlyph(SYNTHETIC_SHAPES.chan), 'chan')).toBeGreaterThan(90);
   });
 
-  it('punishes a missing stroke: a lone `|` is a weak `!`', () => {
+  it('punishes a missing stroke: a lone `|` is a weak `||`', () => {
     const bar = encodeGlyph([SYNTHETIC_SHAPES.bang[0] as Stroke]);
     expect(scoreAlone(bar, 'bang')).toBeLessThan(70);
     expect(scoreAlone(bar, 'bang')).toBeLessThan(scoreAlone(encodeGlyph(SYNTHETIC_SHAPES.bang), 'bang') - 25);

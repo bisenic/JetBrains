@@ -111,7 +111,7 @@ describe('server skeleton', () => {
     expect(await screen.next()).toEqual(lobby);
   });
 
-  it('two phones get character offers and a round reaches the screen', async () => {
+  it('two phones pick, say ready, and the round reaches the screen', async () => {
     const { port } = await start();
     const screen = client('screen', port);
     const phones = [client('phone', port), client('phone', port)];
@@ -121,14 +121,20 @@ describe('server skeleton', () => {
         if (envelope.t === event) return envelope;
       }
     };
+    // The lobby: join, take a fighter, say ready. Then the operator's screen says `start`.
+    const picks = data.event.enabledCharacters.slice(0, 2);
     for (const [i, phone] of phones.entries()) {
       await phone.opened;
       phone.send('join', { name: 'Bot ' + i });
+      await until(phone, 'lobbyState');
+      phone.send('pickCharacter', { id: picks[i] });
+      phone.send('ready', { ready: true });
     }
-    const offers = await Promise.all(phones.map((phone) => until(phone, 'offer')));
-    const picks = offers.map((offer) => (offer.d as { characters: string[] }).characters);
-    phones[0]?.send('pickCharacter', { id: picks[0]?.[0] });
-    phones[1]?.send('pickCharacter', { id: picks[1]?.find((id) => id !== picks[0]?.[0]) });
+    for (;;) {
+      const lobby = (await until(screen, 'lobby')).d as { players: { ready?: boolean }[] };
+      if (lobby.players.filter((p) => p.ready).length === 2) break;
+    }
+    screen.send('start', {});
 
     const snapshot = (await until(screen, 'snapshot')).d as { players: { id: string }[]; timeLeft: number };
     expect(snapshot.players.map((p) => p.id).sort()).toEqual(['p1', 'p2']);
@@ -138,6 +144,18 @@ describe('server skeleton', () => {
     expect((await until(phones[0]!, 'drawResult')).d).toMatchObject({ score: 88, fizzle: false });
     expect((await until(screen, 'glyph')).d).toMatchObject({ playerId: 'p1', id: 'g1' });
     expect((await until(phones[0]!, 'me')).d).toMatchObject({ loaded: [{ charges: expect.any(Number) }] });
+
+    // The operator pauses from the screen; when that screen goes away the round goes on by itself.
+    screen.send('pause', { paused: true });
+    for (;;) {
+      const phase = (await until(phones[1]!, 'phase')).d as { phase: string; paused?: boolean };
+      if (phase.phase === 'playing' && phase.paused) break;
+    }
+    screen.ws.close();
+    for (;;) {
+      const phase = (await until(phones[1]!, 'phase')).d as { phase: string; paused?: boolean };
+      if (phase.phase === 'playing' && !phase.paused) break;
+    }
   });
 
   it('survives garbage and malformed join payloads', async () => {

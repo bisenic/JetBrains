@@ -68,6 +68,23 @@ func http_url(path: String) -> String:
 	return Protocol.http_url(Config.host, path)
 
 
+# --- operator intents (the Esc menu) ---------------------------------------------------
+
+## Ask the server to start the next round from the lobby. It decides whether it can.
+func send_start() -> void:
+	_send(Protocol.START, {})
+
+
+## Ask the server to pause / resume the running round.
+func send_pause(paused: bool) -> void:
+	_send(Protocol.PAUSE, { "paused": paused })
+
+
+## Ask the server to send everybody back to the lobby (ends a running round).
+func send_to_lobby() -> void:
+	_send(Protocol.TO_LOBBY, {})
+
+
 # --- connection ---------------------------------------------------------------------
 
 func _connect() -> void:

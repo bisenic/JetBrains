@@ -24,3 +24,21 @@ Gradle for the Android app needs JDK 21. Set `JAVA_HOME` to it before `pnpm andr
 4. `/orchestrate`: status table and the next batch of tasks.
    `/orchestrate start T0`: worktree + the prompt to paste into a new Air task (run mode **New Local Worktree** or the `../sb-<id>` folder).
    `/orchestrate review T0` → line comments in the Air diff → `/orchestrate merge T0` → `/orchestrate log T0`.
+
+## Playground (testing fighters)
+
+A dev-only round for trying out fighters and attacks: no timer, no player limits, it never ends on its own.
+On a server that has it, every joined phone shows a 🧪 button (top right) that opens the tester panel:
+
+- **Fighter**: switch to any fighter, right where you stand (the same fighter may be played twice).
+- **Mode**: restart the playground in another mode (in Production Bug whoever tapped is the Bug).
+- **Bugs**: let 1 / 5 / 20 Bug Swarm bugs walk in, in any mode, or clear them.
+- **Me**: heal (or respawn now), switch the boost shape on / off, exit to the lobby.
+
+The first action opens the playground from any phase, with everybody who is connected. The big screen needs
+nothing special; its Esc menu (pause, to lobby) works as usual.
+
+The server has the playground when it runs with `--dev` (`pnpm dev`), with `--playground` (`pnpm playground`) or
+`SB_PLAYGROUND=1`, and when the Godot screen starts it **from the editor**. `pnpm start` and an exported screen
+never have it: **the booth must run one of those**, because with the playground any phone can end the round.
+It is plain HTTP (`/api/playground`, see `apps/server/src/playgroundApi.ts`), not part of the WebSocket contract.

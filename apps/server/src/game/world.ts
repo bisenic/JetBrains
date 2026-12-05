@@ -730,7 +730,7 @@ export class World implements EffectContext {
           // A spawn-shielded target stops the shot but takes nothing: no bonus effect either.
           const keep = dealt > 0 || !target.alive ? p.hooks.onHit?.(this, p, target) : undefined;
           if (keep !== 'keep') {
-            alive = false;
+            alive = this.bounce(p); // Py's snake jumps on to the next target; everything else ends here
             break;
           }
         }
@@ -746,6 +746,7 @@ export class World implements EffectContext {
             this.hitsWall(fromX, fromZ, p));
         if (blocked || p.travelled >= p.range - RANGE_EPSILON_M) alive = this.turnBack(p);
       }
+      if (this.now >= p.until) alive = false; // its lifetime is over (`geometry.lifeMs`)
 
       if (!alive) {
         this.projectiles.splice(i, 1);
@@ -774,7 +775,7 @@ export class World implements EffectContext {
     let best = homing.seekRangeM;
     for (const enemy of this.enemiesOf(p.ownerId)) {
       const distance = Math.hypot(enemy.x - p.x, enemy.z - p.z);
-      if (distance > best) continue;
+      if (distance > best || p.hit.has(enemy.id)) continue; // a bouncing snake leaves whoever it already bit
       // It only chases what it can see: in front of it, not behind an obstacle.
       if (Math.abs(wrapAngle(angleTo(p.x, p.z, enemy.x, enemy.z) - p.angle)) > halfFov) continue;
       if (!this.lineOfSight(p.x, p.z, enemy.x, enemy.z)) continue;
@@ -782,6 +783,28 @@ export class World implements EffectContext {
       target = enemy;
     }
     if (target) p.angle = turnToward(p.angle, angleTo(p.x, p.z, target.x, target.z), rad(homing.turnRateDeg) * dtS);
+    return true;
+  }
+
+  /**
+   * `geometry.bounces`: after a hit the projectile turns straight to the nearest enemy it has not hit yet and can
+   * see, and gets a fresh range for the way there. False when it has no bounce left or nobody to jump to.
+   */
+  private bounce(p: Projectile): boolean {
+    if (p.bouncesLeft <= 0) return false;
+    let target: Fighter | undefined;
+    let best = p.geometry.homing?.seekRangeM ?? p.geometry.rangeM;
+    for (const enemy of this.enemiesOf(p.ownerId)) {
+      if (p.hit.has(enemy.id)) continue;
+      const distance = Math.hypot(enemy.x - p.x, enemy.z - p.z);
+      if (distance > best || !this.lineOfSight(p.x, p.z, enemy.x, enemy.z)) continue;
+      best = distance;
+      target = enemy;
+    }
+    if (!target) return false;
+    p.bouncesLeft -= 1;
+    p.angle = angleTo(p.x, p.z, target.x, target.z);
+    p.travelled = 0;
     return true;
   }
 
@@ -967,6 +990,8 @@ export class World implements EffectContext {
         range: rocket.rangeM,
         travelled: 0,
         turnedAtM: 0,
+        until: Infinity,
+        bouncesLeft: 0,
         dmg: rocket.dmg,
         geometry: { type: 'projectile', rangeM: rocket.rangeM, radiusM: rocket.radiusM, speedMps: rocket.speedMps },
         volley: { angle, shoved: new Set() },
@@ -1140,6 +1165,8 @@ export class World implements EffectContext {
       range: geometry.rangeM,
       travelled: 0,
       turnedAtM: 0,
+      until: geometry.lifeMs === undefined ? Infinity : this.now + geometry.lifeMs,
+      bouncesLeft: geometry.bounces ?? 0,
       dmg: fire.dmg,
       geometry,
       volley,

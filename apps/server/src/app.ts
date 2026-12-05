@@ -10,6 +10,7 @@ import { lanAddress } from './lan';
 import { registerApk } from './apk';
 import { registerCalibrate } from './calibrate';
 import { bindGame } from './game/bind';
+import { registerPlayground } from './playgroundApi';
 import type { Game } from './game/game';
 import type { Scorer } from './scorer';
 
@@ -29,6 +30,8 @@ export interface AppOptions extends HubOptions {
   dev?: boolean;
   /** Address phones use to reach this machine. Default: the LAN IPv4 guess. */
   host?: string;
+  /** The fighter playground for testers (see playgroundApi.ts). Default: on in dev, off otherwise. */
+  playground?: boolean;
   /** Reported by `/healthz`: the Godot screen started this server and it stops when the screen is gone. */
   exitWithScreen?: boolean;
 }
@@ -80,6 +83,8 @@ export async function startApp(options: AppOptions): Promise<App> {
   });
 
   registerApk(web); // /app.apk (T16)
+  // Before the static pages. The game is bound further down, when the first request is still far away.
+  if (options.playground ?? dev) registerPlayground(web, () => bound.game);
 
   if (dev) {
     registerCalibrate(web, options.data); // /calibrate page API (T2): writes data/templates, dev only

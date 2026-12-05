@@ -98,7 +98,8 @@ export const SYNTHETIC_SHAPES: Readonly<Record<ShapeId, Stroke[]>> = {
   dollar: [join(arc(0.5, 0.3, 0.2, 0.2, 330, 90), arc(0.5, 0.7, 0.2, 0.2, 270, 510)), line([0.5, 0], [0.5, 1])],
   sigma: [line([0.8, 0], [0.1, 0], [0.5, 0.5], [0.1, 1], [0.85, 1])],
   empty_set: [arc(0.5, 0.5, 0.35, 0.35, 0, 360), line([0.1, 0.95], [0.9, 0.05])],
-  bang: [line([0.5, 0], [0.5, 0.7]), dot(0.5, 0.95)],
+  // Idea's laser is drawn as `||` (logical OR): two bars, like its two eye lasers. The id stays `bang`.
+  bang: [line([0.38, 0], [0.38, 1]), line([0.62, 0], [0.62, 1])],
   check: [line([0, 0.55], [0.35, 1], [1, 0])],
   // Air's tornado is drawn as an `@` too (another character, so it never competes with Py's `@`).
   whirl: [atSign()],
@@ -127,6 +128,9 @@ export const SYNTHETIC_VARIANTS: Readonly<Partial<Record<ShapeId, Stroke[][]>>> 
   ],
   tilde: [
     [Array.from({ length: 33 }, (_, i) => p(i / 32, 0.5 - 0.22 * Math.sin((2 * Math.PI * i) / 32)))], // big waves
+  ],
+  bang: [
+    [line([0.44, 0], [0.44, 1]), line([0.56, 0], [0.56, 1])], // bars close together
   ],
   braces: [
     [arc(0.35, 0.5, 0.2, 0.5, 270, 90), arc(0.65, 0.5, 0.2, 0.5, -90, 90)], // rounded, like ( )

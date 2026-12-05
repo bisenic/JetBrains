@@ -159,6 +159,8 @@ export interface PhasePayload {
   /** Server ms. 0 = no time limit (a `playing` round of an endless mode such as Bug Swarm). */
   endsAt: number;
   mode?: ModeId;
+  /** Present only while the operator has paused the round from the big screen. */
+  paused?: true;
 }
 
 // ---------------------------------------------------------------------------
@@ -168,8 +170,17 @@ export interface PhasePayload {
 export interface PhoneToServer {
   /** `token` from localStorage resumes the same player. */
   join: { name: string; token?: string };
-  /** Must be one of the offered characters. */
+  /**
+   * In the lobby (`attract`): take, or change to, any enabled character nobody else holds (see `lobbyState`).
+   * As a late joiner in a running round: must be one of the offered characters.
+   */
   pickCharacter: { id: CharacterId };
+  /** Lobby: "I am ready" / "not yet". Needs a character. The operator's `start` plays with the ready ones. */
+  ready: { ready: boolean };
+  /** Results: this player wants a rematch. It starts when every player still connected asked for it. */
+  playAgain: Record<never, never>;
+  /** Results: back to the lobby for everybody. One player is enough. */
+  toLobby: Record<never, never>;
   vote: { mode: ModeId };
   /** Joystick -1..1, x = screen right (+x), y = screen DOWN (+z). Sent <= 20/s, fire-and-forget (latest wins). */
   input: { x: number; y: number };
@@ -206,8 +217,12 @@ export interface MePayload {
 export interface ServerToPhone {
   welcome: { id: PlayerId; token: string; color: string; serverTime: number };
   phase: PhasePayload;
-  /** 1-3 characters. */
+  /** 1-3 characters, for a late joiner of a running round. */
   offer: { characters: CharacterId[] };
+  /** The member's place: their character, whether they said ready, and the characters other people hold. Sent on change. */
+  lobbyState: { character?: CharacterId; ready: boolean; taken: CharacterId[] };
+  /** Results, to each player: did they ask for a rematch, and how many of the players have. */
+  rematch: { again: boolean; count: number; of: number };
   voteStart: { modes: ModeId[]; endsAt: number };
   /** `startsAt` 0 = unknown: the round being played has no time limit. */
   queue: { position: number; startsAt: number };
@@ -227,6 +242,12 @@ export interface LobbyPlayer {
   name: string;
   color: string;
   character?: CharacterId;
+  /** Said ready in the lobby. */
+  ready?: true;
+  /** In the round being played, or just played (results). */
+  playing?: true;
+  /** Asked for a rematch on the results screen. */
+  again?: true;
 }
 
 export interface SnapshotPlayer {
@@ -354,8 +375,15 @@ export interface ServerToScreen {
   roundEnd: { ranking: RankingEntry[]; teams?: TeamResult[] };
 }
 
-/** The screen and the admin page send nothing over WebSocket: admin uses HTTP. */
-export type ScreenToServer = Record<never, never>;
+/** The operator's keys on the big screen. The admin page sends nothing over WebSocket: it uses HTTP. */
+export interface ScreenToServer {
+  /** Start the next round from the lobby (`attract`): the vote, or the pick when there is one mode. */
+  start: Record<never, never>;
+  /** Pause / resume the running round. Ignored outside `playing`. */
+  pause: { paused: boolean };
+  /** Send everybody back to the lobby, from any phase (ends a running round). */
+  toLobby: Record<never, never>;
+}
 export type AdminToServer = Record<never, never>;
 export type ServerToAdmin = Record<never, never>;
 
@@ -364,7 +392,7 @@ export type ServerToAdmin = Record<never, never>;
 // `apps/screen/protocol.gd` mirrors this list.
 // ---------------------------------------------------------------------------
 
-export type EventName = typeof PING | typeof PONG | keyof PhoneToServer | keyof ServerToPhone | keyof ServerToScreen;
+export type EventName = typeof PING | typeof PONG | keyof PhoneToServer | keyof ServerToPhone | keyof ServerToScreen | keyof ScreenToServer;
 
 /** `Ev.join === 'join'`. The type forces this list to cover every event in the maps above. */
 export const Ev: { readonly [K in EventName]: K } = {
@@ -373,6 +401,9 @@ export const Ev: { readonly [K in EventName]: K } = {
   // phone -> server
   join: 'join',
   pickCharacter: 'pickCharacter',
+  ready: 'ready',
+  playAgain: 'playAgain',
+  toLobby: 'toLobby',
   vote: 'vote',
   input: 'input',
   draw: 'draw',
@@ -384,6 +415,8 @@ export const Ev: { readonly [K in EventName]: K } = {
   welcome: 'welcome',
   phase: 'phase',
   offer: 'offer',
+  lobbyState: 'lobbyState',
+  rematch: 'rematch',
   voteStart: 'voteStart',
   queue: 'queue',
   me: 'me',
@@ -396,6 +429,9 @@ export const Ev: { readonly [K in EventName]: K } = {
   glyph: 'glyph',
   snapshot: 'snapshot',
   fx: 'fx',
+  // screen -> server
+  start: 'start',
+  pause: 'pause',
 };
 
 // ---------------------------------------------------------------------------

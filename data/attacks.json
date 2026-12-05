@@ -37,7 +37,7 @@
 
   { "shape": "tilde", "name": "Snake", "symbol": "~", "character": "py", "slot": "base", "strokes": 1, "tier": 1, "kind": "stack", "charges": 3, "intervalMs": 350,
     "dmg": { "min": 8, "max": 14 },
-    "geometry": { "type": "projectile", "rangeM": 16, "radiusM": 0.5, "speedMps": 11, "homing": { "seekRangeM": 9, "turnRateDeg": 180, "fovDeg": 100 } },
+    "geometry": { "type": "projectile", "rangeM": 16, "radiusM": 0.5, "speedMps": 11, "lifeMs": 5000, "bounces": 5, "homing": { "seekRangeM": 9, "turnRateDeg": 180, "fovDeg": 100 } },
     "effect": { "id": "poison", "params": { "poisonDps": 2, "poisonMs": 3000 } } },
   { "shape": "at", "name": "Decorator Trap", "symbol": "@", "character": "py", "slot": "boost", "strokes": 1, "tier": 3, "kind": "stack", "charges": 1, "intervalMs": 500,
     "dmg": { "min": 25, "max": 25 },
@@ -62,7 +62,7 @@
     "geometry": { "type": "wall", "rangeM": 2, "lengthM": 4, "thicknessM": 0.4 },
     "effect": { "id": "wall", "params": { "durationMs": 5000 } } },
 
-  { "shape": "bang", "name": "Inspection Laser", "symbol": "!", "character": "idea", "slot": "base", "strokes": 2, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 1000,
+  { "shape": "bang", "name": "Inspection Laser", "symbol": "||", "character": "idea", "slot": "base", "strokes": 2, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 1000,
     "dmg": { "min": 6, "max": 9 },
     "geometry": { "type": "beam", "rangeM": 9, "widthM": 0.9, "ticks": 3, "tickMs": 300 },
     "effect": { "id": "none", "params": {} } },

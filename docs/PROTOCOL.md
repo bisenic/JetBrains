@@ -55,12 +55,20 @@ type Glyph = { strokes: number[][] }; // each stroke = [x0,y0,x1,y1,...] (uint8 
 type Phase = 'attract'|'vote'|'pick'|'playing'|'results'|'tip';
 ```
 
+**Flow.** `attract` is the lobby: everyone picks a fighter and says ready. The operator's `start` (big screen)
+takes the ready ones through `vote` (skipped with one mode) straight into `playing`, then `results`.
+`results` has no timer (`endsAt` 0): the same players play again once they all sent `playAgain`, or anyone's
+`toLobby` returns everybody to `attract`. `pick` and `tip` are no longer entered by the server.
+
 ## Phone → server
 
 | Event | Payload | Notes |
 |-------|---------|-------|
 | `join` | `{ name: string, token?: string }` | `token` from localStorage → resume the same player |
-| `pickCharacter` | `{ id: CharacterId }` | must be one of the offered ones |
+| `pickCharacter` | `{ id: CharacterId }` | in the lobby: take, or change to, any enabled character nobody else holds (changing takes back the ready; a refused pick is answered with `lobbyState`). As a late joiner of a running round: must be one of the offered ones |
+| `ready` | `{ ready: boolean }` | lobby only, needs a character. The operator's `start` plays with the ready ones |
+| `playAgain` | `{}` | results, players only. The rematch (same mode, same fighters) starts when every player still connected asked for it |
+| `toLobby` | `{}` | results, players only. One is enough: everybody goes back to the lobby |
 | `vote` | `{ mode: ModeId }` | |
 | `input` | `{ x: number, y: number }` | joystick −1..1, sent ≤ 20/s, fire-and-forget (the server keeps only the latest) |
 | `draw` | `{ glyph: Glyph, localScore: number }` | the server re-scores; the server score is authoritative |
@@ -84,10 +92,12 @@ sent as a tap even if the thumb slid. All numbers come from `data/event.json` (`
 | Event | Payload |
 |-------|---------|
 | `welcome` | `{ id: PlayerId, token: string, color: string, serverTime: number }` |
-| `phase` | `{ phase: Phase, endsAt: number, mode?: ModeId }`. `endsAt` 0 = no time limit (a `playing` round of an endless mode: Bug Swarm) |
-| `offer` | `{ characters: CharacterId[] }` (1–3) |
+| `phase` | `{ phase: Phase, endsAt: number, mode?: ModeId, paused?: true }`. `endsAt` 0 = no time limit (a `playing` round of an endless mode: Bug Swarm). `paused` is present only while the operator has paused the round; on resume `phase` is sent again with `endsAt` pushed back by the time spent paused |
+| `offer` | `{ characters: CharacterId[] }` (1–3), only for a late joiner of a running round whose lobby character is taken (or who has none) |
+| `lobbyState` | `{ character?: CharacterId, ready: boolean, taken: CharacterId[] }`. The member's own place: their character, whether they said ready, and the characters other people hold. Sent after `join` and whenever the lobby changes |
+| `rematch` | `{ again: boolean, count: number, of: number }`. Results, to each player: did they ask for a rematch, and how many of the `of` connected players have |
 | `voteStart` | `{ modes: ModeId[], endsAt: number }` |
-| `queue` | `{ position: number, startsAt: number }`. `startsAt` 0 = unknown (an endless round is being played) |
+| `queue` | `{ position: number, startsAt: number }`. `startsAt` is always 0 now (unknown: the next round starts when the operator says so) |
 | `me` | `{ hp, maxHp, character, targetShape: ShapeId, loaded: LoadedAttack[], blindedUntil?: number, boostUntil?: number, items?: { id: ItemId, count: number }[] }`, sent on change, ≤ 10/s. `items` = what the player holds, in pick-up order; absent while they have none |
 | `drawResult` | `{ shape: ShapeId, score: number, fizzle: boolean }` |
 | `practiceResult` | `{ shape: ShapeId, score: number }` |
@@ -98,13 +108,24 @@ type LoadedAttack = { shape: ShapeId, kind: AttackKind, glyphId: string,
                       charges: number /* STACK: xN, BURST: shots left */, maxCharges: number };
 ```
 
+## Screen → server
+
+The operator's keys on the big screen (Esc menu). A round **never starts on its own**: the lobby (`attract`)
+waits for `start`, also after every round.
+
+| Event | Payload | Notes |
+|-------|---------|-------|
+| `start` | `{}` | only in `attract`, and only if some enabled mode has enough **ready** players: they go to the vote (or straight into the round, when there is one mode to choose from). Whoever is not ready waits in the queue. Otherwise ignored |
+| `toLobby` | `{}` | from any phase: everybody back to the lobby (ends a running round) |
+| `pause` | `{ paused: boolean }` | only in `playing`. While paused the simulation stands still, no `snapshot` is sent and phone actions (`draw`, `fireDown`, `aim`, `fireUp`) are dropped. When the screen that paused disconnects, the round resumes by itself |
+
 ## Server → screen
 
 | Event | Payload |
 |-------|---------|
 | `config` | `{ eventName, joinUrl, arena: string }` |
 | `phase` | same as the phone |
-| `lobby` | `{ players: {id,name,color,character?}[], votes?: Record<ModeId, number> }` |
+| `lobby` | `{ players: {id,name,color,character?,ready?:true,playing?:true,again?:true}[], votes?: Record<ModeId, number> }`. `ready` = said ready in the lobby, `playing` = in the round being played or just played, `again` = asked for a rematch |
 | `glyph` | `{ id: string, playerId: PlayerId, glyph: Glyph, shape: ShapeId, color: string }`, sent **once** per drawing |
 | `snapshot` | 20/s, see below |
 | `fx` | `{ type: 'hit'|'ko'|'perfect'|'fizzle'|'pickup'|'reflect'|'heal'|'stun', x, z, playerId?, value?, text? }` |

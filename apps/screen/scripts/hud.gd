@@ -1,5 +1,6 @@
 class_name Hud
 extends CanvasLayer
+## The lobby (attract) stays until the operator starts the round from the Esc menu (menu.gd).
 ## 2D layer: round timer, scoreboard, join QR + URL, connection status, and the full-screen
 ## lobby / vote / pick / results / tip screens with huge text (readable from 10 m).
 ## Modes: the mode name heading the scoreboard, per-mode vote rows, team results (Merge Conflict, Production Bug,
@@ -52,6 +53,8 @@ var _big_qr: TextureRect
 var _big_url: Label
 var _countdown: Label
 var _scoreboard_refresh: float = 0.0
+var _phase_box: HBoxContainer      ## title/text column + the big QR
+var _stage: HBoxContainer          ## lobby_stage.gd: the players' fighters on pedestals (lobby only)
 
 
 func _ready() -> void:
@@ -120,6 +123,14 @@ func _ready() -> void:
 	hbox.offset_bottom = -90
 	hbox.add_theme_constant_override("separation", 80)
 	_overlay.add_child(hbox)
+	_phase_box = hbox
+
+	_stage = preload("res://scripts/lobby_stage.gd").new()
+	_stage.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_stage.offset_top = -590
+	_stage.offset_bottom = -70
+	_stage.visible = false
+	_overlay.add_child(_stage)
 
 	var text_col: VBoxContainer = VBoxContainer.new()
 	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -250,7 +261,9 @@ func _process(delta: float) -> void:
 		_timer.text = "%d:%02d" % [secs / 60, secs % 60]
 		_timer.label_settings.font_color = ACCENT if secs <= 10 and not endless else TEXT
 
-	if _overlay.visible and _phase_ends_at > 0.0 and _phase != Protocol.PHASE_ATTRACT:
+	if _overlay.visible and _phase == Protocol.PHASE_RESULTS:
+		_countdown.text = _rematch_text()
+	elif _overlay.visible and _phase_ends_at > 0.0 and _phase != Protocol.PHASE_ATTRACT:
 		var left: float = (_phase_ends_at - Net.server_now_ms()) / 1000.0
 		_countdown.text = "%d" % int(ceil(left)) if left > 0.0 else ""
 	else:
@@ -336,6 +349,10 @@ func _show_phase() -> void:
 	_overlay.visible = not playing
 	_corner.visible = _phase != Protocol.PHASE_ATTRACT and _phase != ""
 	_big_qr_box.visible = false
+	_stage.visible = false
+	_phase_box.offset_top = 70
+	_phase_box.offset_bottom = -90
+	_big_qr.custom_minimum_size = Vector2(560, 560)
 	_subtitle.visible = true
 	_title.label_settings.font_color = TEXT
 	_title.label_settings.font_size = TITLE_SIZE
@@ -380,16 +397,39 @@ func _show_phase() -> void:
 			_subtitle.text = "Scan  ·  Draw code  ·  Smash"
 			_body.text = _attract_text()
 			_big_qr_box.visible = true
+			# With people in the lobby the text and the QR move up: the fighters line up along the bottom.
+			if not _lobby_players.is_empty():
+				_stage.visible = true
+				_phase_box.offset_top = 30
+				_phase_box.offset_bottom = -600
+				_big_qr.custom_minimum_size = Vector2(330, 330)
+				_title.label_settings.font_size = 104
+				_subtitle.visible = false
+			_stage.call("update_players", _lobby_players)
+
+
+## Results wait for the players: how many of them asked for a rematch (`lobby.players[].again`).
+func _rematch_text() -> String:
+	var players: int = 0
+	var again: int = 0
+	for p: Variant in _lobby_players:
+		if p is Dictionary and (p as Dictionary).get("playing") == true:
+			players += 1
+			if (p as Dictionary).get("again") == true:
+				again += 1
+	return "Play again?  %d / %d" % [again, players] if players > 0 else ""
 
 
 func _attract_text() -> String:
 	if _lobby_players.is_empty():
 		return "Scan the QR code with your phone to play!"
-	var names: PackedStringArray = PackedStringArray()
+	var ready: int = 0
 	for p: Variant in _lobby_players:
-		if p is Dictionary:
-			names.append(str((p as Dictionary).get("name", "?")))
-	return "Waiting for players...\n" + ", ".join(names)
+		if p is Dictionary and (p as Dictionary).get("ready") == true:
+			ready += 1
+	if ready >= Config.min_players_to_start():
+		return "%d of %d ready  ·  press ESC to start" % [ready, _lobby_players.size()]
+	return "Pick a fighter and tap READY on your phone"
 
 
 ## One row per mode in `lobby.votes`: name, live vote count, and the one-line description from data/modes.json.

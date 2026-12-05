@@ -10,6 +10,7 @@
     "dev": "pnpm -r --parallel run dev",
     "build": "pnpm -r run build",
     "start": "pnpm build && pnpm --filter @sb/server run start",
+    "playground": "pnpm build && pnpm --filter @sb/server run start --playground",
     "typecheck": "pnpm -r run typecheck && tsc -p scripts --noEmit",
     "test": "vitest run",
     "screen:echo": "tsx scripts/ws-echo-screen.ts",

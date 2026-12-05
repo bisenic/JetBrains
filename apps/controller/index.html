@@ -15,6 +15,9 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- Control sprites: loaded up front so the first switch (grey to red nub) never flickers -->
+    <link rel="preload" as="image" href="/controls/nub-ready.png" />
+    <link rel="preload" as="image" href="/controls/pad-empty.png" />
     <title>Syntax Brawl</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -45,14 +48,20 @@
             <div id="popup" class="popup"></div>
           </div>
           <div id="fire-zone" class="zone fire-zone">
-            <button id="fire" class="fire off" type="button" aria-disabled="true">
-              <span id="fire-label" class="fire-label">FIRE</span>
+            <button id="fire" class="fire off" type="button" aria-disabled="true" aria-label="Fire">
+              <span id="fire-label" class="fire-label"></span>
               <span id="fire-ammo" class="fire-ammo"></span>
               <span id="fire-nub" class="fire-nub"></span>
             </button>
           </div>
         </div>
       </section>
+
+      <!-- The operator paused the round on the big screen -->
+      <div id="paused" class="paused" hidden>
+        <p>PAUSED</p>
+        <small>The game continues in a moment</small>
+      </div>
 
       <div id="rotate" class="rotate">
         <div class="rotate-phone"></div>

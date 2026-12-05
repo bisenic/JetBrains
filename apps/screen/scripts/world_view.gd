@@ -108,6 +108,25 @@ func on_lobby(d: Dictionary) -> void:
 		(_players[id] as CharacterView).set_display_name(display_name(id, ""))
 
 
+## The winners cheer: the first in the ranking, or in a team mode everyone on the winning team.
+func on_round_end(d: Dictionary) -> void:
+	var ranking: Variant = d.get("ranking", [])
+	if not ranking is Array or (ranking as Array).is_empty():
+		return
+	var teams: Variant = d.get("teams", [])
+	var by_team: bool = teams is Array and not (teams as Array).is_empty() and (teams as Array)[0] is Dictionary
+	for i: int in range((ranking as Array).size()):
+		var row: Variant = (ranking as Array)[i]
+		if not row is Dictionary:
+			continue
+		var won: bool = i == 0
+		if by_team:
+			won = row.get("team") != null and int(row.get("team")) == int(((teams as Array)[0] as Dictionary).get("team", -1))
+		var view: CharacterView = _players.get(str((row as Dictionary).get("id", "")))
+		if won and view != null:
+			view.set_cheering(true)
+
+
 ## Round over or new round: forget everything that belonged to it.
 func clear_round() -> void:
 	_buffer.clear()
@@ -195,7 +214,8 @@ func _render_players(p0s: Dictionary, p1s: Dictionary, newest: Dictionary, alpha
 			view.setup(id, color, camera_basis)
 			view.set_display_name(display_name(id, str(a.get("character", ""))))
 			_players[id] = view
-		elif view.color != color:
+		view.set_character(str(a.get("character", "")))
+		if view.color != color:
 			view.set_color(color)
 		view.set_size(float(a.get("scale", 1.0)) if a.get("scale") != null else 1.0)
 
@@ -316,6 +336,8 @@ func _render_zone(id: String, kind: String, a: Dictionary, b: Dictionary, alpha:
 		add_child(node)
 		node.call("setup", color, Config.geometry(shape))
 		_projectiles[id] = node
+		if owner_view != null:
+			owner_view.play_cast()
 	match kind:
 		"beam":
 			# The end moves with the owner: keep the server's beam vector, start it at the rendered fighter.
@@ -348,6 +370,9 @@ func _arc_height(node: Node3D, shape: String) -> float:
 
 func _make_projectile(p: Dictionary) -> Node3D:
 	var shape: String = str(p.get("shape", ""))
+	var shooter: CharacterView = _players.get(str(p.get("ownerId", "")))
+	if shooter != null and str(p.get("kind", "")) != Protocol.PROJECTILE_ROCKET:
+		shooter.play_cast()
 	if NatureShot.has_model(shape):
 		var owner_view: CharacterView = _players.get(str(p.get("ownerId", "")))
 		var shot: Node3D = NatureShot.new()
