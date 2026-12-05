@@ -35,6 +35,21 @@ scripts/          bots, start helpers
 - Before you finish: `pnpm typecheck && pnpm test` must pass. End with a short summary: what you did, what is left,
   and anything a human should review.
 
+## Fable lead workflow (main agent)
+
+1. **Fable 5.2 builds the whole base structure first, alone.** That means T0 (monorepo scaffold) and T1 (shared
+   contract + data), plus whatever skeleton the other tasks need to start without guessing: server, controller, admin
+   and Godot screen apps that connect end to end. No other agent starts until this is merged into `main`.
+2. **Then Fable assesses.** It writes down what is done, what is left, and how to split the rest: which tasks go to
+   which agent and model, and which can run in parallel without touching the same folders. Example: 2–3 **Opus**
+   agents for the 3D models and Godot work (T13, T14), each in its own worktree. The human approves the split before
+   anything starts.
+3. **Fable keeps the hard parts** (networking, server simulation, T3, T8, the final review). Later in development it
+   uses **Sonnet subagents** for simple, well-defined work: data files, small UI screens, tests, docs and refactors.
+4. **Fable logs how it worked, but only after a major milestone** (base structure done, M1, M2, feature freeze,
+   demo-ready). It does not log every small step. Add a short entry to `docs/AIR_LOG.md`: what was built, how (key
+   decisions, which agents and models did what), what the human reviewed or changed, and what is next.
+
 ## Commands
 
 ```

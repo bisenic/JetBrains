@@ -10,6 +10,7 @@ Built with **JetBrains Air** in WebStorm. See [`docs/AIR_LOG.md`](docs/AIR_LOG.m
 - 🔌 Protocol: [`docs/PROTOCOL.md`](docs/PROTOCOL.md)
 - 🗓 24h plan (SR): [`docs/PLAN.md`](docs/PLAN.md)
 - 🤖 Agent tasks: [`docs/TASKS.md`](docs/TASKS.md) · rules: [`AGENTS.md`](AGENTS.md)
+- 🛠 Setup + Air + `/orchestrate`: [`docs/SETUP.md`](docs/SETUP.md)
 
 ## Run (once T0 lands)
 
