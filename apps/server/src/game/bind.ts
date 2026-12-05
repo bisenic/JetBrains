@@ -1,0 +1,94 @@
+import type { GameData, PhoneToServer } from '@sb/shared';
+import { isPhoneEvent, parsePhone, phoneSchemas, type PhoneEvent } from '@sb/shared/validate';
+import type { Client, Hub } from '../hub';
+import type { Scorer } from '../scorer';
+import { Game, TICK_MS } from './game';
+
+export interface BindOptions {
+  data: GameData;
+  joinUrl: () => string;
+  rng?: () => number;
+  scorer?: Scorer;
+}
+
+export interface BoundGame {
+  game: Game;
+  stop(): void;
+}
+
+/**
+ * Glue between sockets and the game: validates every phone message, maps sockets to members,
+ * and runs the 20 Hz clock. All rules live in `Game` / `World`.
+ */
+export function bindGame(hub: Hub, options: BindOptions): BoundGame {
+  const memberOf = new Map<Client, string>();
+  const clientOf = new Map<string, Client>();
+
+  const game = new Game({
+    ...options,
+    out: {
+      toPhone(memberId, event, data) {
+        const client = clientOf.get(memberId);
+        if (client) hub.send(client, event, data);
+      },
+      toScreens(event, data) {
+        hub.broadcast('screen', event, data);
+      },
+    },
+  });
+
+  function unbind(client: Client): void {
+    const memberId = memberOf.get(client);
+    if (!memberId) return;
+    memberOf.delete(client);
+    if (clientOf.get(memberId) === client) {
+      clientOf.delete(memberId);
+      game.leave(memberId, Date.now());
+    }
+  }
+
+  function onJoin(client: Client, payload: PhoneToServer['join']): void {
+    unbind(client); // the same socket joining again as someone else
+    game.join(payload, Date.now(), (memberId) => {
+      const previous = clientOf.get(memberId);
+      if (previous && previous !== client) {
+        // The same player opened the page twice: the newest tab wins.
+        memberOf.delete(previous);
+        previous.ws.close(4000, 'joined from another connection');
+      }
+      memberOf.set(client, memberId);
+      clientOf.set(memberId, client);
+    });
+  }
+
+  for (const event of Object.keys(phoneSchemas)) {
+    if (!isPhoneEvent(event)) continue;
+    hub.on('phone', event, (client, raw) => {
+      const data = parsePhone(event, raw);
+      if (data === null) return;
+      if (event === 'join') {
+        onJoin(client, data as PhoneToServer['join']);
+        return;
+      }
+      const memberId = memberOf.get(client);
+      if (memberId) game.onPhone<PhoneEvent>(memberId, event, data, Date.now());
+    });
+  }
+
+  hub.onConnect((client) => {
+    if (client.role !== 'screen') return;
+    for (const [event, data] of game.screenState()) hub.send(client, event, data);
+  });
+  hub.onDisconnect(unbind);
+
+  const timer = setInterval(() => {
+    try {
+      game.tick(Date.now());
+    } catch (error) {
+      // A bug in one tick must not kill the booth: log it and keep ticking.
+      console.error('[game] tick failed', error);
+    }
+  }, TICK_MS);
+
+  return { game, stop: () => clearInterval(timer) };
+}

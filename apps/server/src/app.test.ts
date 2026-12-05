@@ -77,10 +77,8 @@ describe('server skeleton', () => {
     const { port, joinUrl } = await start();
 
     const screen = client('screen', port);
-    expect(await screen.next()).toEqual({
-      t: 'config',
-      d: { eventName: 'Syntax Brawl', joinUrl, arena: 'default' },
-    });
+    expect(await screen.next()).toEqual({ t: 'config', d: { eventName: data.event.eventName, joinUrl, arena: 'default' } });
+    expect(await screen.next()).toEqual({ t: 'phase', d: { phase: 'attract', endsAt: 0 } });
     expect(await screen.next()).toEqual({ t: 'lobby', d: { players: [] } });
 
     const phone = client('phone', port);
@@ -90,18 +88,47 @@ describe('server skeleton', () => {
     expect(welcome.t).toBe('welcome');
     expect(welcome.d.id).toBe('p1');
     expect(welcome.d.token).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await screen.next()).toEqual({
-      t: 'lobby',
-      d: { players: [{ id: 'p1', name: 'Ada', color: welcome.d.color }] },
-    });
+    expect(await phone.next()).toEqual({ t: 'phase', d: { phase: 'attract', endsAt: 0 } });
+    const lobby = { t: 'lobby', d: { players: [{ id: 'p1', name: 'Ada', color: welcome.d.color }] } };
+    expect(await screen.next()).toEqual(lobby);
 
+    // A dropped phone keeps its place (30 s grace), and the token brings the same player back.
     phone.ws.close();
-    expect(await screen.next()).toEqual({ t: 'lobby', d: { players: [] } });
-
+    await phone.closed;
     const again = client('phone', port);
     await again.opened;
     again.send('join', { name: 'Ada', token: welcome.d.token });
     expect(await again.next()).toMatchObject({ t: 'welcome', d: { id: 'p1', token: welcome.d.token } });
+    expect(await screen.next()).toEqual(lobby);
+  });
+
+  it('two phones get character offers and a round reaches the screen', async () => {
+    const { port } = await start();
+    const screen = client('screen', port);
+    const phones = [client('phone', port), client('phone', port)];
+    const until = async (from: { next(): Promise<Envelope> }, event: string): Promise<Envelope> => {
+      for (;;) {
+        const envelope = await from.next();
+        if (envelope.t === event) return envelope;
+      }
+    };
+    for (const [i, phone] of phones.entries()) {
+      await phone.opened;
+      phone.send('join', { name: 'Bot ' + i });
+    }
+    const offers = await Promise.all(phones.map((phone) => until(phone, 'offer')));
+    const picks = offers.map((offer) => (offer.d as { characters: string[] }).characters);
+    phones[0]?.send('pickCharacter', { id: picks[0]?.[0] });
+    phones[1]?.send('pickCharacter', { id: picks[1]?.find((id) => id !== picks[0]?.[0]) });
+
+    const snapshot = (await until(screen, 'snapshot')).d as { players: { id: string }[]; timeLeft: number };
+    expect(snapshot.players.map((p) => p.id).sort()).toEqual(['p1', 'p2']);
+    expect(snapshot.timeLeft).toBeGreaterThan(0);
+
+    phones[0]?.send('draw', { glyph: { strokes: [[0, 0, 255, 255]] }, localScore: 88 });
+    expect((await until(phones[0]!, 'drawResult')).d).toMatchObject({ score: 88, fizzle: false });
+    expect((await until(screen, 'glyph')).d).toMatchObject({ playerId: 'p1', id: 'g1' });
+    expect((await until(phones[0]!, 'me')).d).toMatchObject({ loaded: [{ charges: expect.any(Number) }] });
   });
 
   it('survives garbage and malformed join payloads', async () => {
@@ -114,6 +141,7 @@ describe('server skeleton', () => {
     phone.send('join', 42); // ignored
     phone.send('join', { name: '   ' });
     expect(await phone.next()).toMatchObject({ t: 'welcome', d: { id: 'p1' } });
+    expect(await phone.next()).toMatchObject({ t: 'phase' });
   });
 
   it('pings, keeps clients that answer, and drops silent ones', async () => {
