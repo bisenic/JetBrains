@@ -1,5 +1,5 @@
 extends Node3D
-## Big screen root. Builds the scene (environment, camera, arena, world, fx, HUD), wires Net signals to the
+## Big screen root. Builds the scene (environment, camera, arena, world, fx, sound, HUD), wires Net signals to the
 ## views, frames the arena with the fixed camera, and handles F11 / fullscreen.
 ## The screen is a pure renderer: it only shows what the server sends.
 ##
@@ -10,6 +10,7 @@ extends Node3D
 ##   --no-server              never start a game server (ServerHost), only connect
 ##   --hide-hud               no HUD or QR overlay: just the arena (for looking at the terrain)
 ##   --screenshot=<file.png>  save one frame after --screenshot-delay=<s> (default 3) and quit
+##   --mute                   start with sound off (M toggles it; see sound_layer.gd)
 
 ## Camera tilt below the horizon (Brawl Stars style). Fixed: the camera only moves and zooms, never rotates.
 const PITCH_DEG: float = 40.0
@@ -31,6 +32,9 @@ var _camera: Camera3D
 var _arena: Node3D
 var _world: WorldView
 var _fx: FxLayer
+## Preloaded (not the class_name), so it works before the editor has rebuilt its class cache.
+const SoundLayerScript = preload("res://scripts/sound_layer.gd")
+var _sound: Node3D
 var _hud: Hud
 var _basis: Basis
 var _cam_target: Vector3 = Vector3.ZERO
@@ -70,6 +74,10 @@ func _ready() -> void:
 	_fx.world = _world
 	add_child(_fx)
 
+	_sound = SoundLayerScript.new()
+	_sound.name = "Sound"
+	add_child(_sound)
+
 	_hud = Hud.new()
 	_hud.name = "Hud"
 	_hud.world = _world
@@ -81,6 +89,7 @@ func _ready() -> void:
 	Net.lobby_received.connect(_on_lobby)
 	Net.glyph_received.connect(_world.on_glyph)
 	Net.snapshot_received.connect(_world.on_snapshot)
+	Net.snapshot_received.connect(Callable(_sound, "on_snapshot"))
 	Net.fx_received.connect(_on_fx)
 	Net.round_end_received.connect(_hud.on_round_end)
 	Net.connection_changed.connect(_on_connection)
@@ -108,6 +117,7 @@ func _on_phase(d: Dictionary) -> void:
 	if phase == Protocol.PHASE_PICK or phase == Protocol.PHASE_ATTRACT:
 		_world.clear_round()
 	_hud.on_phase(d)
+	_sound.call("on_phase", d)
 
 
 func _on_lobby(d: Dictionary) -> void:
@@ -118,6 +128,7 @@ func _on_lobby(d: Dictionary) -> void:
 func _on_fx(d: Dictionary) -> void:
 	_fx.on_fx(d)
 	_hud.on_fx(d)
+	_sound.call("on_fx", d)
 
 
 func _on_connection(connected: bool) -> void:
@@ -125,6 +136,7 @@ func _on_connection(connected: bool) -> void:
 	if connected:
 		_world.clear_round()
 	_hud.on_connection(connected)
+	_sound.call("on_connection", connected)
 
 
 # --- input ------------------------------------------------------------------------------------
