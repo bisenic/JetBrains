@@ -4,18 +4,55 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0d0d12" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="format-detection" content="telephone=no" />
     <title>Syntax Brawl</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <main>
-      <h1>Syntax Brawl</h1>
-      <p id="status" class="status" data-status="connecting">connecting</p>
-      <p id="who" class="who"></p>
-    </main>
+    <div id="app">
+      <div id="conn" class="conn" hidden>reconnecting...</div>
+
+      <!-- Name, character pick, vote, results, waiting: built by main.ts -->
+      <section id="screen" class="screen" hidden></section>
+
+      <!-- Playing and queue/practice share the same pad -->
+      <section id="play" class="play" hidden>
+        <header class="hud">
+          <div class="hp"><div id="hp-fill" class="hp-fill"></div></div>
+          <span id="hud-name" class="hud-name"></span>
+          <span id="hud-loaded" class="hud-loaded"></span>
+          <span id="hud-timer" class="hud-timer"></span>
+        </header>
+        <div class="stage">
+          <div id="joy-zone" class="zone joy-zone">
+            <div id="joy-base" class="joy-base"><div id="joy-knob" class="joy-knob"></div></div>
+          </div>
+          <div class="pad">
+            <div id="hint" class="hint"></div>
+            <canvas id="pad" class="pad-canvas"></canvas>
+            <div id="popup" class="popup"></div>
+          </div>
+          <div id="fire-zone" class="zone fire-zone">
+            <button id="fire" class="fire" type="button" disabled>
+              <span id="fire-label" class="fire-label">FIRE</span>
+              <span id="fire-ammo" class="fire-ammo"></span>
+              <span id="fire-nub" class="fire-nub"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div id="rotate" class="rotate">
+        <div class="rotate-phone"></div>
+        <p>Rotate your phone</p>
+        <small>Syntax Brawl is played in landscape</small>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
