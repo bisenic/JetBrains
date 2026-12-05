@@ -15,3 +15,5 @@ apps/controller/android/keystore.properties
 *.aab
 *.jks
 *.keystore
+# Blender backup files
+*.blend1
