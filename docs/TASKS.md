@@ -128,7 +128,7 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
   the server currently trusts `localScore`, so the game is playable either way.
 - Testing: `pnpm dev`, phone on the same Wi-Fi at the printed URL. Only Kodee, Leo, Py and Ferris are enabled, and
   Deathmatch needs 2 players: for a one-phone test set `minPlayers` to 1 in `data/modes.json` (do not commit that).
-  `pnpm screen:echo` shows what the big screen receives, and `pnpm bots` adds two bot opponents.
+  `pnpm screen:echo` shows what the big screen receives, and `pnpm bots -- --count 2` adds two bot opponents.
 
 ### T5: Big screen MVP (Godot 4) · Owner B · Model Opus/Sonnet
 **Prompt:**
@@ -163,8 +163,8 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
   `glyph` once per drawing, `fx` (`hit` with `value`, `ko`, `perfect` and `fizzle` with `text`, `stun`); then
   `roundEnd`. `pickups` and `traps` are always empty until T6/T7. A loaded entry's `glyphId` is its next shot.
 - Arena radius, obstacles and the `aim` indicator numbers are in `data/event.json`: read that file, do not hard-code.
-- To get a live round without phones: `pnpm dev`, then `pnpm bots` in a second terminal (two throwaway bots that
-  pick, move, draw and fire; T12 replaces them with the real `scripts/bots.ts`).
+- To get a live round without phones: `pnpm dev`, then `pnpm bots -- --count 2` in a second terminal (bots that
+  pick, move, draw and fire: `scripts/bots.ts`, T12).
 
 **Visual direction (human, Dec 5, after testing the merged T5):** the neon / glow look is NOT what the team wants.
 Target: a small **low-poly arena that looks like nature** (grass, rocks, trees), with a JetBrains Air theme. The restyle of
