@@ -1,6 +1,7 @@
-import { angleTo, rad, turnToward } from '../game/math';
-import type { EffectFactory, Fighter } from '../game/types';
+import { rad } from '../game/math';
+import type { EffectFactory } from '../game/types';
 import { need } from './params';
+import { steerToNearest } from './steer';
 
 /** Py's snake: curves toward the nearest enemy, then poisons whoever it bites. */
 export const homingPoison: EffectFactory = (params) => {
@@ -10,18 +11,7 @@ export const homingPoison: EffectFactory = (params) => {
   const poisonMs = need(params, 'poisonMs', 'homing_poison');
   return {
     onTick(ctx, projectile, dtS) {
-      let nearest: Fighter | undefined;
-      let best = seekRangeM;
-      for (const enemy of ctx.enemiesOf(projectile.ownerId)) {
-        const distance = Math.hypot(enemy.x - projectile.x, enemy.z - projectile.z);
-        if (distance <= best) {
-          best = distance;
-          nearest = enemy;
-        }
-      }
-      if (!nearest) return;
-      const wanted = angleTo(projectile.x, projectile.z, nearest.x, nearest.z);
-      projectile.angle = turnToward(projectile.angle, wanted, turnRate * dtS);
+      steerToNearest(ctx, projectile, dtS, seekRangeM, turnRate);
     },
     onHit(ctx, projectile, target) {
       ctx.poison(target, poisonDps, poisonMs, projectile.ownerId);

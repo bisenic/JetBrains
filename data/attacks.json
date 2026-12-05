@@ -4,7 +4,7 @@
     "effect": { "id": "boomerang", "params": { "returnSpeed": 16, "pullM": 1 } } },
   { "shape": "safe_call", "name": "Safe Call", "symbol": "?.", "character": "kodee", "slot": "boost", "strokes": 2, "tier": 3, "kind": "stack", "charges": 1, "intervalMs": 400,
     "dmg": { "min": 16, "max": 28 }, "speed": 14, "range": 9, "radius": 0.5,
-    "effect": { "id": "boomerang_shield", "params": { "returnSpeed": 16, "shieldMs": 3000 } } },
+    "effect": { "id": "boomerang_shield", "params": { "returnSpeed": 16, "pullM": 1, "shieldMs": 3000 } } },
 
   { "shape": "chan", "name": "Channel Pull", "symbol": "<-", "character": "gopher", "slot": "base", "strokes": 2, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 450,
     "dmg": { "min": 12, "max": 20 }, "speed": 18, "range": 10, "radius": 0.45,

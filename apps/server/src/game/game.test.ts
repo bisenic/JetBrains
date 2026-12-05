@@ -17,6 +17,8 @@ type ScreenMsg = { [K in keyof ServerToScreen]: { t: K; d: ServerToScreen[K] } }
 
 const data = allData;
 const { timings, roundSeconds } = data.event;
+/** How many can play at once: one character each, at most `maxPlayers`. */
+const capacity = Math.min(data.event.enabledCharacters.length, data.event.maxPlayers);
 
 /** A game with a fake clock and recorded outgoing messages. */
 function setup(seed = 3, enabledModes: ModeId[] = ['deathmatch']) {
@@ -274,9 +276,9 @@ describe('joining, leaving, coming back', () => {
   it('queues players when every enabled character is taken', () => {
     const t = setup();
     t.startRound();
-    const extras = data.event.enabledCharacters.slice(2).map((_, i) => t.join(`Extra ${i}`));
+    const extras = Array.from({ length: capacity - 2 }, (_, i) => t.join(`Extra ${i}`));
     t.tick(timings.pickMs + 100);
-    expect(t.game.world?.fighters.size).toBe(Math.min(data.event.enabledCharacters.length, data.event.maxPlayers));
+    expect(t.game.world?.fighters.size).toBe(capacity);
     const late = t.join('Late');
     expect(late.playing).toBe(false);
     expect(t.last(late.id, 'queue')).toMatchObject({ position: 1 });
@@ -429,7 +431,7 @@ describe('modes, vote and queue (T8)', () => {
 
   it('whoever waited in the queue plays first in the next round', () => {
     const t = setup(3, ['deathmatch']);
-    const names = Array.from({ length: data.event.enabledCharacters.length + 1 }, (_, i) => `P${i + 1}`);
+    const names = Array.from({ length: capacity + 1 }, (_, i) => `P${i + 1}`);
     const members = joinAll(t, names);
     const waiting = members.at(-1);
     if (!waiting) throw new Error('members');
@@ -450,7 +452,7 @@ describe('modes, vote and queue (T8)', () => {
 
   it('a place that opens during a late-join round goes to the queue', () => {
     const t = setup(3, ['deathmatch']);
-    const names = Array.from({ length: data.event.enabledCharacters.length + 1 }, (_, i) => `P${i + 1}`);
+    const names = Array.from({ length: capacity + 1 }, (_, i) => `P${i + 1}`);
     const members = joinAll(t, names);
     const [first] = members;
     const waiting = members.at(-1);

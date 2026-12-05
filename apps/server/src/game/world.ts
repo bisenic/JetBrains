@@ -13,8 +13,28 @@ import type {
   SnapshotEnemy,
 } from '@sb/shared';
 import { buildEffects } from '../effects';
-import { angleTo, clamp, lerp, rad, round2, segmentPointDistance, wrapAngle } from './math';
-import type { EffectContext, EffectHooks, Fighter, FireState, LoadedEntry, Projectile } from './types';
+import {
+  angleTo,
+  clamp,
+  closestOnSegment,
+  lerp,
+  rad,
+  round2,
+  segmentPointDistance,
+  segmentSegmentDistance,
+  wrapAngle,
+} from './math';
+import type {
+  EffectContext,
+  EffectHooks,
+  Fighter,
+  FireInfo,
+  FireState,
+  LoadedEntry,
+  NewTrap,
+  Projectile,
+  Trap,
+} from './types';
 
 /** Bugs walk in from the arena edge. */
 const NPC_SPAWN_RING = 0.95;
@@ -70,6 +90,8 @@ const idleFire = (): FireState => ({
 export class World implements EffectContext {
   readonly fighters = new Map<string, Fighter>();
   readonly projectiles: Projectile[] = [];
+  /** Py's snake traps and Grip's walls. */
+  readonly traps: Trap[] = [];
   now: number;
 
   private readonly data: GameData;
@@ -78,6 +100,7 @@ export class World implements EffectContext {
   private readonly effects: Map<string, EffectHooks>;
   private nextGlyph = 1;
   private nextProjectile = 1;
+  private nextTrap = 1;
 
   constructor(options: WorldOptions) {
     this.data = options.data;
@@ -116,6 +139,8 @@ export class World implements EffectContext {
       stunUntil: 0,
       rootUntil: 0,
       blindedUntil: 0,
+      guardUntil: 0,
+      reflectUntil: 0,
       poisons: [],
       fire: idleFire(),
       nextShotAt: 0,
@@ -138,6 +163,9 @@ export class World implements EffectContext {
     for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
       if (this.projectiles[i]?.ownerId === id) this.projectiles.splice(i, 1);
     }
+    for (let i = this.traps.length - 1; i >= 0; i -= 1) {
+      if (this.traps[i]?.ownerId === id) this.traps.splice(i, 1);
+    }
   }
 
   fighter(id: string): Fighter | undefined {
@@ -154,6 +182,12 @@ export class World implements EffectContext {
       out.push(fighter);
     }
     return out;
+  }
+
+  alliesOf(ownerId: string): Fighter[] {
+    const team = this.fighters.get(ownerId)?.team ?? null;
+    if (team === null) return [];
+    return [...this.fighters.values()].filter((f) => f.id !== ownerId && f.alive && f.team === team);
   }
 
   /** The people in the round (no server-driven enemies). */
@@ -244,9 +278,10 @@ export class World implements EffectContext {
   fireUp(id: string, angle?: number): void {
     const fighter = this.fighters.get(id);
     if (!fighter) return;
-    const { holdUsed } = fighter.fire;
+    const { holdUsed, down } = fighter.fire;
     fighter.fire = idleFire();
-    if (!fighter.alive) return;
+    // A release without a press (a dropped socket, a press from before a respawn) fires nothing.
+    if (!fighter.alive || !down) return;
 
     if (angle === undefined) {
       if (!holdUsed) this.shoot(fighter, null); // tap: one shot, auto-aim
@@ -277,6 +312,7 @@ export class World implements EffectContext {
       this.move(fighter, dtS);
       this.autoFire(fighter);
     }
+    this.stepTraps();
     this.stepProjectiles(dtS);
   }
 
@@ -343,6 +379,7 @@ export class World implements EffectContext {
     fighter.alive = true;
     fighter.shieldUntil = this.now + timings.spawnShieldMs;
     fighter.slowUntil = fighter.stunUntil = fighter.rootUntil = fighter.blindedUntil = 0;
+    fighter.guardUntil = fighter.reflectUntil = 0;
     fighter.poisons = [];
     fighter.fire = idleFire();
     fighter.burst = null;
@@ -383,6 +420,21 @@ export class World implements EffectContext {
         fighter.x = obstacle.x + (dx / distance) * min;
         fighter.z = obstacle.z + (dz / distance) * min;
       }
+    }
+    for (const trap of this.traps) {
+      const wall = trap.wall;
+      if (!wall) continue;
+      const near = closestOnSegment(wall.ax, wall.az, wall.bx, wall.bz, fighter.x, fighter.z);
+      const dx = fighter.x - near.x;
+      const dz = fighter.z - near.z;
+      const distance = Math.hypot(dx, dz);
+      const min = wall.halfThickness + radius;
+      if (distance >= min) continue;
+      blocked = true;
+      const nx = distance === 0 ? wall.nx : dx / distance;
+      const nz = distance === 0 ? wall.nz : dz / distance;
+      fighter.x = near.x + nx * min;
+      fighter.z = near.z + nz * min;
     }
     const limit = arena.radiusM - radius;
     const fromCentre = Math.hypot(fighter.x, fighter.z);
@@ -429,27 +481,16 @@ export class World implements EffectContext {
     const direction = angle ?? this.autoAim(fighter, attack);
     fighter.rot = direction;
     fighter.nextShotAt = this.now + attack.intervalMs;
-    if (attack.speed <= 0) return true; // cones, traps, walls, self effects: T6
 
-    this.projectiles.push({
-      id: `s${this.nextProjectile++}`,
-      glyphId: shot.glyphId,
-      shape: entry.shape,
-      ownerId: fighter.id,
-      x: fighter.x,
-      z: fighter.z,
-      angle: direction,
-      speed: attack.speed,
-      radius: attack.radius,
-      range: attack.range,
-      travelled: 0,
-      dmg: shot.dmg,
-      attack,
-      hooks: this.effects.get(entry.shape) ?? {},
-      hit: new Set(),
-      returning: false,
-    });
+    const fire: FireInfo = { owner: fighter, shape: entry.shape, glyphId: shot.glyphId, attack, angle: direction, dmg: shot.dmg };
+    const handled = this.hooksOf(entry.shape).onFire?.(this, fire) === 'handled';
+    // speed 0 = cones, traps, walls, self effects: all of it happened in onFire.
+    if (!handled && attack.speed > 0) this.spawnProjectile(fire, direction);
     return true;
+  }
+
+  private hooksOf(shape: ShapeId): EffectHooks {
+    return this.effects.get(shape) ?? {};
   }
 
   /** Nearest enemy inside the cone around the facing direction, else straight ahead. */
@@ -473,10 +514,10 @@ export class World implements EffectContext {
     for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
       const p = this.projectiles[i] as Projectile;
       let alive = p.hooks.onTick?.(this, p, dtS) !== 'remove';
+      const fromX = p.x;
+      const fromZ = p.z;
 
       if (alive) {
-        const fromX = p.x;
-        const fromZ = p.z;
         const distance = p.speed * dtS;
         p.x += Math.cos(p.angle) * distance;
         p.z += Math.sin(p.angle) * distance;
@@ -486,6 +527,10 @@ export class World implements EffectContext {
           if (p.hit.has(target.id)) continue;
           const gap = segmentPointDistance(fromX, fromZ, p.x, p.z, target.x, target.z);
           if (gap > p.radius + this.radiusOf(target)) continue;
+          if (this.now < target.reflectUntil) {
+            this.reflectProjectile(p, target);
+            break;
+          }
           p.hit.add(target.id);
           const dealt = this.damage(target, p.dmg, p.ownerId);
           // A spawn-shielded target stops the shot but takes nothing: no bonus effect either.
@@ -502,11 +547,57 @@ export class World implements EffectContext {
         const blocked =
           !p.returning &&
           (Math.hypot(p.x, p.z) > arena.radiusM ||
-            arena.obstacles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radiusM + p.radius));
+            arena.obstacles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radiusM + p.radius) ||
+            this.hitsWall(fromX, fromZ, p));
         if (blocked || p.travelled >= p.range) alive = p.hooks.onExpire?.(this, p) === 'keep';
       }
 
       if (!alive) this.projectiles.splice(i, 1);
+    }
+  }
+
+  /** A projectile path from (fromX, fromZ) to its position crosses a wall. */
+  private hitsWall(fromX: number, fromZ: number, p: Projectile): boolean {
+    return this.traps.some(
+      ({ wall }) =>
+        wall !== null &&
+        segmentSegmentDistance(fromX, fromZ, p.x, p.z, wall.ax, wall.az, wall.bx, wall.bz) < wall.halfThickness + p.radius,
+    );
+  }
+
+  /** Ferris's `?`: the projectile now belongs to the reflector and flies back at its old owner, full damage. */
+  private reflectProjectile(p: Projectile, reflector: Fighter): void {
+    reflector.reflectUntil = 0; // one projectile only
+    const shooter = this.fighters.get(p.ownerId);
+    p.angle =
+      shooter && shooter.alive ? angleTo(reflector.x, reflector.z, shooter.x, shooter.z) : wrapAngle(p.angle + Math.PI);
+    p.ownerId = reflector.id;
+    p.x = reflector.x;
+    p.z = reflector.z;
+    p.travelled = 0;
+    p.returning = false;
+    p.speed = p.attack.speed;
+    p.range = p.attack.range;
+    p.hit.clear();
+    this.events.fx({ type: 'reflect', x: round2(reflector.x), z: round2(reflector.z), playerId: reflector.id });
+  }
+
+  /** Traps expire, and a trap with a trigger radius fires on the first enemy of its owner that touches it. */
+  private stepTraps(): void {
+    for (let i = this.traps.length - 1; i >= 0; i -= 1) {
+      const trap = this.traps[i] as Trap;
+      let keep = this.now < trap.until;
+      if (keep && trap.radius > 0 && trap.onEnter) {
+        for (const target of this.enemiesOf(trap.ownerId)) {
+          if (this.now < target.shieldUntil) continue; // spawn shield: walks over it safely
+          if (Math.hypot(target.x - trap.x, target.z - trap.z) > trap.radius + this.radiusOf(target)) continue;
+          if (trap.onEnter(this, trap, target) === 'remove') {
+            keep = false;
+            break;
+          }
+        }
+      }
+      if (!keep) this.traps.splice(i, 1);
     }
   }
 
@@ -515,16 +606,24 @@ export class World implements EffectContext {
     for (const poison of fighter.poisons) {
       // Poison bites once a second so the screen shows readable numbers, not a blur.
       while (fighter.alive && this.now >= poison.nextAt && poison.nextAt <= poison.until) {
-        this.damage(fighter, poison.dps, poison.sourceId);
+        this.damage(fighter, poison.dps, poison.sourceId, false);
         poison.nextAt += 1000;
       }
     }
     fighter.poisons = fighter.poisons.filter((poison) => poison.nextAt <= poison.until);
   }
 
-  /** Returns the damage actually dealt (0 for dead or spawn-shielded targets). */
-  damage(target: Fighter, amount: number, sourceId: string): number {
+  /**
+   * Returns the damage actually dealt (0 for dead, spawn-shielded or guarded targets).
+   * `guardable` false = damage over time, which does not use up Kodee's `?.` shield.
+   */
+  damage(target: Fighter, amount: number, sourceId: string, guardable = true): number {
     if (!target.alive || this.now < target.shieldUntil || amount <= 0) return 0;
+    if (guardable && this.now < target.guardUntil) {
+      target.guardUntil = 0; // the shield absorbs this one hit
+      this.events.fx({ type: 'hit', x: round2(target.x), z: round2(target.z), playerId: target.id, value: 0 });
+      return 0;
+    }
     const dealt = Math.min(amount, target.hp);
     target.hp -= dealt;
     const source = this.fighters.get(sourceId);
@@ -588,11 +687,76 @@ export class World implements EffectContext {
     return true;
   }
 
+  heal(target: Fighter, amount: number): number {
+    if (!target.alive || amount <= 0) return 0;
+    const healed = Math.min(amount, target.maxHp - target.hp);
+    target.hp += healed;
+    this.events.fx({ type: 'heal', x: round2(target.x), z: round2(target.z), playerId: target.id, value: Math.round(healed) });
+    return healed;
+  }
+
+  blind(target: Fighter, ms: number): void {
+    if (!target.alive) return;
+    target.blindedUntil = Math.max(target.blindedUntil, this.now + ms);
+  }
+
+  root(target: Fighter, ms: number): void {
+    if (!target.alive) return;
+    target.rootUntil = Math.max(target.rootUntil, this.now + ms);
+    this.events.fx({ type: 'stun', x: round2(target.x), z: round2(target.z), playerId: target.id });
+  }
+
+  guard(target: Fighter, ms: number): void {
+    if (!target.alive) return;
+    target.guardUntil = Math.max(target.guardUntil, this.now + ms);
+  }
+
+  reflect(target: Fighter, ms: number): void {
+    if (!target.alive) return;
+    target.reflectUntil = Math.max(target.reflectUntil, this.now + ms);
+  }
+
+  spawnProjectile(fire: FireInfo, angle: number): Projectile {
+    const { attack, owner } = fire;
+    const projectile: Projectile = {
+      id: `s${this.nextProjectile++}`,
+      glyphId: fire.glyphId,
+      shape: fire.shape,
+      ownerId: owner.id,
+      x: owner.x,
+      z: owner.z,
+      angle,
+      speed: attack.speed,
+      radius: attack.radius,
+      range: attack.range,
+      travelled: 0,
+      dmg: fire.dmg,
+      attack,
+      hooks: this.hooksOf(fire.shape),
+      hit: new Set(),
+      returning: false,
+    };
+    this.projectiles.push(projectile);
+    return projectile;
+  }
+
+  addTrap(trap: NewTrap): Trap {
+    const placed: Trap = { ...trap, id: `t${this.nextTrap++}` };
+    this.traps.push(placed);
+    // A new wall shoves out whoever stands in it.
+    if (placed.wall) for (const fighter of this.fighters.values()) if (fighter.alive) this.resolve(fighter);
+    return placed;
+  }
+
+  fx(payload: FxPayload): void {
+    this.events.fx(payload);
+  }
+
   // --- views ----------------------------------------------------------------
 
   private stateOf(fighter: Fighter): PlayerState {
     if (!fighter.alive) return 'dead';
-    return this.now < fighter.shieldUntil ? 'shielded' : 'alive';
+    return this.now < fighter.shieldUntil || this.now < fighter.guardUntil ? 'shielded' : 'alive';
   }
 
   snapshot(timeLeft: number): Snapshot {
@@ -624,7 +788,7 @@ export class World implements EffectContext {
         ownerId: p.ownerId,
       })),
       pickups: [], // T7
-      traps: [], // T6
+      traps: this.traps.map((t) => ({ id: t.id, type: t.type, x: round2(t.x), z: round2(t.z), ownerId: t.ownerId })),
       ...(this.hasNpcs ? { enemies: this.npcs().map((f) => this.enemyView(f)) } : {}),
     };
   }
