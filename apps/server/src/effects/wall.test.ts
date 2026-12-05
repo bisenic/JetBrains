@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { GLYPH, LANE_Z, aimed, data, makeWorld, place, run } from '../game/testkit';
+import { GLYPH, LANE_Z, aimed, data, geometryOf, makeWorld, place, run } from '../game/testkit';
 
-const { lengthM, thicknessM, durationMs } = data.attacks.empty_set.effect.params;
-const range = data.attacks.empty_set.range;
+const { durationMs } = data.attacks.empty_set.effect.params;
+const { rangeM: range, lengthM, thicknessM } = geometryOf('empty_set', 'wall');
 
 function raise() {
   const made = makeWorld();
@@ -18,9 +18,9 @@ describe('effect: wall (Grip ∅)', () => {
     expect(world.projectiles).toHaveLength(0);
     expect(world.snapshot(0).traps).toEqual([{ id: 't1', type: 'wall', x: -6 + range, z: LANE_Z, ownerId: 'grip' }]);
     const wall = world.traps[0]?.wall;
-    expect(Math.hypot((wall?.ax ?? 0) - (wall?.bx ?? 0), (wall?.az ?? 0) - (wall?.bz ?? 0))).toBeCloseTo(lengthM!);
+    expect(Math.hypot((wall?.ax ?? 0) - (wall?.bx ?? 0), (wall?.az ?? 0) - (wall?.bz ?? 0))).toBeCloseTo(lengthM);
     expect(wall?.ax).toBeCloseTo(grip.x + range); // perpendicular to the +x aim
-    expect(wall?.halfThickness).toBeCloseTo(thicknessM! / 2);
+    expect(wall?.halfThickness).toBeCloseTo(thicknessM / 2);
   });
 
   it('blocks enemy and own projectiles until it expires', () => {
@@ -52,7 +52,7 @@ describe('effect: wall (Grip ∅)', () => {
     world.load('grip', GLYPH, 'empty_set', 80, false);
     aimed(world, 'grip', 0);
     expect(target.hp).toBeCloseTo(target.maxHp - data.attacks.empty_set.dmg.min);
-    expect(target.x).toBeCloseTo(-6 + range + thicknessM! / 2 + data.event.arena.playerRadiusM);
+    expect(target.x).toBeCloseTo(-6 + range + thicknessM / 2 + data.event.arena.playerRadiusM);
   });
 
   it('nobody walks through it', () => {
@@ -60,7 +60,7 @@ describe('effect: wall (Grip ∅)', () => {
     const walker = place(world, 'walker', 'kodee', -3);
     world.setInput('walker', -1, 0);
     run(world, 2000);
-    expect(walker.x).toBeCloseTo(-6 + range + thicknessM! / 2 + data.event.arena.playerRadiusM);
+    expect(walker.x).toBeCloseTo(-6 + range + thicknessM / 2 + data.event.arena.playerRadiusM);
   });
 
   it('Leo >>> into the wall stuns (it counts as a wall for the knockback)', () => {

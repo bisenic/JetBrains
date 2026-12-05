@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { touchesShape } from './math';
-import { GLYPH, LANE_Z, aimed, data, makeWorld, place, run, tap } from './testkit';
+import { GLYPH, LANE_Z, aimed, data, geometryOf, makeWorld, place, run, tap } from './testkit';
 
 const { attacks, event } = data;
 const normal = event.scoring.difficulties.normal;
@@ -200,10 +200,11 @@ describe('firing', () => {
 describe('projectiles, damage and KO', () => {
   it('a projectile expires at max range and at obstacles', () => {
     const { world } = makeWorld();
+    const shr = geometryOf('shr', 'projectile');
     place(world, 'l', 'leo', -6);
     world.load('l', GLYPH, 'shr', 80, false);
     tap(world, 'l');
-    run(world, (attacks.shr.range / attacks.shr.speed) * 1000 - 100);
+    run(world, (shr.rangeM / shr.speedMps) * 1000 - 100);
     expect(world.projectiles).toHaveLength(1);
     run(world, 200);
     expect(world.projectiles).toHaveLength(0);

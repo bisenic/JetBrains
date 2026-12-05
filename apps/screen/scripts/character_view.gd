@@ -17,6 +17,8 @@ const SMALL_GLYPH_SIZE: float = 0.45
 const MAX_SHOWN_LOADED: int = 3
 ## Share of the size factor applied to the overhead tag (name, HP bar, loaded glyphs): 0 = never grows.
 const OVERHEAD_GROWTH: float = 0.5
+## The aim indicator starts this far outside the body, so it does not hide under the character.
+const AIM_START_GAP_M: float = 0.15
 
 var player_id: String = ""
 var color: Color = Color.WHITE
@@ -117,7 +119,7 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	aim = AimIndicator.new()
 	aim.name = "Aim"
 	add_child(aim)
-	aim.setup(c, Config.player_radius() + 0.15)
+	aim.setup(c, Config.player_radius() + AIM_START_GAP_M)
 
 	# Everything above the head faces the camera (the camera never yaws, so one fixed basis works).
 	_overhead = Node3D.new()
@@ -183,6 +185,7 @@ func set_size(factor: float) -> void:
 		return
 	size_factor = factor
 	_sized.scale = Vector3.ONE * factor
+	aim.set_start(Config.player_radius() * factor + AIM_START_GAP_M)
 	_overhead.position.y = OVERHEAD_Y * factor
 	_overhead.basis = _overhead.basis.orthonormalized().scaled(Vector3.ONE * (1.0 + (factor - 1.0) * OVERHEAD_GROWTH))
 
@@ -243,8 +246,8 @@ func apply(pos: Vector3, rot: float, hp: float, max_hp: float, state: String, lo
 	_charges.visible = _loaded_root.visible and charges > 1
 
 
-func update_aim(has_aim: bool, angle: float, cone_half: float, delta: float) -> void:
-	aim.update_aim(has_aim, angle, cone_half, delta)
+func update_aim(has_aim: bool, angle: float, aim_shape: Dictionary, delta: float) -> void:
+	aim.update_aim(has_aim, angle, aim_shape, delta)
 
 
 static func _quad(size: Vector2, mat: Material) -> MeshInstance3D:

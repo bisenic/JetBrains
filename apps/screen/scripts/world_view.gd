@@ -211,8 +211,9 @@ func _render_players(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: floa
 			aim_angle = float(a["aim"])
 			if b.has("aim") and b.get("aim") != null:
 				aim_angle = lerp_angle(aim_angle, float(b["aim"]), alpha)
-		var cone: float = Config.cone_half_angle(next_shape) if next_shape != "" else 0.0
-		view.update_aim(has_aim and str(a.get("state", "")) != Protocol.STATE_DEAD, aim_angle, cone, delta)
+		# The indicator is the next attack's real geometry. Unknown next attack = nothing to draw.
+		var aim_shape: Dictionary = Config.aim_shape(next_shape) if next_shape != "" else {}
+		view.update_aim(has_aim and str(a.get("state", "")) != Protocol.STATE_DEAD, aim_angle, aim_shape, delta)
 
 
 ## Bug Swarm bugs: interpolated exactly like the fighters, removed when they leave the snapshot.

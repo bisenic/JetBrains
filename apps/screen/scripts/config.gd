@@ -32,8 +32,8 @@ var tips: Array = []
 ## The real numbers live in data/event.json.
 const FALLBACK_EVENT: Dictionary = {
 	"eventName": "Syntax Brawl",
-	"aim": { "lengthM": 3.0, "widthM": 0.05, "opacity": 0.3, "fadeMs": 100.0, "dashM": 0.25, "gapM": 0.2,
-		"coneTickLengthM": 1.2, "coneTickOpacity": 0.2 },
+	"aim": { "opacity": 0.12, "fadeMs": 100.0, "dashM": 0.25, "gapM": 0.2, "centreWidthM": 0.05,
+		"centreOpacity": 0.3, "coneTickOpacity": 0.2 },
 	"arena": { "halfWidthM": 15.0, "halfDepthM": 12.5, "playerRadiusM": 0.5, "obstacles": [], "water": [] },
 }
 
@@ -211,20 +211,33 @@ func attack_symbol(shape: String) -> String:
 	return str((a as Dictionary).get("symbol", "?")) if a is Dictionary else "?"
 
 
-## Half-angle in radians of the attack's cone (shotgun spread or blind cone), 0 when it is not a cone.
-func cone_half_angle(shape: String) -> float:
+## What the aim indicator draws for an attack: { length, width, cone_half } in metres / radians, or {} when
+## the attack does not travel (heal, reflect, trap, wall) or is unknown. Read straight from the attack's
+## `geometry` in data/attacks.json, the same numbers the server simulates with.
+## Mirror of `aimShapeOf` in packages/shared/src/attackGeometry.ts (kept equal by apps/screen/tests/aim_dump.gd).
+func aim_shape(shape: String) -> Dictionary:
 	var a: Variant = attacks.get(shape)
 	if not a is Dictionary:
-		return 0.0
-	var effect: Variant = (a as Dictionary).get("effect", {})
-	if not effect is Dictionary:
-		return 0.0
-	var params: Variant = (effect as Dictionary).get("params", {})
-	if not params is Dictionary:
-		return 0.0
-	var p: Dictionary = params
-	var deg: float = float(p.get("coneDeg", p.get("spreadDeg", 0.0)))
-	return deg_to_rad(deg) * 0.5
+		return {}
+	var geometry: Variant = (a as Dictionary).get("geometry")
+	if not geometry is Dictionary:
+		return {}
+	var g: Dictionary = geometry
+	match str(g.get("type", "")):
+		"projectile":
+			var fan: bool = int(g.get("pellets", 1)) > 1
+			return {
+				"length": float(g.get("rangeM", 0.0)),
+				"width": float(g.get("radiusM", 0.0)) * 2.0,
+				"cone_half": deg_to_rad(float(g.get("spreadDeg", 0.0))) * 0.5 if fan else 0.0,
+			}
+		"cone":
+			return {
+				"length": float(g.get("rangeM", 0.0)),
+				"width": 0.0,
+				"cone_half": deg_to_rad(float(g.get("coneDeg", 0.0))) * 0.5,
+			}
+	return {}
 
 
 ## A tip for this character (or any tip), as one display line. "" when there are none.

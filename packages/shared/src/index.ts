@@ -3,5 +3,6 @@
 export * from './protocol';
 export * from './client';
 export * from './glyph';
+export * from './attackGeometry';
 export type * from './data/schema';
 export * from './recognizer';

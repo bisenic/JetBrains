@@ -6,12 +6,14 @@ import type {
   Glyph,
   MePayload,
   PlayerState,
+  ProjectileGeometry,
   RankingEntry,
   ServerToScreen,
   ShapeId,
   Snapshot,
   SnapshotEnemy,
 } from '@sb/shared';
+import { fanAngles, reachOf } from '@sb/shared';
 import { buildEffects } from '../effects';
 import {
   angleTo,
@@ -22,6 +24,7 @@ import {
   round2,
   segmentPointDistance,
   segmentSegmentDistance,
+  turnToward,
   wrapAngle,
   closestOnShape,
   touchesShape,
@@ -36,6 +39,7 @@ import type {
   NewTrap,
   Projectile,
   Trap,
+  Volley,
 } from './types';
 
 /** Bugs walk in from the arena edge: this share of the way from the centre to the edge. */
@@ -71,6 +75,8 @@ export interface NewFighter {
 
 /** A shove is applied in steps this long so it cannot jump through an obstacle. */
 const PUSH_STEP_M = 0.25;
+/** Float slack when comparing travelled distance with the range. */
+const RANGE_EPSILON_M = 1e-9;
 const SPAWN_RING = 0.65;
 const SPAWN_CANDIDATES = 8;
 
@@ -494,9 +500,12 @@ export class World implements EffectContext {
     fighter.nextShotAt = this.now + attack.intervalMs;
 
     const fire: FireInfo = { owner: fighter, shape: entry.shape, glyphId: shot.glyphId, attack, angle: direction, dmg: shot.dmg };
-    const handled = this.hooksOf(entry.shape).onFire?.(this, fire) === 'handled';
-    // speed 0 = cones, traps, walls, self effects: all of it happened in onFire.
-    if (!handled && attack.speed > 0) this.spawnProjectile(fire, direction);
+    this.hooksOf(entry.shape).onFire?.(this, fire); // cones, traps, walls, self effects happen here
+    const { geometry } = attack;
+    if (geometry.type === 'projectile') {
+      const volley: Volley = { angle: direction, shoved: new Set() };
+      for (const pellet of fanAngles(geometry, direction)) this.spawnProjectile(fire, geometry, pellet, volley);
+    }
     return true;
   }
 
@@ -504,14 +513,17 @@ export class World implements EffectContext {
     return this.effects.get(shape) ?? {};
   }
 
-  /** Nearest enemy inside the cone around the facing direction, else straight ahead. */
+  /**
+   * Nearest enemy the attack can really reach (its geometry) inside the cone around the facing direction,
+   * else straight ahead.
+   */
   private autoAim(fighter: Fighter, attack: Attack): number {
     const half = rad(this.data.event.fire.autoAimConeDeg) / 2;
     let best = fighter.rot;
-    let nearest = Math.max(attack.range, 1) * 1.25;
+    let nearest = Infinity;
     for (const enemy of this.enemiesOf(fighter.id)) {
       const distance = Math.hypot(enemy.x - fighter.x, enemy.z - fighter.z);
-      if (distance > nearest) continue;
+      if (distance > reachOf(attack.geometry, this.radiusOf(enemy)) || distance >= nearest) continue;
       const direction = angleTo(fighter.x, fighter.z, enemy.x, enemy.z);
       if (Math.abs(wrapAngle(direction - fighter.rot)) > half) continue;
       nearest = distance;
@@ -524,12 +536,13 @@ export class World implements EffectContext {
     const { arena } = this.data.event;
     for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
       const p = this.projectiles[i] as Projectile;
-      let alive = p.hooks.onTick?.(this, p, dtS) !== 'remove';
+      let alive = this.steer(p, dtS);
       const fromX = p.x;
       const fromZ = p.z;
 
       if (alive) {
-        const distance = p.speed * dtS;
+        // The last step stops exactly at max range, so a shot never reaches past its geometry.
+        const distance = Math.min(p.speed * dtS, p.range - p.travelled);
         p.x += Math.cos(p.angle) * distance;
         p.z += Math.sin(p.angle) * distance;
         p.travelled += distance;
@@ -561,11 +574,50 @@ export class World implements EffectContext {
             Math.abs(p.z) > arena.halfDepthM ||
             arena.obstacles.some((shape) => touchesShape(shape, p.x, p.z, p.radius)) ||
             this.hitsWall(fromX, fromZ, p));
-        if (blocked || p.travelled >= p.range) alive = p.hooks.onExpire?.(this, p) === 'keep';
+        if (blocked || p.travelled >= p.range - RANGE_EPSILON_M) alive = this.turnBack(p);
       }
 
       if (!alive) this.projectiles.splice(i, 1);
     }
+  }
+
+  /**
+   * Homing and the boomerang's way home, from the attack's geometry. Returns false when the projectile is done
+   * (a returning boomerang was caught, or its owner is gone).
+   */
+  private steer(p: Projectile, dtS: number): boolean {
+    if (p.returning) {
+      const owner = this.fighters.get(p.ownerId);
+      if (!owner || !owner.alive) return false;
+      const distance = Math.hypot(owner.x - p.x, owner.z - p.z);
+      if (distance <= this.radiusOf(owner) + p.speed * dtS) return false; // caught
+      p.angle = angleTo(p.x, p.z, owner.x, owner.z);
+      return true;
+    }
+    const { homing } = p.geometry;
+    if (!homing) return true;
+    let target: Fighter | undefined;
+    let best = homing.seekRangeM;
+    for (const enemy of this.enemiesOf(p.ownerId)) {
+      const distance = Math.hypot(enemy.x - p.x, enemy.z - p.z);
+      if (distance <= best) {
+        best = distance;
+        target = enemy;
+      }
+    }
+    if (target) p.angle = turnToward(p.angle, angleTo(p.x, p.z, target.x, target.z), rad(homing.turnRateDeg) * dtS);
+    return true;
+  }
+
+  /** Max range, an obstacle or the arena edge. A boomerang turns for home once; everything else is gone. */
+  private turnBack(p: Projectile): boolean {
+    const { returnSpeedMps } = p.geometry;
+    if (p.returning || returnSpeedMps === undefined) return false;
+    p.returning = true;
+    p.speed = returnSpeedMps;
+    p.range = Infinity;
+    p.hit.clear(); // the return pass can hit the same enemy again
+    return true;
   }
 
   /** A projectile path from (fromX, fromZ) to its position crosses a wall. */
@@ -588,8 +640,8 @@ export class World implements EffectContext {
     p.z = reflector.z;
     p.travelled = 0;
     p.returning = false;
-    p.speed = p.attack.speed;
-    p.range = p.attack.range;
+    p.speed = p.geometry.speedMps;
+    p.range = p.geometry.rangeM;
     p.hit.clear();
     this.events.fx({ type: 'reflect', x: round2(reflector.x), z: round2(reflector.z), playerId: reflector.id });
   }
@@ -728,8 +780,9 @@ export class World implements EffectContext {
     target.reflectUntil = Math.max(target.reflectUntil, this.now + ms);
   }
 
-  spawnProjectile(fire: FireInfo, angle: number): Projectile {
-    const { attack, owner } = fire;
+  /** One projectile of a shot. Speed, hit radius and range come from the attack's geometry, nowhere else. */
+  private spawnProjectile(fire: FireInfo, geometry: ProjectileGeometry, angle: number, volley: Volley): Projectile {
+    const { owner } = fire;
     const projectile: Projectile = {
       id: `s${this.nextProjectile++}`,
       glyphId: fire.glyphId,
@@ -738,12 +791,13 @@ export class World implements EffectContext {
       x: owner.x,
       z: owner.z,
       angle,
-      speed: attack.speed,
-      radius: attack.radius,
-      range: attack.range,
+      speed: geometry.speedMps,
+      radius: geometry.radiusM,
+      range: geometry.rangeM,
       travelled: 0,
       dmg: fire.dmg,
-      attack,
+      geometry,
+      volley,
       hooks: this.hooksOf(fire.shape),
       hit: new Set(),
       returning: false,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GLYPH, LANE_Z, data, makeWorld, place, run, tap } from '../game/testkit';
+import { GLYPH, LANE_Z, data, geometryOf, makeWorld, place, run, tap } from '../game/testkit';
 
 function blast(distance: number) {
   const { world } = makeWorld();
@@ -13,7 +13,8 @@ function blast(distance: number) {
 }
 
 describe('effect: shotgun (Grip Σ)', () => {
-  const { pellets, knockbackM } = data.attacks.sigma.effect.params;
+  const { knockbackM } = data.attacks.sigma.effect.params;
+  const { pellets } = geometryOf('sigma', 'projectile');
 
   it('fires a fan of pellets', () => {
     const { world } = makeWorld();

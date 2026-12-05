@@ -1,4 +1,4 @@
-import type { Attack, AttackKind, Character, FxPayload, ShapeId, TrapType } from '@sb/shared';
+import type { Attack, AttackKind, Character, FxPayload, ProjectileGeometry, ShapeId, TrapType } from '@sb/shared';
 
 export interface Shot {
   /** The drawing this shot flies as. */
@@ -106,12 +106,22 @@ export interface Projectile {
   range: number;
   travelled: number;
   dmg: number;
-  attack: Attack;
+  /** The attack's geometry: the numbers this projectile flies by. */
+  geometry: ProjectileGeometry;
+  /** Shared by every projectile of one shot (a fan of pellets). */
+  volley: Volley;
   hooks: EffectHooks;
   /** Fighters already hit by this pass, so a piercing projectile hits each one once. */
   hit: Set<string>;
-  /** Boomerangs: on the way back to the owner. */
+  /** Boomerangs (`geometry.returnSpeedMps`): on the way back to the owner. */
   returning: boolean;
+}
+
+export interface Volley {
+  /** The direction the shot was aimed in. */
+  angle: number;
+  /** Targets an effect already handled once for the whole volley. */
+  shoved: Set<string>;
 }
 
 /** One shot leaving the front of a fighter's queue. */
@@ -188,8 +198,6 @@ export interface EffectContext {
   guard(target: Fighter, ms: number): void;
   /** Send the next projectile that hits back to its owner for `ms`. */
   reflect(target: Fighter, ms: number): void;
-  /** A projectile for this shot in a direction (shotgun pellets). */
-  spawnProjectile(fire: FireInfo, angle: number): Projectile;
   addTrap(trap: NewTrap): Trap;
   fx(payload: FxPayload): void;
 }
@@ -197,18 +205,17 @@ export interface EffectContext {
 /** Hooks an attack calls. Everything is optional: no hooks = a plain projectile. */
 export interface EffectHooks {
   /**
-   * The shot leaves the queue. Attacks with `speed <= 0` (cones, traps, walls, self effects) happen here.
-   * Projectile attacks: return 'handled' when this hook spawned its own projectiles.
+   * The shot leaves the queue. Attacks that are not projectiles (cones, traps, walls, self effects) happen here.
+   * Projectiles are spawned by the world from the attack's geometry, after this hook.
    */
-  onFire?(ctx: EffectContext, fire: FireInfo): 'handled' | void;
-  /** Every tick before the projectile moves (steering). */
-  onTick?(ctx: EffectContext, projectile: Projectile, dtS: number): 'remove' | void;
+  onFire?(ctx: EffectContext, fire: FireInfo): void;
   /** After damage was applied to `target`. Return 'keep' to pierce. */
   onHit?(ctx: EffectContext, projectile: Projectile, target: Fighter): 'keep' | void;
-  /** At max range, an obstacle or the arena edge. Return 'keep' to stay alive. */
-  onExpire?(ctx: EffectContext, projectile: Projectile): 'keep' | void;
 }
 
 export type EffectParams = Readonly<Record<string, number>>;
-/** One effect = one small function: params from data/attacks.json in, hooks out. */
-export type EffectFactory = (params: EffectParams) => EffectHooks;
+/**
+ * One effect = one small function: `effect.params` and the attack (for its geometry) from data/attacks.json in,
+ * hooks out. Where the attack reaches is never an effect param: it lives in `attack.geometry`.
+ */
+export type EffectFactory = (params: EffectParams, attack: Attack) => EffectHooks;

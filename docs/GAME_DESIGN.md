@@ -55,12 +55,15 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
   and straight ahead if there is none. Players look at the phone while drawing, so this must be forgiving.
 - **Aim indicator (on the big screen):** everyone sees everyone's indicator, so it must be **subtle**:
   - Only while a player is dragging. It never shows for tap shots.
-  - One thin dashed line from the character's feet in the player's colour, about 3 m long (not the full range),
-    ~30% opacity, fading in/out in 100 ms. No filled cone, no big arrow.
-  - Cone attacks (Grip, Idea) show two very faint edge ticks instead of one line.
+  - It shows the attack that fires next (the head of the loaded queue) at its **real size**: a faint band in the
+    player's colour as long as the attack's real range and as wide as its real hit width, with a thin dashed
+    centre line, fading in/out in 100 ms. It is never longer, shorter or narrower than the real shot.
+  - Fan and cone attacks (Grip, Idea) also show two faint edge ticks at the real angle, as long as the range.
+  - Attacks that do not travel (heal, reflect, trap, wall) show nothing.
   - A thin line also tells opponents which way you will shoot. That is accepted: it is a skill trade-off.
   - If the server stops getting `aim` updates for `aimTimeoutMs`, the indicator disappears.
-  - All sizes, opacity and timings live in `data/event.json` (`aim` block), never hard-coded.
+  - The sizes come from the attack's `geometry` in `data/attacks.json`, the same numbers the server simulates
+    with. Only opacity, dashes and the fade time are style and live in `data/event.json` (`aim` block).
 - **iOS:** can't lock orientation from a web page, so show a "rotate your phone" overlay. Can't vibrate.
   Audio starts only after a tap. Disable pinch-zoom and pull-to-refresh.
 

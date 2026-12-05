@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { GLYPH, LANE_Z, data, makeWorld, place, run, tap } from '../game/testkit';
+import { GLYPH, LANE_Z, data, geometryOf, makeWorld, place, run, tap } from '../game/testkit';
 
 describe('effect: trap (Py @)', () => {
   const { durationMs, rootMs } = data.attacks.at.effect.params;
-  const { range } = data.attacks.at;
+  const range = geometryOf('at', 'spot').rangeM;
 
   it('lays a snake trap in front of Py that bites and roots the first enemy on it', () => {
     const { world, fx } = makeWorld();

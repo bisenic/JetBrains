@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLYPH, LANE_Z, aimed, data, makeWorld, place, run } from '../game/testkit';
 
-describe('effect: homing_poison (Py snake)', () => {
+describe('effect: poison (Py snake)', () => {
   it('curves into a target a straight shot would miss, then poisons it', () => {
     const { world } = makeWorld();
     place(world, 'py', 'py', -6);
