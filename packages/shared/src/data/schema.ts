@@ -220,9 +220,16 @@ export const eventSchema = z.strictObject({
   fire: z.strictObject({
     /** Finger down longer than this without dragging = hold (BURST auto-fire). */
     holdMs: ms,
+    /** Phone: a press shorter than this that barely moved is a tap, even if the thumb slid past the dead zone. */
+    tapMs: ms,
+    /** Phone: drag farther than this from where the thumb landed = aiming. The larger of the two is used: */
     aimDeadZonePx: z.number().nonnegative(),
+    /** ...this one is a share of the screen's shorter side, so the dead zone grows with the screen. */
+    aimDeadZonePct: z.number().min(0).max(0.5),
     /** No `aim` for this long = the aiming state ends. */
     aimTimeoutMs: ms,
+    /** A shot asked for while the attack is still cooling down (`intervalMs`) fires as soon as it can, if that is within this long. */
+    bufferMs: ms,
     /** Tap auto-aim: nearest enemy inside this cone around the facing direction. */
     autoAimConeDeg: z.number().positive().max(360),
   }),

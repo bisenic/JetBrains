@@ -350,3 +350,75 @@ describe('arena shapes', () => {
     expect(target.hp).toBeLessThan(data.characters.py.hp);
   });
 });
+
+describe('firing rules: nothing the player asks for is swallowed', () => {
+  it('quick taps during the cooldown fire one after another, as soon as the attack allows', () => {
+    const { world } = makeWorld();
+    place(world, 'k', 'kodee', 0);
+    for (let i = 0; i < 3; i += 1) world.load('k', GLYPH, 'lambda', 80, false);
+    tap(world, 'k');
+    expect(world.projectiles).toHaveLength(1); // the first tap fires at once, not on the next tick
+    run(world, 150);
+    tap(world, 'k'); // 200 ms before the cooldown ends
+    expect(world.projectiles).toHaveLength(1);
+    run(world, attacks.lambda.intervalMs - 150);
+    expect(world.fighter('k')?.loaded[0]?.shots).toHaveLength(1); // fired the moment it could
+    tap(world, 'k');
+    run(world, attacks.lambda.intervalMs);
+    expect(world.fighter('k')?.loaded).toHaveLength(0); // three taps, three shots
+  });
+
+  it('a buffered aimed shot keeps its direction', () => {
+    const { world } = makeWorld();
+    place(world, 'k', 'kodee', 0);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    tap(world, 'k');
+    run(world, 100);
+    aimed(world, 'k', Math.PI / 2);
+    run(world, attacks.lambda.intervalMs);
+    const angles = world.projectiles.filter((p) => !p.returning).map((p) => p.angle);
+    expect(angles.some((a) => Math.abs(a - Math.PI / 2) < 1e-6)).toBe(true);
+  });
+
+  it('a buffered shot is dropped after bufferMs, and never survives a KO', () => {
+    const slow = makeWorld(1, { ...data, event: { ...event, fire: { ...event.fire, bufferMs: 100 } } });
+    place(slow.world, 'k', 'kodee', 0);
+    slow.world.load('k', GLYPH, 'lambda', 80, false);
+    slow.world.load('k', GLYPH, 'lambda', 80, false);
+    tap(slow.world, 'k');
+    tap(slow.world, 'k'); // the cooldown (350 ms) is longer than the buffer
+    run(slow.world, 1000);
+    expect(slow.world.fighter('k')?.loaded[0]?.shots).toHaveLength(1);
+
+    const { world } = makeWorld();
+    const kodee = place(world, 'k', 'kodee', 0);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    tap(world, 'k');
+    tap(world, 'k');
+    world.damage(kodee, 1000, 'k');
+    expect(kodee.queuedShot).toBeNull();
+  });
+
+  it('with nothing loaded, or while blinded, a tap is not kept for later', () => {
+    const { world } = makeWorld();
+    const kodee = place(world, 'k', 'kodee', 0);
+    tap(world, 'k');
+    expect(kodee.queuedShot).toBeNull();
+    world.load('k', GLYPH, 'lambda', 80, false);
+    kodee.blindedUntil = world.now + 200;
+    tap(world, 'k');
+    run(world, 400);
+    expect(world.projectiles).toHaveLength(0);
+  });
+
+  it('a press that came before the phone knew about the new attack still fires', () => {
+    const { world } = makeWorld();
+    place(world, 'k', 'kodee', 0);
+    world.fireDown('k'); // finger down with nothing loaded yet
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.fireUp('k');
+    expect(world.projectiles).toHaveLength(1);
+  });
+});

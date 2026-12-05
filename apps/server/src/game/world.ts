@@ -152,6 +152,7 @@ export class World implements EffectContext {
       poisons: [],
       fire: idleFire(),
       nextShotAt: 0,
+      queuedShot: null,
       burst: null,
       kos: 0,
       deaths: 0,
@@ -292,15 +293,26 @@ export class World implements EffectContext {
     if (!fighter.alive || !down) return;
 
     if (angle === undefined) {
-      if (!holdUsed) this.shoot(fighter, null); // tap: one shot, auto-aim
+      if (!holdUsed) this.request(fighter, null); // tap: one shot, auto-aim
       return;
     }
     const direction = wrapAngle(angle);
     const front = fighter.loaded[0];
     if (front?.kind === 'burst') {
       fighter.burst = { entry: front, angle: direction }; // the whole clip, emptied in step()
+      this.shoot(fighter, direction);
+      return;
     }
-    this.shoot(fighter, direction);
+    this.request(fighter, direction);
+  }
+
+  /**
+   * One shot the player asked for, fired right now (not on the next tick). If the attack is still cooling
+   * down, the shot is remembered for `bufferMs` and leaves the moment it can.
+   */
+  private request(fighter: Fighter, angle: number | null): void {
+    const cooling = this.shoot(fighter, angle) === 'cooldown';
+    fighter.queuedShot = cooling ? { angle, until: this.now + this.data.event.fire.bufferMs } : null;
   }
 
   // --- simulation -----------------------------------------------------------
@@ -395,6 +407,7 @@ export class World implements EffectContext {
     fighter.poisons = [];
     fighter.fire = idleFire();
     fighter.burst = null;
+    fighter.queuedShot = null;
   }
 
   private move(fighter: Fighter, dtS: number): void {
@@ -473,8 +486,11 @@ export class World implements EffectContext {
     }
     // Tap-and-hold: BURST auto-fires with auto-aim. STACK keeps waiting for the release.
     if (fire.down && !fire.aiming && !fire.noHold && this.now - fire.downAt >= holdMs) {
-      if (fighter.loaded[0]?.kind === 'burst' && this.shoot(fighter, null)) fire.holdUsed = true;
+      if (fighter.loaded[0]?.kind === 'burst' && this.shoot(fighter, null) === 'fired') fire.holdUsed = true;
     }
+    // A tap or aimed shot that arrived during the cooldown.
+    const queued = fighter.queuedShot;
+    if (queued && (this.now > queued.until || this.shoot(fighter, queued.angle) !== 'cooldown')) fighter.queuedShot = null;
     // An aimed clip keeps emptying in its locked direction.
     if (fighter.burst) {
       if (fighter.loaded[0] !== fighter.burst.entry) fighter.burst = null;
@@ -482,13 +498,17 @@ export class World implements EffectContext {
     }
   }
 
-  /** Fire one shot from the front of the queue. `angle` null = soft auto-aim. */
-  private shoot(fighter: Fighter, angle: number | null): boolean {
-    if (!fighter.alive || this.now < fighter.blindedUntil || this.now < fighter.stunUntil) return false;
-    if (this.now < fighter.nextShotAt) return false;
+  /**
+   * Fire one shot from the front of the queue. `angle` null = soft auto-aim.
+   * 'cooldown' = it will be possible in a moment (`intervalMs`); 'no' = nothing loaded, blinded, stunned or dead.
+   */
+  private shoot(fighter: Fighter, angle: number | null): 'fired' | 'cooldown' | 'no' {
+    if (!fighter.alive || this.now < fighter.blindedUntil || this.now < fighter.stunUntil) return 'no';
+    if (fighter.loaded.length === 0) return 'no';
+    if (this.now < fighter.nextShotAt) return 'cooldown';
     const entry = fighter.loaded[0];
     const shot = entry?.shots.shift();
-    if (!entry || !shot) return false;
+    if (!entry || !shot) return 'no';
     if (entry.shots.length === 0) {
       fighter.loaded.shift();
       if (fighter.burst?.entry === entry) fighter.burst = null;
@@ -506,7 +526,7 @@ export class World implements EffectContext {
       const volley: Volley = { angle: direction, shoved: new Set() };
       for (const pellet of fanAngles(geometry, direction)) this.spawnProjectile(fire, geometry, pellet, volley);
     }
-    return true;
+    return 'fired';
   }
 
   private hooksOf(shape: ShapeId): EffectHooks {
@@ -702,6 +722,7 @@ export class World implements EffectContext {
       target.poisons = [];
       target.fire = idleFire();
       target.burst = null;
+      target.queuedShot = null;
       if (source && source !== target) source.kos += 1;
       this.events.fx({ type: 'ko', x: round2(target.x), z: round2(target.z), playerId: target.id, text: source?.name });
     }

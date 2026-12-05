@@ -70,6 +70,11 @@ export interface Fighter {
   poisons: Poison[];
   fire: FireState;
   nextShotAt: number;
+  /**
+   * A shot the player asked for while the attack was still cooling down. It fires as soon as it can, so quick
+   * taps are not swallowed. `angle` null = auto-aim. Dropped after `until` (`event.fire.bufferMs`).
+   */
+  queuedShot: { angle: number | null; until: number } | null;
   /** An aimed BURST clip that keeps emptying in its locked direction after release. */
   burst: { entry: LoadedEntry; angle: number } | null;
   kos: number;
