@@ -2,6 +2,8 @@ class_name Hud
 extends CanvasLayer
 ## 2D layer: round timer, scoreboard, join QR + URL, connection status, and the full-screen
 ## lobby / vote / pick / results / tip screens with huge text (readable from 10 m).
+## Modes: the mode name heading the scoreboard, per-mode vote rows, team results (Merge Conflict, Production Bug,
+## Bug Swarm) read from `roundEnd.teams`. Nothing here decides a winner: it only words the payload.
 ## Layout is designed for 1920x1080; the project stretches canvas items to any resolution.
 
 const QR_PATH: String = "/qr.png"
@@ -11,6 +13,7 @@ const ACCENT2: Color = Color("#fc801d")
 const ACCENT3: Color = Color("#7f52ff")
 const TEXT: Color = Color("#ffffff")
 const DIM: Color = Color("#b9b3d6")
+const TITLE_SIZE: int = 150
 
 var world: WorldView
 
@@ -22,7 +25,11 @@ var _join_url: String = ""
 var _lobby_players: Array = []
 var _votes: Dictionary = {}
 var _ranking: Array = []
+var _teams: Array = []             ## roundEnd.teams (winner first), empty outside team modes
+var _round_mode: String = ""       ## mode of the round being played / just played
+var _round_players: Dictionary = {}  ## id -> last snapshot player, frozen at roundEnd (colours, team, scale)
 var _kos: Dictionary = {}          ## display name -> KOs this round (tallied from `ko` fx, display only)
+var _squashed: int = 0             ## Bug Swarm: bugs squashed this round (tallied from `ko` fx, display only)
 var _tip: String = ""
 
 var _qr_texture: Texture2D
@@ -39,6 +46,7 @@ var _overlay: Control
 var _title: Label
 var _subtitle: Label
 var _body: Label
+var _list: VBoxContainer           ## vote rows / results rows (coloured), shown instead of `_body`
 var _big_qr_box: VBoxContainer
 var _big_qr: TextureRect
 var _big_url: Label
@@ -118,7 +126,7 @@ func _ready() -> void:
 	text_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	text_col.add_theme_constant_override("separation", 26)
 	hbox.add_child(text_col)
-	_title = _label(150, TEXT, 18)
+	_title = _label(TITLE_SIZE, TEXT, 18)
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_col.add_child(_title)
 	_subtitle = _label(64, ACCENT2, 10)
@@ -129,6 +137,9 @@ func _ready() -> void:
 	_body = _label(56, TEXT, 10)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_col.add_child(_body)
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 6)
+	text_col.add_child(_list)
 
 	_big_qr_box = VBoxContainer.new()
 	_big_qr_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -167,8 +178,11 @@ func on_phase(d: Dictionary) -> void:
 	var phase: String = str(d.get("phase", ""))
 	_phase_ends_at = float(d.get("endsAt", 0.0))
 	_mode = str(d.get("mode", "")) if d.get("mode") != null else ""
+	if _mode != "" and phase != Protocol.PHASE_VOTE:
+		_round_mode = _mode
 	if phase == Protocol.PHASE_PLAYING and _phase != Protocol.PHASE_PLAYING:
 		_kos.clear()
+		_squashed = 0
 	if phase == Protocol.PHASE_TIP:
 		var winner_char: String = ""
 		if not _ranking.is_empty() and _ranking[0] is Dictionary:
@@ -189,13 +203,24 @@ func on_lobby(d: Dictionary) -> void:
 func on_round_end(d: Dictionary) -> void:
 	var list: Variant = d.get("ranking", [])
 	_ranking = list if list is Array else []
+	var teams: Variant = d.get("teams", [])
+	_teams = teams if teams is Array else []
+	_round_players = world.last_players.duplicate() if world != null else {}
 	_show_phase()
 
 
 func on_fx(d: Dictionary) -> void:
 	# Display-only KO tally for the scoreboard (the snapshot carries no score yet).
+	# A `ko` can name a Bug Swarm bug as the victim (`playerId` = "bug12", `text` = who squashed it), and a
+	# player KO'd by a bug has `text` = "Bug": only people who knock out an enemy count.
 	if str(d.get("type", "")) == Protocol.FX_KO and d.get("text") != null:
 		var killer: String = str(d.get("text"))
+		var victim: String = str(d.get("playerId", "")) if d.get("playerId") != null else ""
+		var victim_is_player: bool = world == null or victim == "" or world.is_player(victim)
+		if not victim_is_player:
+			_squashed += 1
+		elif world != null and world.has_enemies:
+			return  # Bug Swarm is co-op: a person can only be knocked out by a bug
 		if killer != "":
 			_kos[killer] = int(_kos.get(killer, 0)) + 1
 
@@ -243,14 +268,28 @@ func _refresh_scoreboard() -> void:
 	_scoreboard.visible = _phase == Protocol.PHASE_PLAYING and world != null
 	if not _scoreboard.visible:
 		return
+	# The mode name heads the scoreboard (top left, clear of the timer and the arena's back edge).
+	if _round_mode != "":
+		var mode: Label = _label(36, DIM, 8)
+		mode.text = Config.mode_name(_round_mode).to_upper()
+		_scoreboard.add_child(mode)
+	if world.has_enemies:
+		var swarm: Label = _label(40, ACCENT2, 8)
+		swarm.text = "Bugs squashed  %d" % _squashed
+		_scoreboard.add_child(swarm)
 	var rows: Array = []
 	for id: String in world.current_players:
 		var p: Dictionary = world.current_players[id]
 		var pname: String = world.display_name(id, str(p.get("character", "")))
-		rows.append({ "name": pname, "color": WorldView.parse_color(p.get("color", "#fff")),
+		var big: bool = p.get("scale") != null and float(p.get("scale")) > 1.0
+		rows.append({ "name": pname + ("  (Bug)" if big else ""), "color": WorldView.parse_color(p.get("color", "#fff")),
 			"hp": float(p.get("hp", 0.0)), "maxHp": float(p.get("maxHp", 1.0)),
+			"team": int(p.get("team")) if p.get("team") != null else -1,
 			"dead": str(p.get("state", "")) == Protocol.STATE_DEAD, "kos": int(_kos.get(pname, 0)) })
+	# Team modes: teammates stay together; within a team (or free for all) most KOs first.
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["team"]) != int(b["team"]):
+			return int(a["team"]) < int(b["team"])
 		return int(a["kos"]) > int(b["kos"]) if int(a["kos"]) != int(b["kos"]) else str(a["name"]) < str(b["name"]))
 	for r: Dictionary in rows:
 		var row: HBoxContainer = HBoxContainer.new()
@@ -293,11 +332,21 @@ func _show_phase() -> void:
 	_corner.visible = _phase != Protocol.PHASE_ATTRACT and _phase != ""
 	_big_qr_box.visible = false
 	_subtitle.visible = true
+	_title.label_settings.font_color = TEXT
+	_title.label_settings.font_size = TITLE_SIZE
+	for c: Node in _list.get_children():
+		_list.remove_child(c)
+		c.queue_free()
+	_body.visible = true
 	match _phase:
 		Protocol.PHASE_VOTE:
-			_title.text = "VOTE FOR A MODE!"
-			_subtitle.text = "on your phone"
-			_body.text = _vote_text()
+			# Up to four modes with a description each: a smaller title and no subtitle so they all fit.
+			_title.text = "VOTE ON YOUR PHONE!"
+			_title.label_settings.font_size = 110
+			_subtitle.visible = false
+			_body.text = ""
+			_body.visible = false
+			_build_vote_rows()
 		Protocol.PHASE_PICK:
 			_title.text = "PICK YOUR FIGHTER"
 			_subtitle.text = Config.mode_name(_mode) + ("  ·  " + Config.mode_description(_mode) if Config.mode_description(_mode) != "" else "") if _mode != "" else ""
@@ -305,12 +354,21 @@ func _show_phase() -> void:
 		Protocol.PHASE_PLAYING:
 			pass
 		Protocol.PHASE_RESULTS:
-			_title.text = "ROUND OVER"
-			_subtitle.text = _winner_text()
-			_body.text = _ranking_text()
+			var headline: Dictionary = _team_headline()
+			if headline.is_empty():
+				_title.text = "ROUND OVER"
+				_subtitle.text = _winner_text()
+			else:
+				_title.text = str(headline["title"])
+				_title.label_settings.font_color = headline["color"]
+				_subtitle.text = str(headline["subtitle"])
+			_body.text = ""
+			_body.visible = false
+			_build_ranking_rows()
 		Protocol.PHASE_TIP:
 			_title.text = "PRO TIP"
-			_subtitle.text = _winner_text()
+			var headline: Dictionary = _team_headline()
+			_subtitle.text = _winner_text() if headline.is_empty() else str(headline["title"])
 			_body.text = _tip
 		_:
 			_title.text = _event_name if _event_name != "" else str(Config.event.get("eventName", "Syntax Brawl"))
@@ -329,16 +387,43 @@ func _attract_text() -> String:
 	return "Waiting for players...\n" + ", ".join(names)
 
 
-func _vote_text() -> String:
-	var ids: Array = _votes.keys()
-	if ids.is_empty():
-		var enabled: Variant = Config.event.get("enabledModes", [])
-		ids = enabled if enabled is Array else []
-	var lines: PackedStringArray = PackedStringArray()
-	for id: Variant in ids:
-		var n: int = int(_votes.get(id, 0))
-		lines.append("%s   %s" % [Config.mode_name(str(id)), "●".repeat(n) if n > 0 else "–"])
-	return "\n".join(lines)
+## One row per mode in `lobby.votes`: name, live vote count, and the one-line description from data/modes.json.
+## `lobby.votes` lists every mode (0 for the ones not offered), so this keeps the enabled ones that have room
+## for the people here, plus any mode that has a vote (see the report: the screen does not get `voteStart`).
+func _build_vote_rows() -> void:
+	var ids: Array = []
+	var enabled: Variant = Config.event.get("enabledModes", [])
+	var players: int = _lobby_players.size()
+	var source: Array = _votes.keys() if not _votes.is_empty() else (enabled if enabled is Array else [])
+	for id: Variant in source:
+		var mode: Variant = Config.modes.get(str(id))
+		var min_players: int = int((mode as Dictionary).get("minPlayers", 0)) if mode is Dictionary else 0
+		var votes: int = int(_votes.get(id, 0))
+		var allowed: bool = not enabled is Array or (enabled as Array).is_empty() or (enabled as Array).has(str(id))
+		if votes > 0 or (allowed and players >= min_players):
+			ids.append(str(id))
+	_list.add_theme_constant_override("separation", 18)
+	for id: String in ids:
+		var votes: int = int(_votes.get(id, 0))
+		var box: VBoxContainer = VBoxContainer.new()
+		box.add_theme_constant_override("separation", 0)
+		_list.add_child(box)
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 28)
+		var n: Label = _label(54, TEXT, 10)
+		n.text = Config.mode_name(id)
+		n.custom_minimum_size = Vector2(560, 0)
+		row.add_child(n)
+		var count: Label = _label(54, ACCENT2 if votes > 0 else DIM, 10)
+		count.text = ("%d vote%s" % [votes, "" if votes == 1 else "s"]) if votes > 0 else "–"
+		row.add_child(count)
+		box.add_child(row)
+		var desc: String = Config.mode_description(id)
+		if desc != "":
+			var dl: Label = _label(34, DIM, 6)
+			dl.text = desc
+			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(dl)
 
 
 func _pick_text() -> String:
@@ -359,19 +444,119 @@ func _winner_text() -> String:
 	return "Winner: %s (%s)" % [str(w.get("name", "?")), Config.character_name(str(w.get("character", "")))]
 
 
-func _ranking_text() -> String:
-	var lines: PackedStringArray = PackedStringArray()
+## Team result wording, read from `roundEnd.teams` (winner first) and the last snapshot. Empty = no teams.
+## Returns { title, subtitle, color }.
+func _team_headline() -> Dictionary:
+	if _teams.is_empty() or not _teams[0] is Dictionary:
+		return {}
+	var first: Dictionary = _teams[0]
+	var first_team: int = int(first.get("team", 0))
+	match _round_mode:
+		Protocol.MODE_BUG_SWARM:
+			var kos: int = int(first.get("kos", 0))
+			return { "title": "SWARM SCORE %d" % int(first.get("score", 0)),
+				"subtitle": "%d bug%s squashed together" % [kos, "" if kos == 1 else "s"], "color": ACCENT2 }
+		Protocol.MODE_PRODUCTION_BUG:
+			# The Bug is the player with `scale` in the last snapshot.
+			var bug_id: String = ""
+			for id: String in _round_players:
+				var p: Dictionary = _round_players[id]
+				if p.get("scale") != null and float(p.get("scale")) > 1.0:
+					bug_id = id
+			if bug_id != "" and _team_of(bug_id) == first_team:
+				return { "title": "THE BUG SURVIVED", "subtitle": "%s held the hunters off" % _name_of(bug_id),
+					"color": ACCENT }
+			# No Bug in the last snapshot means it left: the hunters win (the server also says so in `teams`).
+			return { "title": "BUG SQUASHED", "subtitle": "The hunters win" if bug_id == "" else
+				"The hunters beat %s" % _name_of(bug_id), "color": ACCENT2 }
+	var parts: PackedStringArray = PackedStringArray()
+	for t: Variant in _teams:
+		if t is Dictionary:
+			var team: int = int((t as Dictionary).get("team", 0))
+			parts.append("%s  %d KO" % [_team_name(team).capitalize(), int((t as Dictionary).get("kos", 0))])
+	# Same KOs and score on both rows: the server still lists one first, but the audience saw a draw.
+	if _teams.size() > 1 and _teams[1] is Dictionary:
+		var second: Dictionary = _teams[1]
+		if int(second.get("kos", -1)) == int(first.get("kos", 0)) and int(second.get("score", -1)) == int(first.get("score", 0)):
+			return { "title": "DRAW", "subtitle": "   ·   ".join(parts), "color": TEXT }
+	return { "title": "TEAM %s WINS" % _team_name(first_team), "subtitle": "   ·   ".join(parts),
+		"color": _team_color(first_team).lerp(Color.WHITE, 0.1) }
+
+
+## Ranking rows: colour swatch (the player's colour in the last snapshot), name, character, KOs, points.
+func _build_ranking_rows() -> void:
+	_list.add_theme_constant_override("separation", 6)
 	var i: int = 1
 	for r: Variant in _ranking:
 		if not r is Dictionary:
 			continue
 		var d: Dictionary = r
-		lines.append("%d.  %s   %s   KO %d   %d pts" % [i, str(d.get("name", "?")),
-			Config.character_name(str(d.get("character", ""))), int(d.get("kos", 0)), int(d.get("score", 0))])
+		var id: String = str(d.get("id", ""))
+		var p: Dictionary = _round_players.get(id, {})
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		var swatch: ColorRect = ColorRect.new()
+		swatch.color = WorldView.parse_color(p.get("color", "#b9b3d6"))
+		swatch.custom_minimum_size = Vector2(26, 54)
+		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(swatch)
+		var big: bool = p.get("scale") != null and float(p.get("scale")) > 1.0
+		var l: Label = _label(54, TEXT, 10)
+		l.text = "%d.  %s%s   %s   KO %d   %d pts" % [i, str(d.get("name", "?")), "  (Bug)" if big else "",
+			Config.character_name(str(d.get("character", ""))), int(d.get("kos", 0)), int(d.get("score", 0))]
+		row.add_child(l)
+		_list.add_child(row)
 		i += 1
 		if i > 6:
 			break
-	return "\n".join(lines)
+
+
+func _team_of(id: String) -> int:
+	var p: Dictionary = _round_players.get(id, {})
+	if p.get("team") != null:
+		return int(p.get("team"))
+	for r: Variant in _ranking:
+		if r is Dictionary and str((r as Dictionary).get("id", "")) == id and (r as Dictionary).get("team") != null:
+			return int((r as Dictionary).get("team"))
+	return -1
+
+
+func _name_of(id: String) -> String:
+	for r: Variant in _ranking:
+		if r is Dictionary and str((r as Dictionary).get("id", "")) == id:
+			return str((r as Dictionary).get("name", id))
+	return world.display_name(id, "") if world != null else id
+
+
+## The colour the team's players wore (in Merge Conflict that is the team colour).
+func _team_color(team: int) -> Color:
+	for id: String in _round_players:
+		if _team_of(id) == team:
+			return WorldView.parse_color((_round_players[id] as Dictionary).get("color", "#ffffff"))
+	return TEXT
+
+
+## "BLUE", "ORANGE"... from the team's colour, so the words match what the audience saw.
+func _team_name(team: int) -> String:
+	var c: Color = _team_color(team)
+	if c == TEXT:
+		return "%d" % (team + 1)
+	if c.s < 0.2:
+		return "WHITE" if c.v > 0.7 else "GREY"
+	var h: float = c.h * 360.0
+	if h < 15.0 or h >= 345.0:
+		return "RED"
+	if h < 45.0:
+		return "ORANGE"
+	if h < 70.0:
+		return "YELLOW"
+	if h < 170.0:
+		return "GREEN"
+	if h < 255.0:
+		return "BLUE"
+	if h < 290.0:
+		return "PURPLE"
+	return "PINK"
 
 
 # --- QR ----------------------------------------------------------------------------------------

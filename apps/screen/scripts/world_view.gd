@@ -1,6 +1,6 @@
 class_name WorldView
 extends Node3D
-## Renders the snapshot stream: fighters, projectiles, pickups and traps.
+## Renders the snapshot stream: fighters, projectiles, pickups, traps and server-driven enemies (Bug Swarm).
 ## Snapshots are buffered and rendered INTERP_DELAY_MS behind the estimated server clock, interpolating
 ## between the two snapshots around that time. Nothing here decides anything about the game: positions,
 ## hp, states, loaded attacks and aim all come from the server.
@@ -21,6 +21,11 @@ var names: Dictionary = {}
 var time_left_ms: float = -1.0
 ## Latest players of the rendered snapshot (id -> Dictionary), for the HUD.
 var current_players: Dictionary = {}
+## Latest players of the newest snapshot that had any (id -> Dictionary). Kept after the round ends so the
+## results screen can read colours, teams and `scale`; cleared with the round.
+var last_players: Dictionary = {}
+## True while the snapshots carry `enemies` (Bug Swarm), even when no bug is alive right now.
+var has_enemies: bool = false
 
 var _buffer: Array[Dictionary] = []
 var _glyphs: Dictionary = {}        ## glyphId -> { mesh, shape, color, playerId }
@@ -29,6 +34,7 @@ var _players: Dictionary = {}       ## PlayerId -> CharacterView
 var _projectiles: Dictionary = {}   ## projectile id -> Node3D
 var _pickups: Dictionary = {}       ## pickup id -> Node3D
 var _traps: Dictionary = {}         ## trap id -> Node3D
+var _enemies: Dictionary = {}       ## enemy id -> EnemyView
 
 
 # --- input from Net ------------------------------------------------------------------
@@ -65,7 +71,12 @@ func on_snapshot(d: Dictionary) -> void:
 		"projectiles": _index(d.get("projectiles", [])),
 		"pickups": _index(d.get("pickups", [])),
 		"traps": _index(d.get("traps", [])),
+		"enemies": _index(d.get("enemies", [])),
 	})
+	has_enemies = d.has("enemies")
+	var players: Dictionary = _buffer[_buffer.size() - 1]["players"]
+	if not players.is_empty():
+		last_players = players
 	while _buffer.size() > MAX_BUFFER:
 		_buffer.pop_front()
 
@@ -86,9 +97,11 @@ func clear_round() -> void:
 	_buffer.clear()
 	time_left_ms = -1.0
 	current_players = {}
+	last_players = {}
+	has_enemies = false
 	_glyphs.clear()
 	_glyph_order.clear()
-	for dict: Dictionary in [_players, _projectiles, _pickups, _traps]:
+	for dict: Dictionary in [_players, _projectiles, _pickups, _traps, _enemies]:
 		for node: Variant in dict.values():
 			(node as Node).queue_free()
 		dict.clear()
@@ -103,6 +116,11 @@ func display_name(id: String, character: String) -> String:
 	if n != "":
 		return n
 	return Config.character_name(character) if character != "" else id
+
+
+## True for an id that belongs to a person in the round (lobby or snapshot), false for e.g. a Bug Swarm bug.
+func is_player(id: String) -> bool:
+	return names.has(id) or _players.has(id) or last_players.has(id)
 
 
 ## Alive fighter positions, for the camera's zoom-to-fit.
@@ -140,6 +158,7 @@ func _process(delta: float) -> void:
 	_render_projectiles(s0["projectiles"], s1["projectiles"], alpha, delta)
 	_render_static(_pickups, s0["pickups"], _make_pickup)
 	_render_static(_traps, s0["traps"], _make_trap)
+	_render_enemies(s0["enemies"], s1["enemies"], alpha)
 
 
 func _render_players(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: float) -> void:
@@ -160,6 +179,7 @@ func _render_players(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: floa
 			_players[id] = view
 		elif view.color != color:
 			view.set_color(color)
+		view.set_size(float(a.get("scale", 1.0)) if a.get("scale") != null else 1.0)
 
 		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), 0.0, float(a.get("z", 0.0)))
 		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), 0.0, float(b.get("z", 0.0)))
@@ -193,6 +213,29 @@ func _render_players(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: floa
 				aim_angle = lerp_angle(aim_angle, float(b["aim"]), alpha)
 		var cone: float = Config.cone_half_angle(next_shape) if next_shape != "" else 0.0
 		view.update_aim(has_aim and str(a.get("state", "")) != Protocol.STATE_DEAD, aim_angle, cone, delta)
+
+
+## Bug Swarm bugs: interpolated exactly like the fighters, removed when they leave the snapshot.
+func _render_enemies(e0s: Dictionary, e1s: Dictionary, alpha: float) -> void:
+	for id: String in _enemies.keys():
+		if not e0s.has(id):
+			(_enemies[id] as Node).queue_free()
+			_enemies.erase(id)
+	for id: String in e0s:
+		var a: Dictionary = e0s[id]
+		var b: Dictionary = e1s.get(id, a)
+		var view: EnemyView = _enemies.get(id)
+		if view == null:
+			view = EnemyView.new()
+			add_child(view)
+			view.setup(id, camera_basis)
+			_enemies[id] = view
+		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), 0.0, float(a.get("z", 0.0)))
+		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), 0.0, float(b.get("z", 0.0)))
+		var pos: Vector3 = pa.lerp(pb, alpha) if pa.distance_to(pb) < TELEPORT_M else (pa if alpha < 0.5 else pb)
+		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
+		var hp: float = lerpf(float(a.get("hp", 0.0)), float(b.get("hp", 0.0)), alpha)
+		view.apply(pos, rot, hp, float(a.get("maxHp", 1.0)))
 
 
 func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: float) -> void:

@@ -53,6 +53,12 @@ const PHASE_PLAYING: String = "playing"
 const PHASE_RESULTS: String = "results"
 const PHASE_TIP: String = "tip"
 
+## ModeId (`phase.mode`, `lobby.votes` keys).
+const MODE_DEATHMATCH: String = "deathmatch"
+const MODE_PRODUCTION_BUG: String = "production_bug"
+const MODE_MERGE_CONFLICT: String = "merge_conflict"
+const MODE_BUG_SWARM: String = "bug_swarm"
+
 const STATE_ALIVE: String = "alive"
 const STATE_DEAD: String = "dead"
 const STATE_SHIELDED: String = "shielded"

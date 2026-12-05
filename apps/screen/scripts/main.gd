@@ -64,6 +64,7 @@ func _ready() -> void:
 
 	_fx = FxLayer.new()
 	_fx.name = "Fx"
+	_fx.world = _world
 	add_child(_fx)
 
 	_hud = Hud.new()
