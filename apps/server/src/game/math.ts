@@ -31,6 +31,48 @@ export function segmentPointDistance(ax: number, az: number, bx: number, bz: num
   return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 
+/** The point of segment a-b closest to p. */
+export function closestOnSegment(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  px: number,
+  pz: number,
+): { x: number; z: number } {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lengthSq = dx * dx + dz * dz;
+  const t = lengthSq === 0 ? 0 : clamp(((px - ax) * dx + (pz - az) * dz) / lengthSq, 0, 1);
+  return { x: ax + dx * t, z: az + dz * t };
+}
+
+/** Shortest distance between segments p1-p2 and q1-q2 (0 when they cross). */
+export function segmentSegmentDistance(
+  p1x: number,
+  p1z: number,
+  p2x: number,
+  p2z: number,
+  q1x: number,
+  q1z: number,
+  q2x: number,
+  q2z: number,
+): number {
+  const side = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number): number =>
+    (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+  const d1 = side(q1x, q1z, q2x, q2z, p1x, p1z);
+  const d2 = side(q1x, q1z, q2x, q2z, p2x, p2z);
+  const d3 = side(p1x, p1z, p2x, p2z, q1x, q1z);
+  const d4 = side(p1x, p1z, p2x, p2z, q2x, q2z);
+  if (d1 * d2 < 0 && d3 * d4 < 0) return 0;
+  return Math.min(
+    segmentPointDistance(q1x, q1z, q2x, q2z, p1x, p1z),
+    segmentPointDistance(q1x, q1z, q2x, q2z, p2x, p2z),
+    segmentPointDistance(p1x, p1z, p2x, p2z, q1x, q1z),
+    segmentPointDistance(p1x, p1z, p2x, p2z, q2x, q2z),
+  );
+}
+
 /** Small seeded PRNG so simulations and tests are repeatable. */
 export function mulberry32(seed: number): () => number {
   let state = seed >>> 0;

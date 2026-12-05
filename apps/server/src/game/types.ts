@@ -1,4 +1,4 @@
-import type { Attack, AttackKind, Character, ShapeId } from '@sb/shared';
+import type { Attack, AttackKind, Character, FxPayload, ShapeId, TrapType } from '@sb/shared';
 
 export interface Shot {
   /** The drawing this shot flies as. */
@@ -63,6 +63,10 @@ export interface Fighter {
   stunUntil: number;
   rootUntil: number;
   blindedUntil: number;
+  /** Kodee's `?.` shield: the next hit is absorbed until then. */
+  guardUntil: number;
+  /** Ferris's `?`: the next projectile that hits is sent back until then. */
+  reflectUntil: number;
   poisons: Poison[];
   fire: FireState;
   nextShotAt: number;
@@ -110,6 +114,50 @@ export interface Projectile {
   returning: boolean;
 }
 
+/** One shot leaving the front of a fighter's queue. */
+export interface FireInfo {
+  owner: Fighter;
+  shape: ShapeId;
+  glyphId: string;
+  attack: Attack;
+  /** Direction, radians. */
+  angle: number;
+  /** Damage per hit, already scaled by accuracy. */
+  dmg: number;
+}
+
+/** A straight wall piece: the segment a-b, `halfThickness` to each side. */
+export interface WallShape {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  halfThickness: number;
+  /** Unit normal pointing away from whoever raised it (used when something sits exactly on the line). */
+  nx: number;
+  nz: number;
+}
+
+/** Something on the ground: Py's snake trap, Grip's wall. Shown in `snapshot.traps`. */
+export interface Trap {
+  id: string;
+  type: TrapType;
+  ownerId: string;
+  x: number;
+  z: number;
+  /** Server ms when it disappears. */
+  until: number;
+  /** Trigger radius (0 = never triggers). */
+  radius: number;
+  dmg: number;
+  /** Solid for fighters and projectiles. */
+  wall: WallShape | null;
+  /** An enemy of the owner touched the trigger radius. Return 'remove' to spend the trap. */
+  onEnter?(ctx: EffectContext, trap: Trap, target: Fighter): 'remove' | void;
+}
+
+export type NewTrap = Omit<Trap, 'id'>;
+
 /** What an effect may do to the world. The world implements it; effects never touch state directly. */
 export interface EffectContext {
   readonly now: number;
@@ -124,10 +172,35 @@ export interface EffectContext {
   stun(target: Fighter, ms: number): void;
   /** Move one loaded charge from one fighter's queue to another's. False when there was nothing to take. */
   stealCharge(from: Fighter, to: Fighter): boolean;
+  /** Alive teammates of the owner (never the owner; empty in a free for all). */
+  alliesOf(ownerId: string): Fighter[];
+  /** Body radius in metres (scaled). */
+  radiusOf(fighter: Fighter): number;
+  /** Returns the damage actually dealt. */
+  damage(target: Fighter, amount: number, sourceId: string): number;
+  /** Returns the HP actually restored. Emits `fx: heal`. */
+  heal(target: Fighter, amount: number): number;
+  /** The FIRE button greys out on the target's phone. */
+  blind(target: Fighter, ms: number): void;
+  /** Cannot move (can still shoot). */
+  root(target: Fighter, ms: number): void;
+  /** Absorb the next hit for `ms`. */
+  guard(target: Fighter, ms: number): void;
+  /** Send the next projectile that hits back to its owner for `ms`. */
+  reflect(target: Fighter, ms: number): void;
+  /** A projectile for this shot in a direction (shotgun pellets). */
+  spawnProjectile(fire: FireInfo, angle: number): Projectile;
+  addTrap(trap: NewTrap): Trap;
+  fx(payload: FxPayload): void;
 }
 
-/** Hooks a projectile calls. Everything is optional: no hooks = a plain projectile. */
+/** Hooks an attack calls. Everything is optional: no hooks = a plain projectile. */
 export interface EffectHooks {
+  /**
+   * The shot leaves the queue. Attacks with `speed <= 0` (cones, traps, walls, self effects) happen here.
+   * Projectile attacks: return 'handled' when this hook spawned its own projectiles.
+   */
+  onFire?(ctx: EffectContext, fire: FireInfo): 'handled' | void;
   /** Every tick before the projectile moves (steering). */
   onTick?(ctx: EffectContext, projectile: Projectile, dtS: number): 'remove' | void;
   /** After damage was applied to `target`. Return 'keep' to pierce. */
