@@ -245,6 +245,18 @@ func character_name(id: String) -> String:
 	return str((c as Dictionary).get("name", id)) if c is Dictionary else id.capitalize()
 
 
+## Fewest players any enabled mode needs: below this the server will not start a round.
+func min_players_to_start() -> int:
+	var enabled: Variant = event.get("enabledModes", [])
+	var least: int = 0
+	for id: Variant in (enabled if enabled is Array else []):
+		var mode: Variant = modes.get(str(id))
+		if mode is Dictionary:
+			var need: int = int((mode as Dictionary).get("minPlayers", 1))
+			least = need if least == 0 else mini(least, need)
+	return maxi(least, 1)
+
+
 func mode_name(id: String) -> String:
 	var m: Variant = modes.get(id)
 	return str((m as Dictionary).get("name", id)) if m is Dictionary else id.capitalize()

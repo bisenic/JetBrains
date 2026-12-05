@@ -6,7 +6,7 @@
  *   pnpm bots -- --count 4                      watchable match for the attract-mode demo
  *   pnpm bots -- --url ws://192.168.1.20:3000
  *
- * Options: --count N  --url ws://host:port  --seconds S (0 = forever)  --seed N  --fire-ms MS  --draw-ms MS
+ * Options: --count N  --url ws://host:port  --seconds S (0 = forever)  --seed N  --fire-ms MS  --draw-ms MS  --start 0|1
  *
  * Bots read positions from one extra role=screen connection (like a player watching the TV). The server
  * has no tick-time metric, so the load report is measured on the client: snapshots per second, JSON size and
@@ -14,6 +14,7 @@
  */
 import { readFileSync } from 'node:fs';
 import {
+  CHARACTER_IDS,
   connect,
   encode,
   reachOf,
@@ -47,7 +48,7 @@ try {
   options = parseArgs(process.argv.slice(2));
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
-  console.error('usage: pnpm bots -- [--count N] [--url ws://host:port] [--seconds S] [--seed N] [--fire-ms MS] [--draw-ms MS]');
+  console.error('usage: pnpm bots -- [--count N] [--url ws://host:port] [--seconds S] [--seed N] [--fire-ms MS] [--draw-ms MS] [--start 0|1]');
   process.exit(2);
 }
 
@@ -99,6 +100,13 @@ screen.on('snapshot', (data) => {
   snapshot = data;
   stats.snapshot(performance.now(), Buffer.byteLength(encode('snapshot', data)));
 });
+// A round never starts on its own: somebody has to press start. With `--start 0` that is the operator (Esc on the
+// big screen); otherwise this connection asks while the lobby waits (ignored until enough bots have joined).
+let lobbyWaiting = false;
+screen.on('phase', (data) => {
+  lobbyWaiting = data.phase === 'attract';
+});
+if (options.start) setInterval(() => lobbyWaiting && screen.send('start', {}), 1000).unref();
 let screenStatus = '';
 screen.onStatus((status) => {
   if (status !== screenStatus) log(`[screen] ${status}`);
@@ -163,6 +171,17 @@ class Bot {
       this.queued = false;
       const id = pick(this.rng, d.characters);
       if (id) this.later(300 + this.rng() * 1200, () => c.send('pickCharacter', { id: id satisfies CharacterId }));
+    });
+    // The lobby: take a free fighter, then say ready. After a round: always up for a rematch.
+    c.on('lobbyState', (d) => {
+      if (this.phase !== 'attract') return;
+      if (!d.character) {
+        const id = pick(this.rng, CHARACTER_IDS.filter((other) => !d.taken.includes(other)));
+        if (id) this.later(200 + this.rng() * 800, () => c.send('pickCharacter', { id }));
+      } else if (!d.ready) this.later(200 + this.rng() * 800, () => c.send('ready', { ready: true }));
+    });
+    c.on('rematch', (d) => {
+      if (!d.again) this.later(500 + this.rng() * 1500, () => c.send('playAgain', {}));
     });
     c.on('practiceResult', () => count('practiceResult'));
     c.on('drawResult', (d) => stats.drawResult(d.score, d.fizzle));

@@ -34,6 +34,8 @@ export const characterSchema = z.strictObject({
   language: text,
   ide: text,
   role: text,
+  /** Two words under the name on the pick screen, e.g. "Iron Tank". */
+  tagline: text,
   /** Character theme colour (the player colour is assigned separately per match). */
   color: hexColor,
   hp: count,
@@ -60,6 +62,9 @@ export type AttackSlot = (typeof ATTACK_SLOTS)[number];
  *   `fovDeg` it only sees enemies inside that cone around its own heading. It never sees through obstacles.
  *   `turnMinSpeedPct` (boomerang): flies out fast and brakes toward max range, `speed * sqrt(1 - travelled/range)`,
  *   never below this share; on the way back it speeds up the same way to `returnSpeedMps`.
+ *   `lifeMs` = it is gone this long after it was fired, however far it got. `bounces` = after a hit it does not
+ *   end but jumps on to the nearest enemy it has not hit yet (within `homing.seekRangeM`, else `rangeM`, and in
+ *   sight), at most this many times; every jump starts a fresh `rangeM`. No such enemy = it ends as usual.
  * - `cone`: instant, hits everything within `rangeM` inside `coneDeg` (Gopher's short slash).
  * - `beam`: a laser held for `ticks` x `tickMs` from the shooter's centre along the aim direction, `rangeM` long
  *   (or up to the first obstacle) and `widthM` wide. Every tick (the first one at once) hits every enemy whose
@@ -83,6 +88,8 @@ export const attackGeometrySchema = z.discriminatedUnion('type', [
       spreadDeg: z.number().positive().max(360).optional(),
       returnSpeedMps: z.number().positive().optional(),
       turnMinSpeedPct: z.number().gt(0).max(1).optional(),
+      lifeMs: ms.positive().optional(),
+      bounces: count.optional(),
       homing: z
         .strictObject({
           seekRangeM: z.number().positive(),

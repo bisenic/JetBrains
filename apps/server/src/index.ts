@@ -66,6 +66,7 @@ try {
   app = await startApp({
     port: args.port,
     dev: args.dev,
+    playground: args.playground,
     data,
     scorer: recognizerScorer(templates),
     exitWithScreen: args.exitWithScreen,
@@ -80,6 +81,7 @@ try {
       `  Phones  ${app.joinUrl}`,
       `  Admin   ${app.adminUrl}`,
       `  Screen  ${app.screenUrl}`,
+      ...(args.playground ? ['', '  Playground is ON: every phone has the tester panel. Not for the booth.'] : []),
       ...(others.length > 0 ? ['', `  Wrong address? Other adapters: ${others.join(', ')}  (set SB_HOST=<ip>)`] : []),
       '',
       qr,

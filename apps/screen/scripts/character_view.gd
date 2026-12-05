@@ -1,6 +1,7 @@
 class_name CharacterView
 extends Node3D
-## Placeholder fighter: capsule body + sphere head in the player colour, a glowing ring under the feet,
+## A fighter: its rigged model (CharacterModel) when the character has one, else a placeholder (capsule body +
+## sphere head in the player colour). Around it: a glowing ring under the feet,
 ## a name tag, an HP bar, the loaded glyphs floating above the head (first one = next shot, with xN),
 ## a shield bubble and the aim indicator. Pure view: WorldView feeds it interpolated snapshot values.
 ## `set_size` follows the snapshot's `scale` (the Production Bug is bigger): body, ring and shield grow by the
@@ -19,6 +20,10 @@ const MAX_SHOWN_LOADED: int = 3
 const OVERHEAD_GROWTH: float = 0.5
 ## The aim indicator starts this far outside the body, so it does not hide under the character.
 const AIM_START_GAP_M: float = 0.15
+## Faster than this between frames (m/s) = running. Below it the fighter stands (interpolation jitter is slower).
+const RUN_SPEED_MPS: float = 0.6
+## Losing at least this much HP in one frame plays the hit reaction.
+const HIT_HP: float = 0.5
 
 var player_id: String = ""
 var color: Color = Color.WHITE
@@ -26,6 +31,11 @@ var size_factor: float = 1.0
 
 var _sized: Node3D       ## body, ring and shield: scaled by `scale`
 var _body: Node3D        ## rotates with `rot`
+var _placeholder: Node3D ## capsule, head and visor: shown while the character has no model
+var _model: CharacterModel
+var _character: String = ""
+var _last_pos: Vector3 = Vector3.INF
+var _last_hp: float = -1.0
 var _body_mat: StandardMaterial3D
 var _ring_mat: StandardMaterial3D
 var _ring: MeshInstance3D
@@ -52,6 +62,9 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	_body = Node3D.new()
 	_body.name = "Body"
 	_sized.add_child(_body)
+	_placeholder = Node3D.new()
+	_placeholder.name = "Placeholder"
+	_body.add_child(_placeholder)
 
 	_body_mat = StandardMaterial3D.new()
 	_body_mat.roughness = 0.45
@@ -65,7 +78,7 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	body.mesh = capsule
 	body.material_override = _body_mat
 	body.position.y = BODY_HEIGHT * 0.5
-	_body.add_child(body)
+	_placeholder.add_child(body)
 
 	var sphere: SphereMesh = SphereMesh.new()
 	sphere.radius = HEAD_RADIUS
@@ -74,7 +87,7 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	head.mesh = sphere
 	head.material_override = _body_mat
 	head.position.y = BODY_HEIGHT + HEAD_RADIUS * 0.85
-	_body.add_child(head)
+	_placeholder.add_child(head)
 
 	# Visor on the +x side of the head shows which way the fighter faces.
 	var visor_mesh: BoxMesh = BoxMesh.new()
@@ -86,7 +99,7 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	visor.mesh = visor_mesh
 	visor.material_override = visor_mat
 	visor.position = Vector3(HEAD_RADIUS * 0.85, head.position.y + 0.03, 0.0)
-	_body.add_child(visor)
+	_placeholder.add_child(visor)
 
 	var ring_mesh: TorusMesh = TorusMesh.new()
 	ring_mesh.inner_radius = Config.player_radius() * 0.95
@@ -194,6 +207,30 @@ func set_display_name(text: String) -> void:
 	_name.text = text
 
 
+## Which character this player picked: swaps the placeholder for that character's model, if it has one.
+func set_character(character: String) -> void:
+	if character == _character:
+		return
+	_character = character
+	if _model != null:
+		_model.queue_free()
+	_model = CharacterModel.create(character)
+	if _model != null:
+		_body.add_child(_model)
+	_placeholder.visible = _model == null
+
+
+## The fighter just fired (a new shot, laser, tornado or slash of theirs appeared).
+func play_cast() -> void:
+	if _model != null:
+		_model.cast()
+
+
+func set_cheering(cheering: bool) -> void:
+	if _model != null:
+		_model.set_cheering(cheering)
+
+
 ## Per-frame update from interpolated snapshot values.
 ## `loaded`: up to MAX_SHOWN_LOADED entries of { mesh: Mesh or null, symbol: String, charges: int }.
 func apply(pos: Vector3, rot: float, hp: float, max_hp: float, state: String, loaded: Array, delta: float) -> void:
@@ -201,7 +238,16 @@ func apply(pos: Vector3, rot: float, hp: float, max_hp: float, state: String, lo
 	# Angles are atan2(z, x); the body's forward is local +x, so the yaw is -rot.
 	_body.rotation.y = -rot
 	var dead: bool = state == Protocol.STATE_DEAD
-	_body.visible = not dead
+	if _model != null:
+		# The model falls and stays down; the placeholder just disappears.
+		var moved: float = pos.distance_to(_last_pos) if _last_pos != Vector3.INF else 0.0
+		_model.set_dead(dead)
+		_model.set_moving(delta > 0.0 and moved / delta > RUN_SPEED_MPS and moved < 2.0)
+		if not dead and _last_hp >= 0.0 and hp < _last_hp - HIT_HP:
+			_model.hit()
+	_last_pos = pos
+	_last_hp = hp
+	_body.visible = not dead or _model != null
 	_ring.visible = not dead
 	_shield.visible = state == Protocol.STATE_SHIELDED
 	var ratio: float = clampf(hp / max_hp, 0.0, 1.0) if max_hp > 0.0 else 0.0

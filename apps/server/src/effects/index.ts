@@ -19,7 +19,7 @@ const PLAIN: EffectHooks = {};
 
 /** Effect id (data/attacks.json `effect.id`) -> factory. */
 const registry = new Map<string, EffectFactory>([
-  ['none', () => PLAIN], // the geometry says it all (Gopher's homing `go`, Idea's laser `!`)
+  ['none', () => PLAIN], // the geometry says it all (Gopher's homing `go`, Idea's laser `||`)
   ['boomerang', boomerang],
   ['knockback', knockback],
   ['poison', poison],

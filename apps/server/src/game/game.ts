@@ -19,6 +19,7 @@ import { trustPhoneScorer, type Scorer } from '../scorer';
 import { PLAYER_COLORS } from './colors';
 import { pick, shuffle } from './math';
 import { createMode, isEndless, type ModeRules } from './modes';
+import { PLAYGROUND_DEFAULT_MODE, playgroundBug, type PlaygroundAction, type PlaygroundState } from './playground';
 import { World } from './world';
 
 /** Modes this server can run. */
@@ -28,6 +29,9 @@ export const TICK_MS = 1000 / TICK_RATE_HZ;
 /** After a stall (laptop lid, debugger) skip ahead instead of simulating the whole gap. */
 const MAX_CATCH_UP_STEPS = 5;
 const OFFER_SIZE = 3;
+/** Playground: bugs on the field at once, and how long a switched-on boost lasts. */
+const PLAYGROUND_MAX_BUGS = 40;
+const PLAYGROUND_BOOST_MS = 60 * 60 * 1000;
 
 /** How the game talks to the outside. The binder maps member ids to sockets. */
 export interface Outbox {
@@ -53,9 +57,14 @@ export interface Member {
   order: number;
   connected: boolean;
   disconnectedAt: number;
-  /** Part of the current match (picking or fighting). */
+  /** Part of the current match (fighting, or looking at its results). */
   playing: boolean;
+  /** The fighter chosen in the lobby. Kept between rounds, until they change it. */
   character?: CharacterId;
+  /** Said "ready" in the lobby: plays the next round the operator starts. */
+  ready: boolean;
+  /** Asked for a rematch on the results screen. */
+  again: boolean;
   offer?: CharacterId[];
   offerEndsAt: number;
   vote?: ModeId;
@@ -73,10 +82,15 @@ export interface Champion {
   reigns: number;
 }
 
+/** Phone events dropped while the round is paused. */
+const PAUSED_ACTIONS: ReadonlySet<keyof PhoneToServer> = new Set(['draw', 'fireDown', 'aim', 'fireUp']);
+
 type PhoneHandlers = { [K in keyof PhoneToServer]: (member: Member, data: PhoneToServer[K]) => void };
 
 /**
- * Phases and people: attract -> vote -> pick -> playing -> results -> tip -> loop.
+ * Phases and people. The lobby (`attract`) is where everyone picks a fighter and says ready; the operator's
+ * `start` takes the ready ones through vote -> playing -> results. From the results the same people play again
+ * once they all ask for it, or anyone sends everybody back to the lobby. Nothing starts on its own.
  * Owns the `World` while a round runs. No sockets and no timers: `tick(now)` drives everything,
  * so a whole round can run in a unit test.
  */
@@ -104,10 +118,20 @@ export class Game {
   private voteOptions: ModeId[] = [];
   private meTurn = false;
   private rules: ModeRules | null = null;
+  /** Server ms when the operator paused the round, 0 = running. */
+  private pausedAt = 0;
+  /** Ms this round has spent paused: the world's clock runs this far behind the server clock. */
+  private worldLag = 0;
+  /** The round being played is the playground (dev): it never ends, see `playground()`. */
+  playgroundOn = false;
+  private nextPlaygroundBug = 1;
 
   private readonly handlers: PhoneHandlers = {
     join: () => undefined, // handled by join()
     pickCharacter: (member, { id }) => this.onPick(member, id),
+    ready: (member, { ready }) => this.onReady(member, ready),
+    playAgain: (member) => this.onPlayAgain(member),
+    toLobby: (member) => this.onToLobby(member),
     vote: (member, { mode }) => this.onVote(member, mode),
     input: (member, { x, y }) => this.world?.setInput(member.id, x, y),
     draw: (member, { glyph, localScore }) => this.onDraw(member, glyph, localScore),
@@ -146,6 +170,8 @@ export class Game {
         connected: false,
         disconnectedAt: 0,
         playing: false,
+        ready: false,
+        again: false,
         offerEndsAt: 0,
         queuedSince: 0,
         lastMe: '',
@@ -164,6 +190,7 @@ export class Game {
       this.out.toPhone(member.id, 'voteStart', { modes: this.voteOptions, endsAt: this.phaseEndsAt });
     }
     if (member.offer) this.out.toPhone(member.id, 'offer', { characters: member.offer });
+    else if (member.playing && this.phase === 'results') this.resendRoundEnd(member);
     else if (!member.playing) this.admit(member);
     this.sendLobby();
     return member;
@@ -183,6 +210,8 @@ export class Game {
   onPhone<K extends keyof PhoneToServer>(memberId: string, event: K, data: PhoneToServer[K], now: number): void {
     const member = this.members.get(memberId);
     if (!member) return;
+    // A paused round takes no actions (a shot fires the moment `fireUp` arrives). `input` only stores the stick.
+    if (this.pausedAt > 0 && PAUSED_ACTIONS.has(event)) return;
     this.now = now;
     // The handler table is keyed by event, so this pairing is sound; TS cannot see it through the generic.
     (this.handlers[event] as (member: Member, data: PhoneToServer[K]) => void)(member, data);
@@ -207,7 +236,7 @@ export class Game {
   }
 
   /** Connected members, first come first. */
-  private ready(): Member[] {
+  private present(): Member[] {
     return [...this.members.values()].filter((member) => member.connected).sort((a, b) => a.order - b.order);
   }
 
@@ -232,47 +261,105 @@ export class Game {
 
   // --- phases ---------------------------------------------------------------
 
+  get paused(): boolean {
+    return this.pausedAt > 0;
+  }
+
+  /**
+   * The operator pressed start on the big screen: begin the vote (or the round, with one mode to choose from)
+   * for the people who are ready. False = not in the lobby, or too few ready players for every mode.
+   */
+  start(now: number): boolean {
+    this.now = now;
+    if (this.phase !== 'attract' || this.availableModes().length === 0) return false;
+    this.startVote();
+    return true;
+  }
+
+  /**
+   * The operator paused or resumed the round from the big screen. Only a running round can be paused.
+   * While paused nothing moves; on resume every deadline is pushed back by the time spent paused.
+   */
+  setPaused(paused: boolean, now: number): void {
+    if (paused === this.paused) return;
+    if (paused) {
+      if (this.phase !== 'playing') return;
+      this.pausedAt = now;
+    } else {
+      const delta = Math.max(0, now - this.pausedAt);
+      this.pausedAt = 0;
+      this.now = now;
+      if (this.phaseEndsAt > 0) this.phaseEndsAt += delta;
+      this.simTime += delta;
+      this.roundStartedAt += delta;
+      this.worldLag += delta;
+      for (const member of this.members.values()) {
+        if (member.offerEndsAt > 0) member.offerEndsAt += delta;
+        member.lastMe = ''; // `blindedUntil` / `boostUntil` moved with the clock
+      }
+    }
+    this.sendPhase();
+  }
+
+  /** The operator sends everybody back to the lobby (ends a round that is running). */
+  toLobby(now: number): void {
+    this.now = now;
+    if (this.phase !== 'attract') this.reset();
+  }
+
   tick(now: number): void {
+    if (this.pausedAt > 0) return;
     this.now = now;
     this.prune();
     switch (this.phase) {
       case 'attract':
-        if (this.availableModes().length > 0) this.startVote();
-        break;
+        break; // waits for the operator: `start()`
       case 'vote':
         if (now >= this.phaseEndsAt) this.finishVote();
-        break;
-      case 'pick':
-        if (now >= this.phaseEndsAt || this.players().every((member) => member.character)) this.finishPick();
         break;
       case 'playing':
         this.tickRound();
         break;
-      case 'results':
-        if (now >= this.phaseEndsAt) this.enter('tip', this.data.event.timings.tipMs);
+      case 'results': {
+        // No timer: the players decide. Everyone still here asked for a rematch -> same mode, same fighters.
+        const players = this.players().filter((member) => member.connected);
+        if (players.length === 0) this.reset();
+        else if (players.every((member) => member.again)) this.beginRound(players);
         break;
+      }
+      case 'pick': // phases of the old flow: nothing enters them any more
       case 'tip':
-        if (now >= this.phaseEndsAt) this.nextRound();
+        this.reset();
         break;
     }
   }
 
   private phasePayload(): PhasePayload {
-    return { phase: this.phase, endsAt: this.phaseEndsAt, ...(this.mode ? { mode: this.mode } : {}) };
+    return {
+      phase: this.phase,
+      endsAt: this.phaseEndsAt,
+      ...(this.mode ? { mode: this.mode } : {}),
+      ...(this.pausedAt > 0 ? { paused: true as const } : {}),
+    };
+  }
+
+  private sendPhase(): void {
+    const payload = this.phasePayload();
+    for (const member of this.present()) this.out.toPhone(member.id, 'phase', payload);
+    this.out.toScreens('phase', payload);
   }
 
   /** `durationMs` null = no time limit: the phase ends when something else says so. */
   private enter(phase: Phase, durationMs: number | null): void {
     this.phase = phase;
     this.phaseEndsAt = durationMs === null ? 0 : this.now + durationMs;
-    const payload = this.phasePayload();
-    for (const member of this.ready()) this.out.toPhone(member.id, 'phase', payload);
-    this.out.toScreens('phase', payload);
+    this.pausedAt = 0;
+    this.sendPhase();
   }
 
   /** Enabled modes this server implements and that can start with the people here right now. */
   private availableModes(): ModeId[] {
-    const count = this.ready().length;
+    const count = this.contenders().length;
     return this.data.event.enabledModes.filter(
       (id) =>
         IMPLEMENTED_MODES.includes(id) &&
@@ -281,10 +368,17 @@ export class Game {
     );
   }
 
-  /** The champion, if they are still here to be the Bug. */
+  /** The champion, if they are here and ready to be the Bug. */
   private bugCandidate(): Member | undefined {
     const member = this.champion ? this.members.get(this.champion.memberId) : undefined;
-    return member?.connected ? member : undefined;
+    return member && this.contenders().includes(member) ? member : undefined;
+  }
+
+  /** Who plays if the operator starts now: here, with a fighter, and ready. Longest wait first. */
+  private contenders(): Member[] {
+    return this.present()
+      .filter((member) => member.character !== undefined && member.ready)
+      .sort((a, b) => (a.queuedSince || Infinity) - (b.queuedSince || Infinity) || a.order - b.order);
   }
 
   private modeConfig(): Mode | undefined {
@@ -297,12 +391,12 @@ export class Game {
     const only = this.voteOptions[0];
     if (this.voteOptions.length === 1 && only) {
       this.mode = only; // nothing to choose: skip the vote
-      this.startPick();
+      this.beginRound(this.contenders());
       return;
     }
     this.mode = undefined;
     this.enter('vote', this.data.event.timings.voteMs);
-    for (const member of this.ready()) {
+    for (const member of this.present()) {
       this.out.toPhone(member.id, 'voteStart', { modes: this.voteOptions, endsAt: this.phaseEndsAt });
     }
     this.sendLobby();
@@ -319,7 +413,7 @@ export class Game {
     const top = Math.max(...this.voteOptions.map((id) => counts[id]));
     const winners = this.voteOptions.filter((id) => counts[id] === top); // ties: random
     this.mode = pick(winners, this.rng) ?? this.voteOptions[0];
-    this.startPick();
+    this.beginRound(this.contenders());
   }
 
   private voteCounts(): Record<ModeId, number> {
@@ -334,47 +428,104 @@ export class Game {
     return Math.min(maxPlayers, this.modeConfig()?.maxPlayers ?? 0, enabledCharacters.length);
   }
 
-  private startPick(): void {
+  /**
+   * Start a round of `this.mode` with the first of `line` that fit. The Bug must be in its own round.
+   * Everyone already has a fighter (chosen in the lobby), so the fight starts right away.
+   */
+  private beginRound(line: Member[]): void {
+    let mode = this.modeConfig();
+    if (mode?.id === 'production_bug' && !line.some((member) => member.id === this.champion?.memberId)) {
+      // The Bug walked away: play a plain free for all instead, if that is allowed.
+      this.mode = this.data.event.enabledModes.includes('deathmatch') ? 'deathmatch' : undefined;
+      mode = this.modeConfig();
+    }
+    const bugId = mode?.id === 'production_bug' ? this.champion?.memberId : undefined;
+    const players = [...line]
+      .sort((a, b) => Number(b.id === bugId) - Number(a.id === bugId))
+      .slice(0, this.capacity());
+    if (!mode || players.length < mode.minPlayers) {
+      this.reset(); // people walked away in the meantime
+      return;
+    }
     for (const member of this.members.values()) {
       member.playing = false;
-      member.character = undefined;
       member.offer = undefined;
+      member.again = false;
+      member.lastMe = '';
     }
-    this.enter('pick', this.data.event.timings.pickMs);
-    // The Bug must be in its own round; then whoever waited longest, then first come first.
-    const bug = this.mode === 'production_bug' ? this.bugCandidate() : undefined;
-    const line = this.ready().sort(
-      (a, b) =>
-        Number(b === bug) - Number(a === bug) ||
-        (a.queuedSince || Infinity) - (b.queuedSince || Infinity) ||
-        a.order - b.order,
-    );
-    for (const member of line) this.admit(member);
+    // Somebody watching may hold the same fighter as a late joiner of the last round: the players keep theirs.
+    this.dropDuplicates(players);
+    for (const member of players) {
+      member.playing = true;
+      member.queuedSince = 0;
+    }
+    this.rules = createMode({ data: this.data, mode, rng: this.rng, championId: this.champion?.memberId });
+    this.world = new World({
+      data: this.data,
+      now: this.now,
+      rng: this.rng,
+      events: {
+        fx: (payload) => this.out.toScreens('fx', payload),
+        glyph: (payload) => this.out.toScreens('glyph', payload),
+      },
+    });
+    this.simTime = this.now;
+    this.worldLag = 0;
+    for (const member of players) this.addFighter(member);
+    this.rules.start?.(this.world);
+    this.roundStartedAt = this.now;
+    this.enter('playing', isEndless(mode) ? null : this.data.event.roundSeconds * 1000);
+    for (const member of this.present()) if (!member.playing) this.sendQueue(member);
     this.sendLobby();
+  }
+
+  /** One fighter each: `keep` hold on to theirs, then first come first; the others choose again. */
+  private dropDuplicates(keep: Member[]): void {
+    const taken = new Set<CharacterId>();
+    const order = [...keep, ...[...this.members.values()].sort((a, b) => a.order - b.order)];
+    for (const member of new Set(order)) {
+      if (!member.character) continue;
+      if (taken.has(member.character)) {
+        member.character = undefined;
+        member.ready = false;
+      } else taken.add(member.character);
+    }
   }
 
   /** Give free places to the people in the queue, longest wait first. */
   private admitWaiting(): void {
-    const waiting = this.ready()
+    const waiting = this.present()
       .filter((member) => !member.playing)
       .sort((a, b) => (a.queuedSince || Infinity) - (b.queuedSince || Infinity) || a.order - b.order);
     for (const member of waiting) this.admit(member);
   }
 
   /**
-   * Let a member into the current match if there is room (pick phase, or a late join while
-   * playing when the mode allows it). Otherwise tell them where they are in the queue.
+   * Let a member into the running round if the mode allows late joins and there is room: with the fighter
+   * they chose in the lobby if nobody plays it, otherwise they pick from what is left. Outside a round this
+   * does nothing (the lobby is where people get in); with no room they are told their place in the queue.
    */
   private admit(member: Member): void {
     const mode = this.modeConfig();
-    if (!mode || (this.phase !== 'pick' && this.phase !== 'playing')) return; // between rounds: the next pick is near
-    const open = this.phase === 'pick' || mode.lateJoin;
-    if (!open || this.players().length >= this.capacity() || this.freeCharacters().length === 0) {
+    if (!mode || this.phase !== 'playing') return;
+    if (this.playgroundOn) {
+      this.playgroundAdmit(member); // no limits and no queue in the playground
+      this.sendLobby();
+      return;
+    }
+    if (!mode.lateJoin || this.players().length >= this.capacity() || this.freeCharacters().length === 0) {
       this.sendQueue(member);
       return;
     }
+    const own = member.character !== undefined && this.freeCharacters().includes(member.character);
     member.playing = true;
     member.queuedSince = 0;
+    if (own) {
+      this.addFighter(member);
+      this.sendLobby();
+      return;
+    }
+    member.character = undefined;
     this.offerTo(member);
   }
 
@@ -385,17 +536,51 @@ export class Game {
 
   private offerTo(member: Member): void {
     member.offer = shuffle(this.freeCharacters(), this.rng).slice(0, OFFER_SIZE);
-    member.offerEndsAt = this.phase === 'pick' ? this.phaseEndsAt : this.now + this.data.event.timings.pickMs;
+    member.offerEndsAt = this.now + this.data.event.timings.pickMs;
     this.out.toPhone(member.id, 'offer', { characters: member.offer });
   }
 
   private onPick(member: Member, id: CharacterId): void {
+    if (this.phase === 'attract') {
+      this.onLobbyPick(member, id);
+      return;
+    }
     if (!member.playing || member.character || !member.offer?.includes(id)) return;
     if (!this.freeCharacters().includes(id)) {
       this.offerTo(member); // someone was faster: offer again from what is left
       return;
     }
     this.assign(member, id);
+  }
+
+  /** In the lobby anyone may take (or swap to) any enabled fighter nobody else holds. Changing un-readies. */
+  private onLobbyPick(member: Member, id: CharacterId): void {
+    const held = [...this.members.values()].some((other) => other !== member && other.character === id);
+    if (!this.data.event.enabledCharacters.includes(id) || held) {
+      this.sendSeat(member); // someone was faster: show what is free now
+      return;
+    }
+    if (member.character !== id) member.ready = false;
+    member.character = id;
+    this.sendLobby();
+  }
+
+  private onReady(member: Member, ready: boolean): void {
+    if (this.phase !== 'attract' || !member.character || member.ready === ready) return;
+    member.ready = ready;
+    this.sendLobby();
+  }
+
+  /** Results screen: a rematch needs every player (see `tick`). */
+  private onPlayAgain(member: Member): void {
+    if (this.phase !== 'results' || !member.playing || member.again) return;
+    member.again = true;
+    this.sendLobby();
+  }
+
+  /** Results screen: one player is enough to take everybody back to the lobby (to swap people in). */
+  private onToLobby(member: Member): void {
+    if (this.phase === 'results' && member.playing) this.reset();
   }
 
   private assign(member: Member, id: CharacterId): void {
@@ -415,37 +600,6 @@ export class Game {
     member.playing = false; // nothing left to play
     member.offer = undefined;
     this.sendQueue(member);
-  }
-
-  private finishPick(): void {
-    for (const member of this.players()) if (!member.character) this.autoPick(member);
-    let mode = this.modeConfig();
-    const players = this.players().filter((member) => member.connected);
-    if (mode?.id === 'production_bug' && !players.some((member) => member.id === this.champion?.memberId)) {
-      // The Bug walked away during the pick: play a plain free for all instead, if that is allowed.
-      this.mode = this.data.event.enabledModes.includes('deathmatch') ? 'deathmatch' : undefined;
-      mode = this.modeConfig();
-    }
-    if (!mode || players.length < mode.minPlayers) {
-      this.reset(); // people walked away during the pick
-      return;
-    }
-    this.rules = createMode({ data: this.data, mode, rng: this.rng, championId: this.champion?.memberId });
-    this.world = new World({
-      data: this.data,
-      now: this.now,
-      rng: this.rng,
-      events: {
-        fx: (payload) => this.out.toScreens('fx', payload),
-        glyph: (payload) => this.out.toScreens('glyph', payload),
-      },
-    });
-    this.simTime = this.now;
-    for (const member of this.players()) this.addFighter(member);
-    this.rules.start?.(this.world);
-    this.roundStartedAt = this.now;
-    this.enter('playing', isEndless(mode) ? null : this.data.event.roundSeconds * 1000);
-    this.refreshQueue(); // the countdown changed
   }
 
   private addFighter(member: Member): void {
@@ -476,16 +630,18 @@ export class Game {
       steps += 1;
     }
     if (this.now - this.simTime >= TICK_MS) this.simTime = this.now; // too far behind: drop the gap
-    world.now = this.simTime;
+    world.now = this.simTime - this.worldLag;
 
     if (steps > 0) {
       // No time limit: the clock counts up instead.
       const clock = this.phaseEndsAt > 0 ? this.phaseEndsAt - this.now : this.now - this.roundStartedAt;
-      this.out.toScreens('snapshot', world.snapshot(clock));
+      // `t` is the server clock (the screen syncs to it); the world's own clock lags by the time spent paused.
+      this.out.toScreens('snapshot', { ...world.snapshot(clock), t: this.simTime });
       this.meTurn = !this.meTurn;
       if (this.meTurn) this.sendMe(); // every other tick = at most 10/s
     }
     const timeUp = this.phaseEndsAt > 0 && this.now >= this.phaseEndsAt;
+    if (this.playgroundOn) return; // the playground never ends on its own
     if (timeUp || world.players().length === 0 || this.rules?.finished?.(world)) this.endRound();
   }
 
@@ -495,6 +651,9 @@ export class Game {
       const member = this.members.get(fighter.id);
       if (!member?.connected) continue;
       const me = this.world.me(fighter);
+      // World time -> server time, which is what the phone compares against.
+      if (me.blindedUntil !== undefined) me.blindedUntil += this.worldLag;
+      if (me.boostUntil !== undefined) me.boostUntil += this.worldLag;
       const serialized = JSON.stringify(me);
       if (serialized === member.lastMe) continue;
       member.lastMe = serialized;
@@ -538,22 +697,30 @@ export class Game {
     this.out.toPhone(member.id, 'practiceResult', { shape: character.base, score });
   }
 
+  /** Last `roundEnd` sent to each player, for a phone that reconnects on the results screen. */
+  private readonly lastRoundEnd = new Map<string, ServerToPhone['roundEnd']>();
+
+  private resendRoundEnd(member: Member): void {
+    const payload = this.lastRoundEnd.get(member.id);
+    if (payload) this.out.toPhone(member.id, 'roundEnd', payload);
+  }
+
   private endRound(): void {
     const world = this.world;
     const result = world && this.rules ? this.rules.result(world) : { ranking: [] as RankingEntry[] };
     const { ranking } = result;
+    this.lastRoundEnd.clear();
     this.crown(result.winnerId, result.bugWon);
     this.out.toScreens('roundEnd', { ranking, ...(result.teams ? { teams: result.teams } : {}) });
     ranking.forEach((entry, index) => {
       const fighter = world?.fighter(entry.id);
-      this.out.toPhone(entry.id, 'roundEnd', {
-        rank: index + 1,
-        kos: entry.kos,
-        bestScore: fighter?.bestScore ?? 0,
-        tip: this.tipFor(entry.character),
-      });
+      const payload = { rank: index + 1, kos: entry.kos, bestScore: fighter?.bestScore ?? 0, tip: this.tipFor(entry.character) };
+      this.lastRoundEnd.set(entry.id, payload);
+      this.out.toPhone(entry.id, 'roundEnd', payload);
     });
-    this.enter('results', this.data.event.timings.resultsMs);
+    for (const member of this.members.values()) member.again = false;
+    this.enter('results', null); // waits for the players: play again, or back to the lobby
+    this.sendLobby();
   }
 
   /**
@@ -580,24 +747,155 @@ export class Game {
     return tip ? `${tip.text} ${tip.win} / ${tip.mac}` : '';
   }
 
-  private nextRound(): void {
-    this.reset();
-    if (this.availableModes().length > 0) this.startVote();
-  }
-
-  /** Back to the lobby: no round, nobody holds a character. Members stay. */
+  /** Back to the lobby: no round, nobody is ready. Members and their fighters stay. */
   private reset(): void {
+    this.playgroundOn = false;
     this.world = null;
     this.rules = null;
     this.mode = undefined;
+    this.dropDuplicates(this.players());
     for (const member of this.members.values()) {
       member.playing = false;
-      member.character = undefined;
       member.offer = undefined;
+      member.ready = false;
+      member.again = false;
       member.lastMe = '';
     }
     this.enter('attract', 0);
     this.sendLobby();
+  }
+
+  // --- playground (dev) -----------------------------------------------------
+
+  /** The member behind a phone's token (the playground's HTTP API knows phones only by token). */
+  memberByToken(token: string): Member | undefined {
+    return this.byToken.get(token);
+  }
+
+  playgroundState(member?: Member): PlaygroundState {
+    const fighter = member ? this.world?.fighter(member.id) : undefined;
+    return {
+      active: this.playgroundOn,
+      mode: this.playgroundOn ? this.mode : undefined,
+      modes: this.data.event.enabledModes.filter((id) => IMPLEMENTED_MODES.includes(id)),
+      characters: this.data.event.enabledCharacters,
+      character: member?.character,
+      boost: fighter !== undefined && this.world !== null && this.world.now < fighter.boostUntil,
+      bugs: this.playgroundOn ? (this.world?.npcs().length ?? 0) : 0,
+    };
+  }
+
+  /**
+   * A tester's phone asked for something in the playground: a round for trying out fighters. It has no timer,
+   * no player limits, the same fighter may be played twice, and it only ends with `exit` (or the operator's
+   * "to lobby"). Any action but `exit` opens it, from any phase, with everybody who is connected.
+   * False = the action does not apply (unknown fighter or mode, nothing to act on).
+   */
+  playground(memberId: string, action: PlaygroundAction, now: number): boolean {
+    const member = this.members.get(memberId);
+    if (!member) return false;
+    this.now = now;
+    const { enabledCharacters, enabledModes } = this.data.event;
+    if (action.action === 'exit') {
+      if (this.playgroundOn) this.reset();
+      return true;
+    }
+    if (action.action === 'character' && !enabledCharacters.includes(action.id)) return false;
+    if (action.action === 'mode' && !(enabledModes.includes(action.mode) && IMPLEMENTED_MODES.includes(action.mode))) return false;
+    if (action.action === 'character') member.character = action.id; // before the round opens: they enter as this one
+
+    const opened = !this.playgroundOn;
+    if (opened) this.openPlayground(action.action === 'mode' ? action.mode : PLAYGROUND_DEFAULT_MODE, member);
+    const world = this.world;
+    if (!world) return false;
+    const fighter = world.fighter(member.id);
+
+    switch (action.action) {
+      case 'enter':
+        break;
+      case 'character': {
+        if (opened || fighter?.character.id === action.id) break;
+        // Same place, same boost: only the fighter changes.
+        world.removeFighter(member.id);
+        this.addFighter(member);
+        const next = world.fighter(member.id);
+        if (fighter?.alive && next) {
+          next.x = fighter.x;
+          next.z = fighter.z;
+          next.rot = fighter.rot;
+        }
+        if (fighter && next) next.boostUntil = fighter.boostUntil;
+        this.sendLobby();
+        break;
+      }
+      case 'mode':
+        if (!opened && this.mode !== action.mode) this.openPlayground(action.mode, member);
+        break;
+      case 'bugs': {
+        const mode = this.modeConfig();
+        if (!mode) return false;
+        world.hasNpcs = true; // snapshots carry `enemies` from now on, in any mode
+        const room = PLAYGROUND_MAX_BUGS - world.npcs().length;
+        for (let i = 0; i < Math.min(action.count, room); i += 1) {
+          world.addFighter(playgroundBug(this.data, mode.id, `pbug${this.nextPlaygroundBug++}`));
+        }
+        break;
+      }
+      case 'clearBugs':
+        for (const bug of world.npcs()) world.removeFighter(bug.id);
+        break;
+      case 'heal':
+        if (!fighter) return false;
+        if (fighter.alive) fighter.hp = fighter.maxHp;
+        else fighter.respawnAt = world.now; // back on the field on the next tick
+        break;
+      case 'boost':
+        if (!fighter) return false;
+        fighter.boostUntil = world.now < fighter.boostUntil ? 0 : world.now + PLAYGROUND_BOOST_MS;
+        break;
+    }
+    member.lastMe = '';
+    return true;
+  }
+
+  /** (Re)start the playground round in `modeId`. `by` asked for it: in Production Bug they are the Bug. */
+  private openPlayground(modeId: ModeId, by: Member): void {
+    this.mode = modeId;
+    this.playgroundOn = true;
+    for (const member of this.members.values()) {
+      member.playing = false;
+      member.ready = false;
+      member.again = false;
+      member.offer = undefined;
+      member.vote = undefined;
+      member.lastMe = '';
+    }
+    this.rules = createMode({ data: this.data, mode: this.data.modes[modeId], rng: this.rng, championId: by.id });
+    this.world = new World({
+      data: this.data,
+      now: this.now,
+      rng: this.rng,
+      events: {
+        fx: (payload) => this.out.toScreens('fx', payload),
+        glyph: (payload) => this.out.toScreens('glyph', payload),
+      },
+    });
+    this.simTime = this.now;
+    this.worldLag = 0;
+    for (const member of this.present()) this.playgroundAdmit(member);
+    this.rules.start?.(this.world);
+    this.roundStartedAt = this.now;
+    this.enter('playing', null);
+    this.sendLobby();
+  }
+
+  /** Into the playground with the fighter they have, or the first one. Two people may play the same fighter. */
+  private playgroundAdmit(member: Member): void {
+    member.character ??= this.data.event.enabledCharacters[0];
+    member.playing = true;
+    member.queuedSince = 0;
+    member.offer = undefined;
+    if (!this.world?.fighter(member.id)) this.addFighter(member);
   }
 
   // --- messages -------------------------------------------------------------
@@ -605,33 +903,56 @@ export class Game {
   private lobby(): ServerToScreen['lobby'] {
     const players = [...this.members.values()]
       .sort((a, b) => a.order - b.order)
-      .map(({ id, name, color, character }): LobbyPlayer => ({ id, name, color, ...(character ? { character } : {}) }));
+      .map(
+        ({ id, name, color, character, ready, playing, again }): LobbyPlayer => ({
+          id,
+          name,
+          color,
+          ...(character ? { character } : {}),
+          ...(ready ? { ready: true as const } : {}),
+          ...(playing ? { playing: true as const } : {}),
+          ...(again ? { again: true as const } : {}),
+        }),
+      );
     return { players, ...(this.phase === 'vote' ? { votes: this.voteCounts() } : {}) };
   }
 
+  /** Who is here changed (people, fighters, ready, rematch): the screen and every phone hear about it. */
   private sendLobby(): void {
     this.out.toScreens('lobby', this.lobby());
+    for (const member of this.present()) this.sendSeat(member);
   }
 
-  /** Tell a member they are waiting: their place in the line and when the next pick should start. */
+  /** A member's own place: their fighter and the ones others hold; on the results screen the rematch count. */
+  private sendSeat(member: Member): void {
+    const taken = [...this.members.values()]
+      .filter((other) => other !== member && other.character)
+      .map((other) => other.character as CharacterId);
+    this.out.toPhone(member.id, 'lobbyState', {
+      ...(member.character ? { character: member.character } : {}),
+      ready: member.ready,
+      taken,
+    });
+    if (this.phase !== 'results' || !member.playing) return;
+    const players = this.players().filter((other) => other.connected);
+    this.out.toPhone(member.id, 'rematch', {
+      again: member.again,
+      count: players.filter((other) => other.again).length,
+      of: players.length,
+    });
+  }
+
+  /** Tell a member they are waiting: their place in the line. Nobody knows when the next round starts. */
   private sendQueue(member: Member): void {
     if (member.queuedSince === 0) member.queuedSince = this.now;
-    const waiting = this.ready()
+    const waiting = this.present()
       .filter((other) => !other.playing && other.queuedSince > 0)
       .sort((a, b) => a.queuedSince - b.queuedSince || a.order - b.order);
-    const { timings, roundSeconds, enabledModes } = this.data.event;
-    const roundEnd = this.phase === 'pick' ? this.phaseEndsAt + roundSeconds * 1000 : this.phaseEndsAt;
-    const vote = enabledModes.length > 1 ? timings.voteMs : 0;
-    const mode = this.modeConfig();
-    this.out.toPhone(member.id, 'queue', {
-      position: waiting.indexOf(member) + 1,
-      // Nobody knows when an endless round ends: 0 = no countdown.
-      startsAt: mode && isEndless(mode) ? 0 : roundEnd + timings.resultsMs + timings.tipMs + vote,
-    });
+    this.out.toPhone(member.id, 'queue', { position: waiting.indexOf(member) + 1, startsAt: 0 });
   }
 
   /** Positions and the countdown changed for everyone in the line. */
   private refreshQueue(): void {
-    for (const member of this.ready()) if (!member.playing && member.queuedSince > 0) this.sendQueue(member);
+    for (const member of this.present()) if (!member.playing && member.queuedSince > 0) this.sendQueue(member);
   }
 }

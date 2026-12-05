@@ -21,7 +21,7 @@ const { timings, roundSeconds } = data.event;
 const capacity = Math.min(data.event.enabledCharacters.length, data.event.maxPlayers);
 
 /** A game with a fake clock and recorded outgoing messages. */
-function setup(seed = 3, enabledModes: ModeId[] = ['deathmatch']) {
+function setup(seed = 3, enabledModes: ModeId[] = ['deathmatch'], autoStart = true) {
   // The older tests are about the lobby and the simulation, so they run with Deathmatch only;
   // the mode tests at the bottom pass the modes they need.
   const data = { ...allData, event: { ...allData.event, enabledModes } };
@@ -46,6 +46,8 @@ function setup(seed = 3, enabledModes: ModeId[] = ['deathmatch']) {
     tick(ms = TICK_MS) {
       for (let elapsed = 0; elapsed < ms; elapsed += TICK_MS) {
         now += TICK_MS;
+        // A round only starts when the operator says so. Most tests are not about that: they keep "pressing start".
+        if (autoStart) game.start(now);
         game.tick(now);
       }
     },
@@ -57,16 +59,19 @@ function setup(seed = 3, enabledModes: ModeId[] = ['deathmatch']) {
     },
     lastSnapshot: (): Snapshot | undefined => screen.findLast((m) => m.t === 'snapshot')?.d as Snapshot | undefined,
     phases: (): Phase[] => screen.filter((m) => m.t === 'phase').map((m) => (m.d as { phase: Phase }).phase),
-    /** Join two players and pick characters so a round is running. */
+    /** Join, take the first free fighter and say ready: someone the operator's start will let play. */
+    enter(name: string) {
+      const member = api.join(name);
+      const taken = api.last(member.id, 'lobbyState')?.taken ?? [];
+      const free = data.event.enabledCharacters.find((c) => !taken.includes(c));
+      if (free) api.send(member.id, 'pickCharacter', { id: free });
+      api.send(member.id, 'ready', { ready: true });
+      return member;
+    },
+    /** Two ready players and the operator's start: a round is running. */
     startRound() {
-      const a = api.join('Ada');
-      const b = api.join('Bob');
-      api.tick();
-      for (const member of [a, b]) {
-        const offer = api.last(member.id, 'offer')?.characters ?? [];
-        const free = offer.find((c) => c !== a.character && c !== b.character);
-        if (free) api.send(member.id, 'pickCharacter', { id: free });
-      }
+      const a = api.enter('Ada');
+      const b = api.enter('Bob');
       api.tick();
       return { a, b };
     },
@@ -75,53 +80,133 @@ function setup(seed = 3, enabledModes: ModeId[] = ['deathmatch']) {
 }
 
 describe('lobby and phases', () => {
-  it('one player waits in attract; a second one starts the pick (vote skipped with one mode)', () => {
-    const t = setup();
-    const ada = t.join('Ada');
-    expect(t.phone.filter((m) => m.to === ada.id).map((m) => m.t)).toEqual(['welcome', 'phase']);
-    t.tick(2000);
+  it('never starts on its own: the lobby waits for the operator, and the results wait for the players', () => {
+    const t = setup(3, ['deathmatch'], false);
+    const ada = t.enter('Ada');
+    t.enter('Bob');
+    t.tick(5000);
     expect(t.game.phase).toBe('attract');
 
-    const bob = t.join('Bob');
+    expect(t.game.start(t.now())).toBe(true);
+    expect(t.game.phase).toBe('playing');
+    expect(t.game.start(t.now())).toBe(false); // only from the lobby
+    t.tick(roundSeconds * 1000 + 500);
+    expect(t.game.phase).toBe('results');
+    t.tick(60_000);
+    expect(t.game.phase).toBe('results');
+
+    t.send(ada.id, 'toLobby', {}); // one player is enough
+    expect(t.game.phase).toBe('attract');
+    expect(ada.character).toBeDefined(); // the fighter stays
+    expect(ada.ready).toBe(false); // the ready does not
+    expect(t.game.start(t.now())).toBe(false);
+  });
+
+  it('does not start with too few players', () => {
+    const t = setup(3, ['deathmatch'], false);
+    t.join('Ada');
+    expect(t.game.start(t.now())).toBe(false);
+    expect(t.game.phase).toBe('attract');
+  });
+
+  it('pause freezes the round and resume pushes the clock back', () => {
+    const t = setup();
+    const { a } = t.startRound();
+    expect(t.game.phase).toBe('playing');
+    t.tick(1000);
+    const endsAt = t.game.phaseEndsAt;
+    const before = t.lastSnapshot()!;
+    const snapshots = t.screen.filter((m) => m.t === 'snapshot').length;
+
+    t.game.setPaused(true, t.now());
+    expect(t.last(a.id, 'phase')).toMatchObject({ phase: 'playing', paused: true });
+    t.send(a.id, 'input', { x: 1, y: 0 });
+    t.tick(30_000);
+    expect(t.screen.filter((m) => m.t === 'snapshot').length).toBe(snapshots);
+
+    t.game.setPaused(false, t.now());
+    expect(t.game.phaseEndsAt).toBe(endsAt + 30_000);
+    expect(t.last(a.id, 'phase')).toEqual({ phase: 'playing', endsAt: endsAt + 30_000, mode: 'deathmatch' });
     t.tick();
-    expect(t.game.phase).toBe('pick');
+    const after = t.lastSnapshot()!;
+    expect(after.timeLeft).toBeGreaterThan(before.timeLeft - 200); // the 30 s did not count
+    expect(after.t).toBeGreaterThan(before.t + 30_000); // but `t` follows the server clock
+    const moved = (snap: Snapshot) => snap.players.find((p) => p.id === a.id)!.x;
+    expect(Math.abs(moved(after) - moved(before))).toBeLessThan(1); // one tick of movement, not 30 s
+  });
+
+  it('cannot pause outside a round', () => {
+    const t = setup(3, ['deathmatch'], false);
+    t.join('Ada');
+    t.game.setPaused(true, t.now());
+    expect(t.game.paused).toBe(false);
+  });
+
+  it('the lobby: pick a fighter, say ready, and the operator starts the round (vote skipped with one mode)', () => {
+    const t = setup();
+    const ada = t.join('Ada');
+    expect(t.phone.filter((m) => m.to === ada.id).map((m) => m.t)).toEqual(['welcome', 'phase', 'lobbyState']);
+    const bob = t.join('Bob');
+    t.tick(2000);
+    expect(t.game.phase).toBe('attract'); // nobody is ready
+
+    const [first, second] = data.event.enabledCharacters;
+    t.send(ada.id, 'ready', { ready: true }); // no fighter yet: ignored
+    expect(ada.ready).toBe(false);
+    t.send(ada.id, 'pickCharacter', { id: first! });
+    t.send(ada.id, 'ready', { ready: true });
+    expect(t.last(bob.id, 'lobbyState')).toEqual({ ready: false, taken: [first] });
+    t.tick(2000);
+    expect(t.game.phase).toBe('attract'); // one ready player is not enough for Deathmatch
+
+    t.send(bob.id, 'pickCharacter', { id: second! });
+    t.send(bob.id, 'ready', { ready: true });
+    const lobby = t.screen.findLast((m) => m.t === 'lobby')?.d as ServerToScreen['lobby'];
+    expect(lobby.players).toMatchObject([
+      { id: ada.id, character: first, ready: true },
+      { id: bob.id, character: second, ready: true },
+    ]);
+    t.tick();
+    expect(t.game.phase).toBe('playing');
     expect(t.game.mode).toBe('deathmatch');
-    for (const member of [ada, bob]) {
-      const offer = t.last(member.id, 'offer')?.characters ?? [];
-      expect(offer).toHaveLength(3);
-      for (const id of offer) expect(data.event.enabledCharacters).toContain(id);
-    }
+    expect(t.game.world?.fighters.size).toBe(2);
     expect(ada.color).not.toBe(bob.color);
   });
 
-  it('rejects a character that was not offered or is already taken', () => {
-    const t = setup();
+  it('a fighter belongs to one person; changing it takes back the ready', () => {
+    const t = setup(3, ['deathmatch'], false);
     const ada = t.join('Ada');
     const bob = t.join('Bob');
-    t.tick();
-    const adaOffer = t.last(ada.id, 'offer')!.characters;
-    const notOffered = data.event.enabledCharacters.find((c) => !adaOffer.includes(c))!;
-    t.send(ada.id, 'pickCharacter', { id: notOffered });
-    expect(ada.character).toBeUndefined();
-
-    t.send(ada.id, 'pickCharacter', { id: adaOffer[0]! });
-    expect(ada.character).toBe(adaOffer[0]);
-    // Bob asks for the same one: refused, and his current offer never contains it.
-    t.send(bob.id, 'pickCharacter', { id: adaOffer[0]! });
+    const [first, second, third] = data.event.enabledCharacters;
+    t.send(ada.id, 'pickCharacter', { id: first! });
+    t.send(bob.id, 'pickCharacter', { id: first! }); // taken: refused
     expect(bob.character).toBeUndefined();
-    expect(t.last(bob.id, 'offer')!.characters).not.toContain(adaOffer[0]);
+    expect(t.last(bob.id, 'lobbyState')?.taken).toEqual([first]);
+
+    t.send(bob.id, 'pickCharacter', { id: second! });
+    t.send(bob.id, 'ready', { ready: true });
+    expect(bob.ready).toBe(true);
+    t.send(bob.id, 'pickCharacter', { id: third! }); // changed their mind
+    expect(bob.character).toBe(third);
+    expect(bob.ready).toBe(false);
+    expect(t.last(ada.id, 'lobbyState')).toEqual({ character: first, ready: false, taken: [third] }); // `second` is free again
+    t.send(bob.id, 'ready', { ready: true });
+    t.send(bob.id, 'ready', { ready: false });
+    expect(bob.ready).toBe(false);
   });
 
-  it('auto-picks after the pick timer and starts the round with unique characters', () => {
-    const t = setup();
-    const ada = t.join('Ada');
-    const bob = t.join('Bob');
-    t.tick(timings.pickMs + 100);
+  it('plays with the ready ones; whoever is not ready waits in the queue', () => {
+    const t = setup(3, ['production_bug', 'deathmatch']);
+    const ada = t.enter('Ada');
+    const bob = t.enter('Bob');
+    const cy = t.join('Cy'); // looks at the fighters, never says ready
+    t.game.champion = { memberId: cy.id, name: cy.name, reigns: 0 }; // a champion who is not ready is no Bug
+    t.tick();
     expect(t.game.phase).toBe('playing');
-    expect(ada.character).toBeDefined();
-    expect(bob.character).toBeDefined();
-    expect(ada.character).not.toBe(bob.character);
+    expect(t.game.mode).toBe('deathmatch');
     expect(t.game.world?.fighters.size).toBe(2);
+    expect([ada.playing, bob.playing, cy.playing]).toEqual([true, true, false]);
+    expect(t.last(cy.id, 'queue')).toEqual({ position: 1, startsAt: 0 });
   });
 
   it('starts as soon as everyone picked, without waiting for the timer', () => {
@@ -142,7 +227,7 @@ describe('lobby and phases', () => {
 });
 
 describe('a full round with two bots', () => {
-  it('plays 120 s of deathmatch, ends with results and a tip, then loops', () => {
+  it('plays 120 s of deathmatch, ends with results, and a rematch starts when both ask for it', () => {
     const t = setup();
     const { a, b } = t.startRound();
     const me = new Map<string, MePayload>();
@@ -203,14 +288,22 @@ describe('a full round with two bots', () => {
     expect(winner.tip).toMatch(/ \/ /); // "Win shortcut / Mac shortcut"
     expect(t.last(ranking[1]!.id, 'roundEnd')?.rank).toBe(2);
 
-    // results -> tip -> (vote skipped) -> pick again, with fresh characters.
-    t.tick(timings.resultsMs);
-    expect(t.game.phase).toBe('tip');
-    t.tick(timings.tipMs);
-    expect(t.game.phase).toBe('pick');
-    expect(t.game.world).toBeNull();
-    expect(a.character).toBeUndefined();
-    expect(t.phases()).toEqual(['pick', 'playing', 'results', 'tip', 'attract', 'pick']);
+    // The results wait. A rematch needs both players: same mode, same fighters, straight into the fight.
+    const fighters = [a.character, b.character];
+    t.tick(timings.resultsMs + timings.tipMs + 1000);
+    expect(t.game.phase).toBe('results');
+    t.send(a.id, 'playAgain', {});
+    t.tick();
+    expect(t.game.phase).toBe('results');
+    expect(t.last(b.id, 'rematch')).toEqual({ again: false, count: 1, of: 2 });
+    t.send(b.id, 'playAgain', {});
+    t.tick();
+    expect(t.game.phase).toBe('playing');
+    expect([a.character, b.character]).toEqual(fighters);
+    expect(t.game.world?.fighters.size).toBe(2);
+    t.tick(TICK_MS * 2);
+    expect(t.lastSnapshot()?.players.every((p) => p.hp === p.maxHp)).toBe(true);
+    expect(t.phases()).toEqual(['playing', 'results', 'playing']);
   });
 });
 
@@ -273,29 +366,42 @@ describe('joining, leaving, coming back', () => {
     expect(t.game.world?.fighter(cy.id)).toBeDefined();
   });
 
-  it('queues players when every enabled character is taken', () => {
+  it('queues whoever does not fit in the round', () => {
     const t = setup();
-    t.startRound();
-    const extras = Array.from({ length: capacity - 2 }, (_, i) => t.join(`Extra ${i}`));
-    t.tick(timings.pickMs + 100);
+    const members = Array.from({ length: capacity + 1 }, (_, i) => t.enter(`P${i + 1}`));
+    t.tick();
     expect(t.game.world?.fighters.size).toBe(capacity);
+    expect(members.slice(0, capacity).every((m) => m.playing)).toBe(true);
+    expect(members.at(-1)?.playing).toBe(false);
+    expect(t.last(members.at(-1)!.id, 'queue')).toEqual({ position: 1, startsAt: 0 });
     const late = t.join('Late');
     expect(late.playing).toBe(false);
-    expect(t.last(late.id, 'queue')).toMatchObject({ position: 1 });
-    expect(t.last(late.id, 'queue')!.startsAt).toBeGreaterThan(t.now());
-    expect(extras.every((m) => m.playing)).toBe(true);
+    expect(t.last(late.id, 'queue')).toMatchObject({ position: 2 });
   });
 
-  it('goes back to attract when players leave during the pick', () => {
+  it('a rematch counts only the players still here; too few of them means back to the lobby', () => {
     const t = setup();
-    const ada = t.join('Ada');
-    t.join('Bob');
+    const { a, b } = t.startRound();
+    t.tick(roundSeconds * 1000 + 500);
+    expect(t.game.phase).toBe('results');
+    t.game.leave(a.id, t.now());
+    t.send(b.id, 'playAgain', {});
     t.tick();
-    expect(t.game.phase).toBe('pick');
-    t.game.leave(ada.id, t.now());
-    t.tick(timings.pickMs + 100);
+    expect(t.game.phase).toBe('attract'); // Bob alone cannot play Deathmatch
+    expect(t.game.world).toBeNull();
+    expect(b.ready).toBe(false);
+  });
+
+  it('the operator can send everybody back to the lobby in the middle of a round', () => {
+    const t = setup(3, ['deathmatch'], false);
+    const a = t.enter('Ada');
+    t.enter('Bob');
+    t.game.start(t.now());
+    t.tick(1000);
+    t.game.toLobby(t.now());
     expect(t.game.phase).toBe('attract');
     expect(t.game.world).toBeNull();
+    expect(t.last(a.id, 'lobbyState')).toMatchObject({ character: a.character, ready: false });
   });
 
   it('ignores game input outside a round and from unknown players', () => {
@@ -314,12 +420,11 @@ describe('joining, leaving, coming back', () => {
 });
 
 describe('modes, vote and queue (T8)', () => {
-  /** Join `names`, let the pick timer run out and return the members. */
+  /** Everyone joins, takes a fighter and says ready. */
   function joinAll(t: ReturnType<typeof setup>, names: string[]) {
-    return names.map((name) => t.join(name));
+    return names.map((name) => t.enter(name));
   }
   const roundMs = roundSeconds * 1000;
-  const betweenMs = timings.resultsMs + timings.tipMs;
 
   it('offers the modes that can start and plays the one with the most votes', () => {
     const t = setup(3, ['deathmatch', 'bug_swarm']);
@@ -330,10 +435,8 @@ describe('modes, vote and queue (T8)', () => {
     expect(t.last(a.id, 'voteStart')?.modes.slice().sort()).toEqual(['bug_swarm', 'deathmatch']);
     t.send(a.id, 'vote', { mode: 'bug_swarm' });
     t.send(b.id, 'vote', { mode: 'bug_swarm' });
-    t.tick(timings.voteMs + TICK_MS);
-    expect(t.game.phase).toBe('pick');
+    t.tick(timings.voteMs + TICK_MS * 2);
     expect(t.game.mode).toBe('bug_swarm');
-    t.tick(timings.pickMs + TICK_MS * 2);
     expect(t.game.phase).toBe('playing');
     const snapshot = t.lastSnapshot();
     expect(snapshot?.players.map((p) => p.team)).toEqual([0, 0]);
@@ -342,8 +445,8 @@ describe('modes, vote and queue (T8)', () => {
 
   it('one person alone can play Bug Swarm, and a second one joins the same team late', () => {
     const t = setup(3, ['bug_swarm']);
-    t.join('Ada');
-    t.tick(timings.pickMs + TICK_MS * 2);
+    t.enter('Ada');
+    t.tick(TICK_MS * 2);
     expect(t.game.phase).toBe('playing');
     const bob = t.join('Bob');
     const offer = t.last(bob.id, 'offer')?.characters ?? [];
@@ -355,9 +458,9 @@ describe('modes, vote and queue (T8)', () => {
 
   it('Bug Swarm has no timer: the round ends only when everyone is knocked out at once', () => {
     const t = setup(3, ['bug_swarm']);
-    const ada = t.join('Ada');
-    const bob = t.join('Bob');
-    t.tick(timings.pickMs + TICK_MS * 2);
+    const ada = t.enter('Ada');
+    const bob = t.enter('Bob');
+    t.tick(TICK_MS * 2);
     expect(t.game.phase).toBe('playing');
     expect(t.game.phaseEndsAt).toBe(0);
     expect(t.screen.findLast((m) => m.t === 'phase')?.d).toMatchObject({ phase: 'playing', endsAt: 0 });
@@ -391,7 +494,7 @@ describe('modes, vote and queue (T8)', () => {
   it('Merge Conflict splits four players two against two and reports the teams', () => {
     const t = setup(3, ['merge_conflict']);
     joinAll(t, ['A', 'B', 'C', 'D']);
-    t.tick(timings.pickMs + TICK_MS * 2);
+    t.tick(TICK_MS * 2);
     expect(t.game.phase).toBe('playing');
     const teams = t.lastSnapshot()?.players.map((p) => p.team) ?? [];
     expect(teams.filter((team) => team === 0)).toHaveLength(2);
@@ -425,7 +528,9 @@ describe('modes, vote and queue (T8)', () => {
     const { maxReigns = 0, bugScale } = data.modes.production_bug.params;
 
     for (let reign = 1; reign <= maxReigns; reign += 1) {
-      t.tick(timings.pickMs + TICK_MS * 2);
+      // The first round is the operator's start, the next ones are rematches.
+      if (reign > 1) for (const member of [a, b, c]) t.send(member.id, 'playAgain', {});
+      t.tick(TICK_MS * 2);
       expect(t.game.phase).toBe('playing');
       expect(t.lastSnapshot()?.players.find((p) => p.id === a.id)?.scale).toBe(bugScale);
       if (reign === 1) {
@@ -438,10 +543,12 @@ describe('modes, vote and queue (T8)', () => {
       expect(end.teams?.[0]?.team).toBe(end.ranking.find((entry) => entry.id === a.id)?.team);
       expect(end.ranking[0]?.id).toBe(a.id);
       if (reign < maxReigns) expect(t.game.champion).toMatchObject({ memberId: a.id, reigns: reign });
-      t.tick(betweenMs + TICK_MS);
+      expect(t.game.phase).toBe('results');
     }
     expect(t.game.hallOfFame).toEqual([{ name: 'Ada', reigns: maxReigns }]);
     expect(t.game.champion).toBeUndefined();
+    t.send(b.id, 'toLobby', {});
+    for (const member of [a, b, c]) t.send(member.id, 'ready', { ready: true });
     t.tick(1000);
     expect(t.game.phase).toBe('attract'); // no Bug, and this event allows nothing else
   });
@@ -451,7 +558,7 @@ describe('modes, vote and queue (T8)', () => {
     const [a, b] = joinAll(t, ['Ada', 'Bob', 'Cy']);
     if (!a || !b) throw new Error('members');
     t.game.champion = { memberId: a.id, name: a.name, reigns: 0 };
-    t.tick(timings.pickMs + TICK_MS * 2);
+    t.tick(TICK_MS * 2);
     const bug = t.game.world?.fighter(a.id);
     if (!bug) throw new Error('no bug');
     bug.deaths = data.modes.production_bug.params.bugLives ?? 0;
@@ -466,17 +573,20 @@ describe('modes, vote and queue (T8)', () => {
     const t = setup(3, ['deathmatch']);
     const names = Array.from({ length: capacity + 1 }, (_, i) => `P${i + 1}`);
     const members = joinAll(t, names);
+    const [first] = members;
     const waiting = members.at(-1);
-    if (!waiting) throw new Error('members');
-    t.tick(timings.pickMs + TICK_MS * 2);
+    if (!first || !waiting) throw new Error('members');
+    t.tick(TICK_MS * 2);
     expect(t.game.phase).toBe('playing');
-    const queued = t.last(waiting.id, 'queue');
-    expect(queued?.position).toBe(1);
-    expect(queued?.startsAt).toBeGreaterThan(t.now() + roundMs - 1000);
+    expect(t.last(waiting.id, 'queue')).toEqual({ position: 1, startsAt: 0 });
     expect(waiting.playing).toBe(false);
 
-    t.tick(roundMs + betweenMs + TICK_MS * 2); // next pick
-    expect(t.game.phase).toBe('pick');
+    t.tick(roundMs + TICK_MS * 2);
+    expect(t.game.phase).toBe('results');
+    t.send(first.id, 'toLobby', {}); // so the one who waited can swap in
+    for (const member of members) t.send(member.id, 'ready', { ready: true });
+    t.tick(TICK_MS * 2); // the operator starts the next round
+    expect(t.game.phase).toBe('playing');
     expect(waiting.playing).toBe(true);
     expect(members.filter((member) => member.playing)).toHaveLength(names.length - 1);
     const left = members.find((member) => !member.playing);
@@ -490,10 +600,10 @@ describe('modes, vote and queue (T8)', () => {
     const [first] = members;
     const waiting = members.at(-1);
     if (!first || !waiting) throw new Error('members');
-    t.tick(timings.pickMs + TICK_MS * 2);
+    t.tick(TICK_MS * 2);
     t.game.leave(first.id, t.now());
     t.tick(DISCONNECT_GRACE_MS + TICK_MS);
     expect(waiting.playing).toBe(true);
-    expect(t.last(waiting.id, 'offer')).toBeDefined();
+    expect(t.game.world?.fighter(waiting.id)?.character.id).toBe(waiting.character); // with the fighter from the lobby
   });
 });

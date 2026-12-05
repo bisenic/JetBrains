@@ -255,6 +255,10 @@ func _launch() -> void:
 		"--port=%d" % _port(),
 		"--log-file=%s" % Config.repo_root.path_join(LOG_FILE),
 	])
+	# Run from the Godot editor = somebody is developing: the phones get the fighter playground (tester panel).
+	# An exported build (the booth) never passes it.
+	if OS.has_feature("editor"):
+		args.append("--playground")
 	pid = OS.create_process(Config.node_path, args)
 	if pid <= 0:
 		pid = -1

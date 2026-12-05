@@ -84,7 +84,7 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
 | Tier | What | Damage range (per hit, before accuracy) |
 |------|------|------------------------------------------|
 | T1 | 1 simple stroke (`~`, `Σ`, `✓`) | 8 – 14 |
-| T2 | 1 complex stroke or 2 simple ones (`λ`, `<-`, `&`, `{}`, `!`, `@`) | 12 – 20 (lasers and tornadoes: per tick, less) |
+| T2 | 1 complex stroke or 2 simple ones (`λ`, `<-`, `&`, `{}`, `||`, `@`) | 12 – 20 (lasers and tornadoes: per tick, less) |
 | T3 | 2 complex strokes (boost shapes: `?.`, `go`, `$`, `∅`, `@`...) | 16 – 28 |
 
 - **Accuracy 0–100** comes from the shape recognizer (see §8).
@@ -171,7 +171,7 @@ HP 90 · speed 1.05 · maxLoaded 3
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy it can **see**: inside a 100° view around its heading and not behind an obstacle. Then poisons it for 2 dmg/s over 3 s. |
+| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy it can **see**: inside a 100° view around its heading and not behind an obstacle. Then poisons it for 2 dmg/s over 3 s. After a bite it **bounces** on to the nearest enemy it has not bitten yet (within 9 m, in sight), at most **5 times**; with nobody to jump to it ends. It lives at most **5 s**. |
 | Boost | `@` **Decorator Trap** | 1 / T3* | STACK ×1 | 25 | Places a **coiled snake trap** on the ground (6 s). The first enemy to step on it is bitten and **rooted** for 1 s. |
 
 \* `@` is one stroke but complex, so it counts as T3.
@@ -205,7 +205,7 @@ HP 95 · speed 1.0 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `!` **Inspection Laser** | 2 / T2 | STACK ×2 | 6–9 per tick, 3 ticks | Idea **holds two eye lasers** side by side for 0.9 s: 9 m long, together 0.9 m wide, stopping at the first obstacle. It hits everyone on the line 3 times (at once, then every 0.3 s). The beam follows Idea but keeps its direction, and Idea cannot fire again until it is over. |
+| Base | `\|\|` **Inspection Laser** | 2 / T2 | STACK ×2 | 6–9 per tick, 3 ticks | Idea **holds two eye lasers** side by side for 0.9 s: 9 m long, together 0.9 m wide, stopping at the first obstacle. It hits everyone on the line 3 times (at once, then every 0.3 s). The beam follows Idea but keeps its direction, and Idea cannot fire again until it is over. |
 | Boost | `✓` **Quick-Fix** | 1 / T3* | STACK ×1 | 0 | **Heals 25 HP** to Idea (and to teammates within 3 m in team modes). |
 
 \* treated as T3 for its effect value.
@@ -314,7 +314,15 @@ On pickup, the big screen shows the real shortcut (*"Multi-cursor: Alt+Click in 
 
 - **Queue:** players who can't join yet see their position and a countdown, plus a **practice mode**
   where they draw their character's shapes and see their scores.
-- Between rounds: results (5 s) → tip card (5 s) → vote (10 s) → character pick (10 s).
+- **Lobby.** After scanning the QR code a player lands in the lobby: they pick a fighter from the ones still free
+  (portrait on a pedestal, name, two-word tagline), tap **READY**, and can change the fighter any time before the
+  start. The big screen shows every player's fighter on a pedestal and who is ready.
+- A round never starts on its own: the operator presses **Esc** on the big screen and chooses START GAME. The ready
+  players go to the vote (10 s, skipped with one mode) and straight into the round; whoever is not ready sits it out.
+- **After a round** the results stay until the players decide: **PLAY AGAIN** (same mode, same fighters, starts when
+  every player asked for it) or **RETURN TO LOBBY** (one player is enough, e.g. to let someone else swap in).
+- **Esc** on the big screen is the operator menu: START GAME in the lobby, RETURN TO LOBBY outside it, QUIT GAME
+  always. Pressed during a round it pauses the round for everyone (phones show PAUSED) until RESUME / Esc.
 
 ## 11. Booth / operator features
 

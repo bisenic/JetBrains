@@ -52,7 +52,7 @@ export interface RecognizerTuning {
   zeroDistance: number;
   /**
    * Added to the RMS distance per stroke of difference between the drawing and a template. Pure $Q
-   * ignores strokes, which lets a lone `|` pass as `!`. Templates with other stroke counts still match,
+   * ignores strokes, which lets a lone `|` pass as `||`. Templates with other stroke counts still match,
    * so record the variants people really draw (e.g. a one-stroke `$`) with /calibrate.
    */
   strokeMismatch: number;

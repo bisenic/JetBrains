@@ -1,5 +1,5 @@
 extends Node3D
-## Idea's laser (`!`, geometry `beam`): two eye lasers, side by side, from Idea's eyes to where the server says the
+## Idea's laser (`||`, geometry `beam`): two eye lasers, side by side, from Idea's eyes to where the server says the
 ## beam ends (its range, or the first obstacle). Nature style: thin red-orange heat rays whose core is a little
 ## brighter than white (HDR ~1.5x) so the WorldEnvironment glow gives them a soft halo, an additive haze of the
 ## owner's colour, small hot spots at the eyes and the impact, and a scorched strip on the ground over the real hit

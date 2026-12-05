@@ -1,4 +1,4 @@
-import type { GameData, PhoneToServer } from '@sb/shared';
+import { Ev, type GameData, type PhoneToServer } from '@sb/shared';
 import { isPhoneEvent, parsePhone, phoneSchemas, type PhoneEvent } from '@sb/shared/validate';
 import type { Client, Hub } from '../hub';
 import type { Scorer } from '../scorer';
@@ -82,11 +82,29 @@ export function bindGame(hub: Hub, options: BindOptions): BoundGame {
     });
   }
 
+  // The operator's keys on the big screen (Esc menu): start the vote, pause / resume the round.
+  hub.on('screen', Ev.start, () => void game.start(Date.now()));
+  hub.on('screen', Ev.toLobby, () => game.toLobby(Date.now()));
+  let pausedBy: Client | null = null;
+  hub.on('screen', Ev.pause, (client, raw) => {
+    const paused = typeof raw === 'object' && raw !== null ? (raw as { paused?: unknown }).paused : undefined;
+    if (typeof paused !== 'boolean') return;
+    game.setPaused(paused, Date.now());
+    pausedBy = game.paused ? client : null;
+  });
+
   hub.onConnect((client) => {
     if (client.role !== 'screen') return;
     for (const [event, data] of game.screenState()) hub.send(client, event, data);
   });
-  hub.onDisconnect(unbind);
+  hub.onDisconnect((client) => {
+    unbind(client);
+    // The screen that paused is gone (closed, crashed): nobody could resume, so the round goes on.
+    if (client === pausedBy) {
+      pausedBy = null;
+      game.setPaused(false, Date.now());
+    }
+  });
 
   const timer = setInterval(() => {
     try {

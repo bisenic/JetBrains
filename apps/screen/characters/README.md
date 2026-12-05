@@ -72,3 +72,17 @@ Each run also saves `art/characters/<name>_rig.blend` (not used by Godot).
 
 Re-running `characters.py` for that character rebuilds the rig .blend from scratch, so keep hand-made clips by
 re-exporting instead, or copy them over first.
+
+## In the game
+
+`scripts/character_model.gd` loads a character's `.glb` and drives its clips; `CharacterView` shows it instead of the
+placeholder body. Which game character uses which model is the `MODELS` table at the top of that file (a character
+that is not listed, or whose file is missing, keeps the placeholder). Clips are driven from the snapshot only:
+
+| When | Clip |
+|---|---|
+| standing / moving | `Idle_A` / `Running_A` (looped, 0.15 s blend) |
+| a new shot, laser, tornado or slash of theirs appears | `Ranged_Magic_Shoot` |
+| HP drops | `Hit_A` |
+| state `dead` / alive again | `Death_A` (stays down) / `Spawn_Ground` |
+| `roundEnd` winner (or winning team) | `Cheering` |

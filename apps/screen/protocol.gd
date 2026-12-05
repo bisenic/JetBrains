@@ -33,6 +33,11 @@ const SNAPSHOT: String = "snapshot"
 const FX: String = "fx"
 const ROUND_END: String = "roundEnd"
 
+# screen -> server (the operator's Esc menu)
+const START: String = "start"
+const PAUSE: String = "pause"
+const TO_LOBBY: String = "toLobby"
+
 ## Event name -> the Net signal that carries its payload (one signal per event).
 const SCREEN_EVENT_SIGNALS: Dictionary = {
 	CONFIG: "config_received",

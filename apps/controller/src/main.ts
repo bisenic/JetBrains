@@ -112,8 +112,14 @@ let picked: CharacterId | undefined;
 let me: MePayload | undefined;
 let queue: { position: number; startsAt: number } | undefined;
 let roundEnd: ServerToPhone['roundEnd'] | undefined;
+/** The lobby: my fighter, whether I said ready, and the fighters other people hold. */
+let seat: ServerToPhone['lobbyState'] | undefined;
+/** Looking at the fighters to change mine (always the case while I have none). */
+let choosing = false;
+/** Results: who asked for a rematch. */
+let rematch: ServerToPhone['rematch'] | undefined;
 
-type View = 'name' | 'vote' | 'pick' | 'play' | 'results' | 'practice';
+type View = 'name' | 'lobby' | 'vote' | 'pick' | 'play' | 'results' | 'practice';
 
 const serverNow = (): number => Date.now() + serverOffset;
 
@@ -131,6 +137,7 @@ const hint = el('hint');
 const popup = el('popup');
 const banner = el('hud-loaded'); // in practice mode the HUD middle shows the queue text
 const fireEl = el<HTMLButtonElement>('fire');
+const pausedEl = el('paused');
 
 const joystick = new Joystick(el('joy-zone'), el('joy-base'), el('joy-knob'), (x, y) => send(Ev.input, { x, y }));
 
@@ -292,7 +299,8 @@ function updateFire(): void {
 function updateTimers(): void {
   if (view === 'play') {
     const endsAt = phase?.phase === 'playing' ? phase.endsAt : 0;
-    el('hud-timer').textContent = endsAt ? formatClock(endsAt - serverNow()) : '';
+    // Paused: the clock stands still (the server pushes `endsAt` back when the round goes on).
+    if (!phase?.paused) el('hud-timer').textContent = endsAt ? formatClock(endsAt - serverNow()) : '';
     updateFire(); // a blind effect ends on its own
   } else if (view === 'practice') {
     el('hud-timer').textContent = '';
@@ -338,9 +346,10 @@ function currentView(): View {
   if (!joined) return 'name';
   const p = phase?.phase;
   if (p === 'vote' && voteModes) return 'vote';
-  if (offer && !picked && (p === 'pick' || p === 'playing')) return 'pick';
+  if (p === 'attract' && seat) return 'lobby';
+  if (offer && !picked && p === 'playing') return 'pick';
   if (p === 'playing' && (me || picked)) return 'play';
-  if ((p === 'results' || p === 'tip') && roundEnd) return 'results';
+  if (p === 'results' && roundEnd) return 'results';
   return 'practice';
 }
 
@@ -354,7 +363,8 @@ function render(): void {
     next,
     next === 'vote' ? `${voteModes?.join()}|${voted}` : '',
     next === 'pick' ? `${offer?.join()}` : '',
-    next === 'results' ? `${phase?.phase}|${roundEnd?.rank}|${roundEnd?.tip}` : '',
+    next === 'lobby' ? `${choosing}|${seat?.character}|${seat?.ready}|${seat?.taken.join()}` : '',
+    next === 'results' ? `${roundEnd?.rank}|${roundEnd?.tip}|${rematch?.again}|${rematch?.count}|${rematch?.of}` : '',
   ].join('#');
   if (key === viewKey) return;
   const changed = next !== view;
@@ -396,6 +406,8 @@ function buildScreen(next: View): HTMLElement[] {
   switch (next) {
     case 'name':
       return nameScreen();
+    case 'lobby':
+      return seat?.character && !choosing ? readyScreen(seat.character, seat.ready) : chooseScreen();
     case 'vote':
       return voteScreen();
     case 'pick':
@@ -483,20 +495,83 @@ function voteScreen(): HTMLElement[] {
   return [h('h2', undefined, 'Vote for the next mode'), row, timer];
 }
 
+/** The fighter on its pedestal, rendered from the big screen's model (apps/screen/tests/portraits.gd). */
+const portraitUrl = (id: CharacterId): string => `/portraits/${id}.png`;
+
+/** A fighter's card: the portrait on its pedestal, the stylized name, the two-word tagline. */
+function heroCard(tag: 'button' | 'div', id: CharacterId, index: number, extraClass = ''): HTMLElement {
+  const character = characterOf(id);
+  const attack = character ? attackOf(character.base) : undefined;
+  const card = h(tag, `card hero ${extraClass}`.trim());
+  if (card instanceof HTMLButtonElement) card.type = 'button';
+  card.style.setProperty('--card', character?.color ?? '#fff');
+  card.style.setProperty('--i', String(index)); // the cards rise one after another
+  const stage = h('span', 'hero-stage');
+  const portrait = h('img', 'hero-img') as HTMLImageElement;
+  portrait.src = portraitUrl(id);
+  portrait.alt = '';
+  portrait.draggable = false;
+  // No picture (a new character without a render yet): its attack symbol stands in.
+  portrait.addEventListener('error', () => portrait.replaceWith(h('span', 'hero-sym', attack?.symbol ?? '?')));
+  stage.append(portrait);
+  card.append(
+    stage,
+    h('span', 'hero-name', character?.name ?? id),
+    h('span', 'hero-tag', character?.tagline ?? ''),
+    h('span', 'hero-attack', attack ? `${attack.symbol}  ${attack.name}` : ''),
+  );
+  return card;
+}
+
+/** Lobby, no fighter yet (or changing it): every fighter of the event; the ones other people hold are greyed out. */
+function chooseScreen(): HTMLElement[] {
+  const grid = h('div', 'pick-grid');
+  const taken = seat?.taken ?? [];
+  for (const [index, id] of event.enabledCharacters.entries()) {
+    const mine = seat?.character === id;
+    const gone = taken.includes(id);
+    const card = heroCard('button', id, index, `mini${mine ? ' chosen' : ''}${gone ? ' taken' : ''}`) as HTMLButtonElement;
+    card.disabled = gone;
+    if (gone) card.append(h('span', 'hero-taken', 'Taken'));
+    card.addEventListener('click', () => {
+      choosing = false;
+      if (!mine) send(Ev.pickCharacter, { id });
+      render();
+    });
+    grid.append(card);
+  }
+  return [h('h2', 'pick-title', 'Choose your fighter'), grid];
+}
+
+/** Lobby, fighter chosen: READY (the host starts the game when people are ready) and a way to change the fighter. */
+function readyScreen(id: CharacterId, ready: boolean): HTMLElement[] {
+  const side = h('div', 'lobby-side');
+  const readyBtn = h('button', `btn ready-btn${ready ? ' on' : ''}`, ready ? 'Ready ✓' : 'Ready') as HTMLButtonElement;
+  readyBtn.type = 'button';
+  readyBtn.addEventListener('click', () => send(Ev.ready, { ready: !ready }));
+  const change = h('button', 'btn ghost', 'Change fighter') as HTMLButtonElement;
+  change.type = 'button';
+  change.addEventListener('click', () => {
+    if (ready) send(Ev.ready, { ready: false }); // not ready while choosing again
+    choosing = true;
+    render();
+  });
+  side.append(
+    h('p', 'lobby-name', name),
+    readyBtn,
+    h('p', 'muted small-hint', ready ? 'Waiting for the host to start the game...' : 'Tap READY when you want to play'),
+    change,
+  );
+  const row = h('div', 'lobby-row');
+  row.append(heroCard('div', id, 0, 'big'), side);
+  return [row];
+}
+
+/** A late joiner of a running round picks from what is left. */
 function pickScreen(): HTMLElement[] {
-  const row = h('div', 'row');
-  for (const id of offer ?? []) {
-    const character = characterOf(id);
-    const attack = character ? attackOf(character.base) : undefined;
-    const card = h('button', 'card') as HTMLButtonElement;
-    card.type = 'button';
-    card.style.setProperty('--card', character?.color ?? '#fff');
-    card.append(
-      h('span', 'name', character?.name ?? id),
-      h('span', 'sym', attack?.symbol ?? ''),
-      h('span', 'small', character ? `${character.language} - ${character.role}` : ''),
-      h('span', 'small', attack?.name ?? ''),
-    );
+  const row = h('div', 'row pick-row');
+  for (const [index, id] of (offer ?? []).entries()) {
+    const card = heroCard('button', id, index);
     card.addEventListener('click', () => {
       picked = id;
       offer = undefined;
@@ -507,13 +582,13 @@ function pickScreen(): HTMLElement[] {
   }
   const timer = h('p', 'timer');
   timer.dataset.ends = String(phase?.endsAt ?? 0);
-  return [h('h2', undefined, 'Pick your character'), row, timer];
+  return [h('h2', 'pick-title', 'Choose your fighter'), row, timer];
 }
 
 function resultsScreen(): HTMLElement[] {
   const end = roundEnd;
   if (!end) return [];
-  const tipPhase = phase?.phase === 'tip';
+  const tipPhase = false;
   const stats = h('div', 'stats');
   for (const [label, value] of [
     ['rank', `#${end.rank}`],
@@ -527,6 +602,18 @@ function resultsScreen(): HTMLElement[] {
   const nodes = [h('h2', undefined, tipPhase ? 'IDE tip' : 'Round over')];
   if (!tipPhase) nodes.push(h('p', 'big', `#${end.rank}`), stats);
   if (end.tip) nodes.push(h('div', tipPhase ? 'tip tip-big' : 'tip', end.tip));
+  // Play again needs every player; one RETURN TO LOBBY takes everybody back (to swap people in).
+  const again = h('button', `btn${rematch?.again ? ' on' : ''}`) as HTMLButtonElement;
+  again.type = 'button';
+  again.disabled = rematch?.again === true;
+  again.textContent = rematch ? `${rematch.again ? 'Waiting' : 'Play again'}  ${rematch.count}/${rematch.of}` : 'Play again';
+  again.addEventListener('click', () => send(Ev.playAgain, {}));
+  const lobby = h('button', 'btn ghost', 'Return to lobby') as HTMLButtonElement;
+  lobby.type = 'button';
+  lobby.addEventListener('click', () => send(Ev.toLobby, {}));
+  const actions = h('div', 'end-actions');
+  actions.append(again, lobby);
+  nodes.push(actions);
   return nodes;
 }
 
@@ -559,10 +646,19 @@ socket.on(Ev.welcome, ({ token, color, serverTime }) => {
 socket.on(Ev.phase, (payload) => {
   const changed = phase?.phase !== payload.phase;
   phase = payload;
+  // The operator paused the round on the big screen: nothing moves, so let go of the stick and the button.
+  const paused = payload.paused === true;
+  if (paused && pausedEl.hidden) {
+    joystick.release();
+    fire.cancel();
+    pad.reset();
+  }
+  pausedEl.hidden = !paused;
   if (changed) {
     switch (payload.phase) {
       case 'attract':
-        voteModes = offer = picked = me = queue = roundEnd = voted = undefined;
+        voteModes = offer = picked = me = queue = roundEnd = voted = rematch = undefined;
+        choosing = false;
         break;
       case 'vote':
         offer = picked = me = queue = roundEnd = voted = undefined;
@@ -571,7 +667,8 @@ socket.on(Ev.phase, (payload) => {
         voteModes = offer = picked = me = queue = roundEnd = undefined;
         break;
       case 'playing':
-        voteModes = roundEnd = undefined;
+        voteModes = roundEnd = rematch = undefined;
+        if (me) me = undefined; // a rematch: wait for the new round's first `me`
         break;
       case 'results':
         voteModes = offer = queue = undefined;
@@ -592,6 +689,14 @@ socket.on(Ev.offer, ({ characters }) => {
   offer = characters;
   picked = undefined;
   queue = undefined;
+  render();
+});
+socket.on(Ev.lobbyState, (payload) => {
+  seat = payload;
+  render();
+});
+socket.on(Ev.rematch, (payload) => {
+  rematch = payload;
   render();
 });
 socket.on(Ev.queue, (payload) => {

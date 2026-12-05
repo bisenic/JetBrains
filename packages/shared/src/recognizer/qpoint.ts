@@ -40,7 +40,7 @@ function strokeLength(stroke: readonly Point[]): number {
 /**
  * How many of the `n` points each stroke gets: proportional to its length, but every stroke gets at least
  * one point and a short stroke is treated as at least `minShare` of the drawing. Plain $P resampling gives a
- * dot (the `.` of `!` or `?.`) zero points, which would make `!` identical to `|`.
+ * dot (the `.` of `?` or `?.`) zero points, which would make `?.` identical to a `?` without its dot.
  */
 function allocate(lengths: readonly number[], n: number, minShare: number): number[] {
   const total = lengths.reduce((sum, length) => sum + length, 0);
