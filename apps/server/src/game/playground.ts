@@ -37,8 +37,10 @@ export interface PlaygroundState {
   character?: CharacterId;
   /** The asking phone's boost is on. */
   boost: boolean;
-  /** Bugs on the field. */
+  /** Bugs on the field (the practice dummies are not counted). */
   bugs: number;
+  /** Fighters other people in the sandbox play: nobody may take one of these. */
+  taken: CharacterId[];
 }
 
 /** A request body from a phone. Null = not a playground action. */
@@ -65,10 +67,39 @@ export function parsePlaygroundAction(raw: unknown): PlaygroundAction | null {
   }
 }
 
-const BUG_COLOR = '#7bd88f';
 /** Bug Swarm's own bugs are team 1 and so is one side of the team modes: there the playground's bugs get their own. */
 const SWARM_TEAM = 1;
 const LONE_BUGS_TEAM = 2;
+
+/** Practice dummies: they stand where they are put, never bite, and come back a moment after a knock-out. */
+export const PLAYGROUND_DUMMY_SPOTS: readonly { x: number; z: number }[] = [
+  { x: -3.5, z: -5 },
+  { x: 0, z: -6.5 },
+  { x: 3.5, z: -5 },
+];
+export const PLAYGROUND_DUMMY_HP = 100;
+export const PLAYGROUND_DUMMY_BACK_MS = 2000;
+const DUMMY_ID = 'pdummy';
+const DUMMY_COLOR = '#c9b28a';
+
+export const isPlaygroundDummy = (id: string): boolean => id.startsWith(DUMMY_ID);
+
+/** The dummy of spot `index`: an enemy of everybody that never moves and never hurts. */
+export function playgroundDummy(data: GameData, modeId: ModeId, index: number): NewFighter {
+  const template = data.characters[data.event.enabledCharacters[0] ?? 'kodee'];
+  const character: Character = { ...template, hp: PLAYGROUND_DUMMY_HP, speed: 0, maxLoaded: 0 };
+  return {
+    id: `${DUMMY_ID}${index + 1}`,
+    name: 'Dummy',
+    color: DUMMY_COLOR,
+    character,
+    maxHp: character.hp,
+    team: modeId === 'bug_swarm' ? SWARM_TEAM : LONE_BUGS_TEAM,
+    npc: { contactDmg: 0, hitMs: 1000 },
+  };
+}
+
+const BUG_COLOR = '#7bd88f';
 
 /**
  * A Bug Swarm bug as it walks in at the start of a round (`data/modes.json`, `bug_swarm` params), for the

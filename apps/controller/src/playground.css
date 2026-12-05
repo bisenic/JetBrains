@@ -10,10 +10,11 @@
   right: calc(env(safe-area-inset-right) + 10px);
   z-index: 50; /* over the "paused" veil, under "rotate your phone" */
   width: 38px;
-  height: 36px;
+  height: 38px;
   padding: 0;
   border: 2px solid var(--panel-2);
-  border-radius: 10px;
+  border-radius: 50%;
+  font-weight: 800;
   background: var(--panel);
   color: var(--text);
   font-size: 1.1rem;
@@ -104,6 +105,9 @@
 .pg-chip:active {
   background: var(--panel-2);
 }
+.pg-chip:disabled {
+  opacity: 0.3;
+}
 .pg-chip.on {
   border-color: var(--green);
   background: var(--panel-2);
@@ -138,8 +142,4 @@
 .pg-exit {
   border-color: var(--orange);
   color: var(--orange);
-}
-.pg-enter {
-  border-color: var(--green);
-  color: var(--green);
 }

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { ServerToPhone, ServerToScreen, Snapshot } from '@sb/shared';
 import { Game, TICK_MS } from './game';
 import { mulberry32 } from './math';
-import { parsePlaygroundAction, type PlaygroundAction } from './playground';
+import {
+  PLAYGROUND_DUMMY_BACK_MS,
+  PLAYGROUND_DUMMY_SPOTS,
+  isPlaygroundDummy,
+  parsePlaygroundAction,
+  type PlaygroundAction,
+} from './playground';
 import { GLYPH, data } from './testkit';
 
 type PhoneMsg = { to: string; t: keyof ServerToPhone; d: unknown };
@@ -31,7 +37,51 @@ function setup() {
   };
 }
 
+const DUMMIES = PLAYGROUND_DUMMY_SPOTS.length;
+const bugs = (snapshot?: Snapshot) => (snapshot?.enemies ?? []).filter((enemy) => !isPlaygroundDummy(enemy.id));
+
 describe('playground', () => {
+  it('has three practice dummies: they stand still, hurt nobody and come back after a knock-out', () => {
+    const t = setup();
+    const ana = t.join('Ana');
+    t.act(ana.id, { action: 'enter' });
+    t.tick(100);
+    expect(DUMMIES).toBe(3);
+    const spots = () => t.snapshot()?.enemies?.map(({ x, z }) => ({ x, z }));
+    expect(spots()).toEqual(PLAYGROUND_DUMMY_SPOTS);
+
+    // Standing on a dummy for a while costs nothing, and the dummy does not walk off.
+    const world = t.game.world;
+    const fighter = world?.fighter(ana.id);
+    const dummy = world?.fighter('pdummy1');
+    if (!world || !fighter || !dummy) throw new Error('no fighter');
+    fighter.shieldUntil = 0;
+    fighter.x = dummy.x + 0.2;
+    fighter.z = dummy.z;
+    t.tick(3000);
+    expect(fighter.hp).toBe(fighter.maxHp);
+    expect(Math.hypot(dummy.x - PLAYGROUND_DUMMY_SPOTS[0]!.x, dummy.z - PLAYGROUND_DUMMY_SPOTS[0]!.z)).toBeLessThan(1.5);
+
+    world.damage(dummy, 9999, ana.id);
+    t.tick(200);
+    expect(t.snapshot()?.enemies).toHaveLength(DUMMIES - 1);
+    t.tick(PLAYGROUND_DUMMY_BACK_MS + 200);
+    expect(t.snapshot()?.enemies).toHaveLength(DUMMIES);
+    expect(t.game.world?.fighter('pdummy1')).toMatchObject({ hp: 100, ...PLAYGROUND_DUMMY_SPOTS[0] });
+    expect(t.game.phase).toBe('playing');
+  });
+
+  it('people join while it runs, each as a different fighter', () => {
+    const t = setup();
+    const ana = t.join('Ana');
+    t.act(ana.id, { action: 'character', id: data.event.enabledCharacters[0]! });
+    const ids = [ana, ...['Bo', 'Cy', 'Di'].map((name) => t.join(name))].map((member) => member.id);
+    t.tick(100);
+    const played = ids.map((id) => t.game.world?.fighter(id)?.character.id);
+    expect(played.every(Boolean)).toBe(true);
+    expect(new Set(played).size).toBe(ids.length);
+  });
+
   it('one phone alone opens it from the lobby, as the fighter it asked for', () => {
     const t = setup();
     const ana = t.join('Ana');
@@ -46,7 +96,7 @@ describe('playground', () => {
     expect(t.snapshot()?.players.map((p) => p.character)).toEqual(['py']);
   });
 
-  it('changes the fighter in place, and two people may play the same one', () => {
+  it('changes the fighter in place, but never to one somebody else plays', () => {
     const t = setup();
     const ana = t.join('Ana');
     const bo = t.join('Bo');
@@ -59,13 +109,15 @@ describe('playground', () => {
     before.z = -2;
 
     expect(t.act(ana.id, { action: 'character', id: 'ferris' })).toBe(true);
-    expect(t.act(bo.id, { action: 'character', id: 'ferris' })).toBe(true);
+    expect(t.act(bo.id, { action: 'character', id: 'ferris' })).toBe(false); // Ana has it
+    expect(t.game.playgroundState(bo).taken).toEqual(['ferris']);
+    expect(t.act(bo.id, { action: 'character', id: 'kodee' })).toBe(true); // the one Ana let go
     t.tick(100);
     const after = t.game.world?.fighter(ana.id);
     expect(after).toMatchObject({ x: 3, z: -2, maxHp: data.characters.ferris.hp });
     expect(after?.character.id).toBe('ferris');
     expect(t.me(ana.id)?.targetShape).toBe(data.characters.ferris.base);
-    expect(t.snapshot()?.players.map((p) => p.character)).toEqual(['ferris', 'ferris']);
+    expect(t.snapshot()?.players.map((p) => p.character)).toEqual(['ferris', 'kodee']);
     expect(t.act(ana.id, { action: 'character', id: 'nobody' as 'kodee' })).toBe(false);
   });
 
@@ -74,21 +126,22 @@ describe('playground', () => {
     const ana = t.join('Ana');
     t.act(ana.id, { action: 'enter' });
     t.tick(100);
-    expect(t.snapshot()?.enemies).toBeUndefined();
+    expect(bugs(t.snapshot())).toHaveLength(0);
 
     t.act(ana.id, { action: 'bugs', count: 5 });
     t.tick(100);
-    expect(t.snapshot()?.enemies).toHaveLength(5);
+    expect(bugs(t.snapshot())).toHaveLength(5);
     expect(t.game.playgroundState(ana).bugs).toBe(5);
     // The bugs come for the player.
-    expect(t.game.world?.enemiesOf('pbug1').map((f) => f.id)).toEqual([ana.id]);
+    expect(t.game.world?.enemiesOf('pbug1').map((f) => f.id)).toContain(ana.id);
 
     for (let i = 0; i < 10; i += 1) t.act(ana.id, { action: 'bugs', count: 20 });
-    expect(t.game.world?.npcs().length).toBe(40); // capped
+    expect(t.game.world?.npcs().length).toBe(40 + DUMMIES); // capped
 
     t.act(ana.id, { action: 'clearBugs' });
     t.tick(100);
-    expect(t.snapshot()?.enemies).toEqual([]);
+    expect(bugs(t.snapshot())).toEqual([]);
+    expect(t.snapshot()?.enemies).toHaveLength(DUMMIES); // the dummies stay
   });
 
   it('changes the mode and keeps the fighters; in Production Bug the one who asked is the Bug', () => {
@@ -103,12 +156,12 @@ describe('playground', () => {
     expect(t.game.mode).toBe('production_bug');
     expect(t.game.world?.fighter(ana.id)?.character.id).toBe('leo');
     expect(t.game.world?.fighter(bo.id)?.scale).toBe(data.modes.production_bug.params.bugScale);
-    expect(t.game.world?.npcs()).toHaveLength(0); // a fresh field
+    expect(t.game.world?.npcs()).toHaveLength(DUMMIES); // a fresh field: only the dummies
 
     t.act(ana.id, { action: 'mode', mode: 'bug_swarm' });
     t.tick(200);
     expect(t.phone.findLast((m) => m.to === ana.id && m.t === 'phase')?.d).toMatchObject({ phase: 'playing', mode: 'bug_swarm', endsAt: 0 });
-    expect(t.snapshot()?.enemies?.length).toBeGreaterThan(0); // the mode's own first wave
+    expect(bugs(t.snapshot()).length).toBeGreaterThan(0); // the mode's own first wave
   });
 
   it('boost switches the target shape; heal fills hp and brings a knocked-out fighter back', () => {

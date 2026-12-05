@@ -1,3 +1,4 @@
+import { DEV_MODE } from './devMode';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { format } from 'node:util';
@@ -63,10 +64,11 @@ try {
   if (missing.length > 0) {
     throw new Error(`No templates in data/templates for: ${missing.join(', ')}. Record them at /calibrate (pnpm dev).`);
   }
+  const playground = args.playground || DEV_MODE;
   app = await startApp({
     port: args.port,
     dev: args.dev,
-    playground: args.playground,
+    playground,
     data,
     scorer: recognizerScorer(templates),
     exitWithScreen: args.exitWithScreen,
@@ -81,7 +83,7 @@ try {
       `  Phones  ${app.joinUrl}`,
       `  Admin   ${app.adminUrl}`,
       `  Screen  ${app.screenUrl}`,
-      ...(args.playground ? ['', '  Playground is ON: every phone has the tester panel. Not for the booth.'] : []),
+      ...(playground ? ['', '  Developer mode is ON: every phone has the "D" dev sandbox button. Not for the booth (src/devMode.ts).'] : []),
       ...(others.length > 0 ? ['', `  Wrong address? Other adapters: ${others.join(', ')}  (set SB_HOST=<ip>)`] : []),
       '',
       qr,

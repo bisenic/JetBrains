@@ -19,8 +19,18 @@ import { trustPhoneScorer, type Scorer } from '../scorer';
 import { PLAYER_COLORS } from './colors';
 import { pick, shuffle } from './math';
 import { createMode, isEndless, type ModeRules } from './modes';
-import { PLAYGROUND_DEFAULT_MODE, playgroundBug, type PlaygroundAction, type PlaygroundState } from './playground';
+import {
+  PLAYGROUND_DEFAULT_MODE,
+  PLAYGROUND_DUMMY_BACK_MS,
+  PLAYGROUND_DUMMY_SPOTS,
+  isPlaygroundDummy,
+  playgroundBug,
+  playgroundDummy,
+  type PlaygroundAction,
+  type PlaygroundState,
+} from './playground';
 import { World } from './world';
+import type { Fighter } from './types';
 
 /** Modes this server can run. */
 export const IMPLEMENTED_MODES: readonly ModeId[] = ['deathmatch', 'production_bug', 'merge_conflict', 'bug_swarm'];
@@ -125,6 +135,8 @@ export class Game {
   /** The round being played is the playground (dev): it never ends, see `playground()`. */
   playgroundOn = false;
   private nextPlaygroundBug = 1;
+  /** Per dummy spot: the world time its dummy comes (back). Pushed forward for as long as the dummy stands. */
+  private dummyBackAt: number[] = [];
 
   private readonly handlers: PhoneHandlers = {
     join: () => undefined, // handled by join()
@@ -622,6 +634,7 @@ export class Game {
       if (member.offer && !member.character && this.now >= member.offerEndsAt) this.autoPick(member); // late joiner
     }
 
+    if (this.playgroundOn) this.keepDummies(world);
     let steps = 0;
     while (this.now - this.simTime >= TICK_MS && steps < MAX_CATCH_UP_STEPS) {
       this.rules?.step?.(world);
@@ -781,7 +794,8 @@ export class Game {
       characters: this.data.event.enabledCharacters,
       character: member?.character,
       boost: fighter !== undefined && this.world !== null && this.world.now < fighter.boostUntil,
-      bugs: this.playgroundOn ? (this.world?.npcs().length ?? 0) : 0,
+      bugs: this.playgroundOn ? this.playgroundBugs().length : 0,
+      taken: this.playgroundOn ? this.playgroundTaken(member) : [],
     };
   }
 
@@ -802,7 +816,11 @@ export class Game {
     }
     if (action.action === 'character' && !enabledCharacters.includes(action.id)) return false;
     if (action.action === 'mode' && !(enabledModes.includes(action.mode) && IMPLEMENTED_MODES.includes(action.mode))) return false;
-    if (action.action === 'character') member.character = action.id; // before the round opens: they enter as this one
+    if (action.action === 'character') {
+      // One of each: a fighter somebody else plays in the sandbox is not free.
+      if (this.playgroundOn && this.playgroundTaken(member).includes(action.id)) return false;
+      member.character = action.id; // before the round opens: they enter as this one
+    }
 
     const opened = !this.playgroundOn;
     if (opened) this.openPlayground(action.action === 'mode' ? action.mode : PLAYGROUND_DEFAULT_MODE, member);
@@ -835,14 +853,14 @@ export class Game {
         const mode = this.modeConfig();
         if (!mode) return false;
         world.hasNpcs = true; // snapshots carry `enemies` from now on, in any mode
-        const room = PLAYGROUND_MAX_BUGS - world.npcs().length;
+        const room = PLAYGROUND_MAX_BUGS - this.playgroundBugs().length;
         for (let i = 0; i < Math.min(action.count, room); i += 1) {
           world.addFighter(playgroundBug(this.data, mode.id, `pbug${this.nextPlaygroundBug++}`));
         }
         break;
       }
       case 'clearBugs':
-        for (const bug of world.npcs()) world.removeFighter(bug.id);
+        for (const bug of this.playgroundBugs()) world.removeFighter(bug.id);
         break;
       case 'heal':
         if (!fighter) return false;
@@ -882,16 +900,62 @@ export class Game {
     });
     this.simTime = this.now;
     this.worldLag = 0;
-    for (const member of this.present()) this.playgroundAdmit(member);
+    // Whoever asked goes first: they keep the fighter they asked for, the others get what is free.
+    for (const member of new Set([by, ...this.present()])) this.playgroundAdmit(member);
+    this.world.hasNpcs = true; // the dummies travel in the snapshots' `enemies`, in any mode
+    this.dummyBackAt = [];
+    this.keepDummies(this.world);
     this.rules.start?.(this.world);
     this.roundStartedAt = this.now;
     this.enter('playing', null);
     this.sendLobby();
   }
 
-  /** Into the playground with the fighter they have, or the first one. Two people may play the same fighter. */
+  /** Fighters the other people in the sandbox play. */
+  private playgroundTaken(member?: Member): CharacterId[] {
+    return this.players()
+      .filter((other) => other !== member && other.character)
+      .map((other) => other.character as CharacterId);
+  }
+
+  /** The bugs let in by hand or by the mode, without the practice dummies. */
+  private playgroundBugs(): Fighter[] {
+    return (this.world?.npcs() ?? []).filter((npc) => !isPlaygroundDummy(npc.id));
+  }
+
+  /** Every dummy spot has its dummy; a knocked-out one is back after `PLAYGROUND_DUMMY_BACK_MS`. */
+  private keepDummies(world: World): void {
+    const mode = this.mode;
+    if (!mode) return;
+    PLAYGROUND_DUMMY_SPOTS.forEach((spot, index) => {
+      const dummy = playgroundDummy(this.data, mode, index);
+      if (world.fighter(dummy.id)) {
+        this.dummyBackAt[index] = world.now + PLAYGROUND_DUMMY_BACK_MS;
+        return;
+      }
+      if (world.now < (this.dummyBackAt[index] ?? 0)) return;
+      const placed = world.addFighter(dummy);
+      placed.x = spot.x;
+      placed.z = spot.z;
+      placed.rot = Math.PI / 2; // facing the viewer
+    });
+  }
+
+  /**
+   * Into the playground with the fighter they have, if nobody else there plays it; otherwise with the first
+   * free one. Never two of the same fighter: with every fighter taken the member waits in the queue.
+   */
   private playgroundAdmit(member: Member): void {
-    member.character ??= this.data.event.enabledCharacters[0];
+    if (this.world?.fighter(member.id)) return;
+    const taken = this.playgroundTaken(member);
+    if (!member.character || taken.includes(member.character)) {
+      member.character = this.data.event.enabledCharacters.find((id) => !taken.includes(id));
+    }
+    if (!member.character) {
+      member.playing = false;
+      this.sendQueue(member);
+      return;
+    }
     member.playing = true;
     member.queuedSince = 0;
     member.offer = undefined;

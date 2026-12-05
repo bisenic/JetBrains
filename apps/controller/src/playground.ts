@@ -1,4 +1,6 @@
-// The tester's panel: change fighter, change mode, let bugs in, heal, boost. Dev only.
+// Developer mode: the round "D" button. A tap drops the phone into the dev sandbox (a never-ending round with
+// practice dummies, open to whoever joins later). Tapped inside the sandbox it opens the panel: change fighter
+// (one of each), change mode, let bugs in, heal, boost. Only on a server with developer mode on (apps/server/src/devMode.ts).
 //
 // It talks to the server over HTTP (`/api/playground`, apps/server/src/playgroundApi.ts), not over the game's
 // WebSocket, and it builds its own DOM. So main.ts and the phone <-> server contract know nothing about it:
@@ -17,6 +19,7 @@ interface State {
   character?: CharacterId;
   boost: boolean;
   bugs: number;
+  taken: CharacterId[];
 }
 
 type Action =
@@ -73,8 +76,8 @@ function start(first: State): void {
   let note = '';
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  const toggle = button('pg-toggle', '🧪', () => setOpen(!open));
-  toggle.setAttribute('aria-label', 'Playground');
+  const toggle = button('pg-toggle', 'D', () => void tap());
+  toggle.setAttribute('aria-label', 'Dev sandbox');
   const panel = h('div', 'pg-panel');
   panel.hidden = true;
   // main.ts stops every touchmove (no page scroll) and the second of two quick taps (no double-tap zoom).
@@ -83,15 +86,29 @@ function start(first: State): void {
   document.body.classList.add('pg-available'); // the HUD leaves room for the button
   document.body.append(toggle, panel);
 
-  function setOpen(next: boolean): void {
+  /**
+   * The "D" button. Outside the sandbox: straight into it, the pad stays in view. Inside it: the panel.
+   * When the server refuses (not joined yet) the panel opens to say why.
+   */
+  async function tap(): Promise<void> {
+    if (open) return setOpen(false);
+    toggle.disabled = true;
+    const inside = (await run()) && state.active;
+    const entered = inside || (note === '' && (await run({ action: 'enter' })));
+    toggle.disabled = false;
+    if (inside) setOpen(true);
+    else if (!entered) setOpen(true, note); // stays until the next refresh
+  }
+
+  function setOpen(next: boolean, why = ''): void {
     open = next;
     panel.hidden = !open;
     toggle.classList.toggle('open', open);
     clearInterval(timer);
     if (!open) return;
-    note = '';
+    note = why;
     render();
-    void run(); // the picture on the panel may be old
+    if (!why) void run(); // the picture on the panel may be old
     timer = setInterval(() => void run(), REFRESH_MS);
   }
 
@@ -117,10 +134,12 @@ function start(first: State): void {
 
   function fighterChip(id: CharacterId): HTMLElement {
     const character = characterOf(id);
-    const chip = button(`pg-chip pg-fighter${state.character === id && state.active ? ' on' : ''}`, '', () => {
+    const mine = state.character === id && state.active;
+    const chip = button(`pg-chip pg-fighter${mine ? ' on' : ''}`, '', () => {
       // The usual reason to open the panel: switch and get straight back to the pad.
       void run({ action: 'character', id }).then((ok) => ok && setOpen(false));
     });
+    chip.disabled = !mine && state.taken.includes(id); // somebody else plays this one
     chip.style.setProperty('--card', character?.color ?? '#fff');
     const portrait = h('img', 'pg-face');
     portrait.src = `/portraits/${id}.png`;
@@ -140,8 +159,8 @@ function start(first: State): void {
     const mode = state.mode ? (modeOf(state.mode)?.name ?? state.mode) : '';
     const title = h('div', 'pg-head');
     title.append(
-      h('b', 'pg-title', 'Playground'),
-      h('span', 'pg-status', state.active ? `${mode} · ${state.bugs} bug${state.bugs === 1 ? '' : 's'}` : 'off: pick a fighter to start'),
+      h('b', 'pg-title', 'Dev sandbox'),
+      h('span', 'pg-status', state.active ? `${mode} · ${state.bugs} bug${state.bugs === 1 ? '' : 's'}` : 'off'),
       h('span', 'pg-note', note),
     );
 
@@ -155,9 +174,7 @@ function start(first: State): void {
     const self = [
       button('pg-chip', 'Heal', () => void run({ action: 'heal' })),
       button(`pg-chip${state.boost ? ' on' : ''}`, state.boost ? 'Boost: ON' : 'Boost: off', () => void run({ action: 'boost' })),
-      state.active
-        ? button('pg-chip pg-exit', 'Exit to lobby', () => void run({ action: 'exit' }))
-        : button('pg-chip pg-enter', 'Start', () => void run({ action: 'enter' }).then((ok) => ok && setOpen(false))),
+      button('pg-chip pg-exit', 'Exit to lobby', () => void run({ action: 'exit' }).then((ok) => ok && setOpen(false))),
     ];
 
     const scroll = panel.scrollTop;
@@ -172,5 +189,5 @@ function start(first: State): void {
   }
 }
 
-// 404 = this server has no playground (the booth): the phone stays exactly as it is.
+// 404 = developer mode is off on this server (the booth): the phone stays exactly as it is.
 request().then(start, () => undefined);
