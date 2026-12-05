@@ -6,7 +6,16 @@ import { World } from './world';
 
 /** Test helpers. Not used by the server itself. */
 
-export const data: GameData = loadData();
+/** data/ exactly as the server loads it. */
+export const realData: GameData = loadData();
+/**
+ * What the simulation tests run on: the real data, but one drawing = the attack's own `charges`
+ * (`ammoMultiplier` 1), so their counts read like attacks.json. world.test.ts covers the multiplier itself.
+ */
+export const data: GameData = {
+  ...realData,
+  event: { ...realData.event, drawing: { ...realData.event.drawing, ammoMultiplier: 1 } },
+};
 export const GLYPH: Glyph = { strokes: [[0, 0, 255, 255]] };
 export const STEP_MS = 50;
 /** A line across the arena that is clear of every obstacle in data/event.json. */

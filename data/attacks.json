@@ -1,11 +1,11 @@
 [
   { "shape": "lambda", "name": "Lambda Boomerang", "symbol": "λ", "character": "kodee", "slot": "base", "strokes": 2, "tier": 2, "kind": "stack", "charges": 3, "intervalMs": 350,
     "dmg": { "min": 12, "max": 20 },
-    "geometry": { "type": "projectile", "rangeM": 13, "radiusM": 0.6, "speedMps": 18, "returnSpeedMps": 20 },
+    "geometry": { "type": "projectile", "rangeM": 13, "radiusM": 0.6, "speedMps": 30, "returnSpeedMps": 30, "turnMinSpeedPct": 0.15 },
     "effect": { "id": "boomerang", "params": { "pullM": 1 } } },
   { "shape": "safe_call", "name": "Safe Call", "symbol": "?.", "character": "kodee", "slot": "boost", "strokes": 2, "tier": 3, "kind": "stack", "charges": 1, "intervalMs": 400,
     "dmg": { "min": 16, "max": 28 },
-    "geometry": { "type": "projectile", "rangeM": 13, "radiusM": 0.6, "speedMps": 18, "returnSpeedMps": 20 },
+    "geometry": { "type": "projectile", "rangeM": 13, "radiusM": 0.6, "speedMps": 30, "returnSpeedMps": 30, "turnMinSpeedPct": 0.15 },
     "effect": { "id": "boomerang_shield", "params": { "pullM": 1, "shieldMs": 3000 } } },
 
   { "shape": "chan", "name": "Channel Pull", "symbol": "<-", "character": "gopher", "slot": "base", "strokes": 2, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 450,
@@ -17,10 +17,10 @@
     "geometry": { "type": "projectile", "rangeM": 16, "radiusM": 0.5, "speedMps": 10, "homing": { "seekRangeM": 9, "turnRateDeg": 360 } },
     "effect": { "id": "none", "params": {} } },
 
-  { "shape": "amp", "name": "Borrow", "symbol": "&", "character": "ferris", "slot": "base", "strokes": 1, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 450,
-    "dmg": { "min": 14, "max": 22 },
-    "geometry": { "type": "projectile", "rangeM": 12, "radiusM": 0.6, "speedMps": 17 },
-    "effect": { "id": "steal", "params": { "slowPct": 0.3, "slowMs": 1500 } } },
+  { "shape": "amp", "name": "Borrow Bomb", "symbol": "&", "character": "ferris", "slot": "base", "strokes": 1, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 600,
+    "dmg": { "min": 20, "max": 30 },
+    "geometry": { "type": "projectile", "rangeM": 10, "radiusM": 0.6, "speedMps": 8 },
+    "effect": { "id": "explode", "params": { "blastM": 2.2 } } },
   { "shape": "try", "name": "Try Operator", "symbol": "?", "character": "ferris", "slot": "boost", "strokes": 2, "tier": 3, "kind": "stack", "charges": 1, "intervalMs": 500,
     "dmg": { "min": 0, "max": 0 },
     "geometry": { "type": "self" },
@@ -37,7 +37,7 @@
 
   { "shape": "tilde", "name": "Snake", "symbol": "~", "character": "py", "slot": "base", "strokes": 1, "tier": 1, "kind": "stack", "charges": 3, "intervalMs": 350,
     "dmg": { "min": 8, "max": 14 },
-    "geometry": { "type": "projectile", "rangeM": 16, "radiusM": 0.5, "speedMps": 11, "homing": { "seekRangeM": 9, "turnRateDeg": 180 } },
+    "geometry": { "type": "projectile", "rangeM": 16, "radiusM": 0.5, "speedMps": 11, "homing": { "seekRangeM": 9, "turnRateDeg": 180, "fovDeg": 100 } },
     "effect": { "id": "poison", "params": { "poisonDps": 2, "poisonMs": 3000 } } },
   { "shape": "at", "name": "Decorator Trap", "symbol": "@", "character": "py", "slot": "boost", "strokes": 1, "tier": 3, "kind": "stack", "charges": 1, "intervalMs": 500,
     "dmg": { "min": 25, "max": 25 },

@@ -23,5 +23,6 @@ export function localScore(glyph: Glyph, targetShape: ShapeId, characterId: Char
   return recognizer.score(glyph, targetShape, shapes, {
     fizzleBelow: scoring.difficulties[difficulty].fizzleBelow,
     otherShapeCap: scoring.otherShapeCap,
+    ease: scoring.ease,
   }).score;
 }

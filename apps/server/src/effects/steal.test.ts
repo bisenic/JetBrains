@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { GLYPH, data, makeWorld, place, run, tap } from '../game/testkit';
+import { GLYPH, data as realData, makeWorld as makeRealWorld, place, run, tap } from '../game/testkit';
+
+// `&` is now a bomb in data/attacks.json; the steal effect is tested on an `&` that still borrows.
+const data = {
+  ...realData,
+  attacks: { ...realData.attacks, amp: { ...realData.attacks.amp, effect: { id: 'steal', params: { slowPct: 0.3, slowMs: 1500 } } } },
+};
+const makeWorld = () => makeRealWorld(1, data);
 
 describe('effect: steal (Ferris borrow)', () => {
   it('takes one loaded charge from the target into Ferris\'s queue', () => {

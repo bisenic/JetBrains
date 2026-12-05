@@ -456,3 +456,40 @@ describe('snapshot: the next attack', () => {
     ]);
   });
 });
+
+describe('balance switches and line of sight', () => {
+  it('ammoMultiplier: one drawing gives N times the shots (STACK and BURST), 1 = attacks.json as is', () => {
+    const triple = makeWorld(1, { ...data, event: { ...event, drawing: { ...event.drawing, ammoMultiplier: 3 } } });
+    const kodee = place(triple.world, 'k', 'kodee', 0);
+    triple.world.load('k', GLYPH, 'lambda', 80, false);
+    expect(kodee.loaded[0]?.shots).toHaveLength(3);
+    expect(kodee.loaded[0]?.maxCharges).toBe(attacks.lambda.charges * 3);
+    const leo = place(triple.world, 'l', 'leo', 2);
+    triple.world.load('l', GLYPH, 'shr', 80, false);
+    expect(leo.loaded[0]?.shots).toHaveLength(attacks.shr.charges * 3);
+
+    const single = makeWorld();
+    const k1 = place(single.world, 'k', 'kodee', 0);
+    single.world.load('k', GLYPH, 'lambda', 80, false);
+    expect(k1.loaded[0]?.shots).toHaveLength(1);
+  });
+
+  it('a tap never auto-aims at an enemy behind an obstacle', () => {
+    const { world } = makeWorld();
+    place(world, 'k', 'kodee', 2, -1.5, Math.PI / 2); // the rock at (6, -1.5) is between
+    place(world, 'hidden', 'leo', 10, -1.5);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    tap(world, 'k');
+    expect(world.projectiles[0]?.angle).toBeCloseTo(Math.PI / 2); // straight ahead, not into the rock
+  });
+
+  it('the snake only chases what is inside its field of view', () => {
+    const { world } = makeWorld();
+    place(world, 'py', 'py', -8, LANE_Z, 0);
+    place(world, 'beside', 'leo', -8, LANE_Z + 4); // 90 degrees off the throw: outside a 100 degree view
+    world.load('py', GLYPH, 'tilde', 80, false);
+    aimed(world, 'py', 0);
+    run(world, 300);
+    expect(world.projectiles[0]?.angle).toBeCloseTo(0);
+  });
+});

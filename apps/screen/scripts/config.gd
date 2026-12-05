@@ -25,6 +25,10 @@ var fullscreen: bool = true
 var repo_root: String = ""
 var start_server: bool = true
 var node_path: String = "node"
+## `pnpm` for the automatic rebuild when the server is older than the code (see BuildCheck). "" or
+## "autoBuild": false in screen_config.json = never build, only say so.
+var pnpm_path: String = "pnpm"
+var auto_build: bool = true
 var lan_host: String = ""
 ## Where screen_config.json was found ("" = defaults).
 var config_path: String = ""
@@ -86,6 +90,8 @@ func _load_screen_config() -> void:
 			fullscreen = bool(cfg.get("fullscreen", fullscreen))
 			start_server = bool(cfg.get("startServer", start_server))
 			node_path = str(cfg.get("node", node_path))
+			pnpm_path = str(cfg.get("pnpm", pnpm_path))
+			auto_build = bool(cfg.get("autoBuild", auto_build))
 			lan_host = str(cfg.get("lanHost", lan_host)).strip_edges()
 			var root: String = str(cfg.get("repoRoot", ""))
 			if root != "":
@@ -252,6 +258,35 @@ func mode_description(id: String) -> String:
 func attack_symbol(shape: String) -> String:
 	var a: Variant = attacks.get(shape)
 	return str((a as Dictionary).get("symbol", "?")) if a is Dictionary else "?"
+
+
+## Blast radius in metres of a thrown bomb (effect `explode`, Ferris's `&`), 0 for every other attack.
+func blast_radius(shape: String) -> float:
+	var a: Variant = attacks.get(shape)
+	if not a is Dictionary:
+		return 0.0
+	var effect: Variant = (a as Dictionary).get("effect")
+	if not effect is Dictionary or str((effect as Dictionary).get("id", "")) != "explode":
+		return 0.0
+	var params: Variant = (effect as Dictionary).get("params")
+	return float((params as Dictionary).get("blastM", 0.0)) if params is Dictionary else 0.0
+
+
+## The largest bomb blast of any attack, for the `BOOM!` fx (an fx does not say which attack made it).
+func largest_blast() -> float:
+	var best: float = 0.0
+	for shape: String in attacks:
+		best = maxf(best, blast_radius(shape))
+	return best
+
+
+## Max range in metres of a projectile attack, 0 for anything else.
+func projectile_range(shape: String) -> float:
+	var a: Variant = attacks.get(shape)
+	if not a is Dictionary:
+		return 0.0
+	var geometry: Variant = (a as Dictionary).get("geometry")
+	return float((geometry as Dictionary).get("rangeM", 0.0)) if geometry is Dictionary else 0.0
 
 
 ## What the aim indicator draws for an attack: { length, width, cone_half } in metres / radians, or {} when

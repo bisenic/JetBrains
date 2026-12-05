@@ -6,7 +6,7 @@ import { FireGesture, type GestureCommand, type GestureConfig } from './fireGest
  * it, moves the nub and throttles `aim`. There is no aim indicator on the phone: the big screen shows it.
  */
 /** `aim` goes out at once when the angle changes (at most one per this gap), and as a keep-alive when still. */
-const SEND_EVERY_MS = 50; // 20 Hz
+const SEND_EVERY_MS = 25; // 40 Hz: a turning thumb must not wait for the next 20 Hz slot
 /** How far the nub may travel, as a share of the button's radius. */
 const NUB_TRAVEL = 0.55;
 /** How long the "shot sent" flash stays on the button. */

@@ -5,5 +5,7 @@
   "repoRoot": "../..",
   "startServer": true,
   "node": "node",
+  "pnpm": "pnpm",
+  "autoBuild": true,
   "lanHost": ""
 }

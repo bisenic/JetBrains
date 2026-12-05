@@ -120,6 +120,8 @@ export interface Projectile {
   hit: Set<string>;
   /** Boomerangs (`geometry.returnSpeedMps`): on the way back to the owner. */
   returning: boolean;
+  /** `travelled` when it turned for home (boomerang speed curve). */
+  turnedAtM: number;
 }
 
 export interface Volley {
@@ -216,6 +218,11 @@ export interface EffectHooks {
   onFire?(ctx: EffectContext, fire: FireInfo): void;
   /** After damage was applied to `target`. Return 'keep' to pierce. */
   onHit?(ctx: EffectContext, projectile: Projectile, target: Fighter): 'keep' | void;
+  /**
+   * The projectile is gone, where it stopped: it hit someone, reached max range, or an obstacle, a wall or the
+   * arena edge stopped it. Not called when its owner leaves the round. `projectile.hit` holds whom it hit.
+   */
+  onEnd?(ctx: EffectContext, projectile: Projectile): void;
 }
 
 export type EffectParams = Readonly<Record<string, number>>;

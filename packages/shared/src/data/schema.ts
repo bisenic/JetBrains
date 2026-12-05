@@ -54,7 +54,10 @@ export type AttackSlot = (typeof ATTACK_SLOTS)[number];
  * and the bots. Distances are metres from the shooter's centre.
  * - `projectile`: flies `rangeM` at `speedMps`; its body is a circle of `radiusM`. `pellets` > 1 = a fan
  *   `spreadDeg` wide. `returnSpeedMps` = it flies back to its owner from max range (boomerang).
- *   `homing` = it turns toward the nearest enemy within `seekRangeM`, at most `turnRateDeg` per second.
+ *   `homing` = it turns toward the nearest enemy within `seekRangeM`, at most `turnRateDeg` per second. With
+ *   `fovDeg` it only sees enemies inside that cone around its own heading. It never sees through obstacles.
+ *   `turnMinSpeedPct` (boomerang): flies out fast and brakes toward max range, `speed * sqrt(1 - travelled/range)`,
+ *   never below this share; on the way back it speeds up the same way to `returnSpeedMps`.
  * - `cone`: instant, hits everything within `rangeM` inside `coneDeg`.
  * - `spot`: placed `rangeM` in front, triggers within `radiusM` (trap).
  * - `wall`: placed `rangeM` in front, `lengthM` across the aim direction, `thicknessM` thick.
@@ -70,7 +73,14 @@ export const attackGeometrySchema = z.discriminatedUnion('type', [
       pellets: count.optional(),
       spreadDeg: z.number().positive().max(360).optional(),
       returnSpeedMps: z.number().positive().optional(),
-      homing: z.strictObject({ seekRangeM: z.number().positive(), turnRateDeg: z.number().positive() }).optional(),
+      turnMinSpeedPct: z.number().gt(0).max(1).optional(),
+      homing: z
+        .strictObject({
+          seekRangeM: z.number().positive(),
+          turnRateDeg: z.number().positive(),
+          fovDeg: z.number().positive().max(360).optional(),
+        })
+        .optional(),
     })
     .refine((g) => ((g.pellets ?? 1) > 1) === (g.spreadDeg !== undefined), 'pellets > 1 and spreadDeg go together'),
   z.strictObject({ type: z.literal('cone'), rangeM: z.number().positive(), coneDeg: z.number().positive().max(360) }),
@@ -205,6 +215,8 @@ export const eventSchema = z.strictObject({
     perfectBonus: z.number().min(0),
     /** Score cap when the drawing is closer to another shape of the same character. */
     otherShapeCap: z.number().min(0).max(100),
+    /** Score curve: score = 100 * (raw / 100) ^ ease. Below 1 is more generous (0.7: raw 60 -> 70), 1 = raw. */
+    ease: z.number().gt(0).max(1),
     difficulties: z.strictObject({ kids: difficultySchema, normal: difficultySchema, hard: difficultySchema }),
   }),
   drawing: z.strictObject({
@@ -216,6 +228,11 @@ export const eventSchema = z.strictObject({
     autoSubmitMs: ms,
     /** While the drawing still has fewer strokes than the target shape: wait this long for the next stroke. */
     nextStrokeWaitMs: ms,
+    /**
+     * Shots one drawing gives, times the attack's `charges`: STACK gets this many charges per drawing (and holds
+     * up to `charges` x this), BURST gets a clip of `charges` x this. 1 = the attacks.json numbers as they are.
+     */
+    ammoMultiplier: z.number().int().min(1).max(10),
   }),
   fire: z.strictObject({
     /** Finger down longer than this without dragging = hold (BURST auto-fire). */

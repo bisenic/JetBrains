@@ -212,7 +212,9 @@ socket.on(Ev.practiceResult, ({ score }) => {
   showPopup(scoreText(score), isPerfect(score) ? 'perfect' : '');
 });
 
+/** Arrows for a short clip; a long one (ammoMultiplier) as a count, so it still fits on the button. */
 function ammoStrip(charges: number, max: number): string {
+  if (max > 8) return `▶ ${Math.max(0, charges)}/${max}`;
   return '▶'.repeat(Math.max(0, charges)) + '▷'.repeat(Math.max(0, max - charges));
 }
 

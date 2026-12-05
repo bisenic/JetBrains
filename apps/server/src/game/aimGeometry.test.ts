@@ -51,9 +51,12 @@ describe('aim indicator geometry = what the server really hits', () => {
     const half = aim.widthM / 2;
 
     it(`${shape}: reaches exactly as far as the line (${aim.lengthM} m)`, () => {
-      // The far end: the line's length, plus the shot's round cap, plus the target's own body.
-      expect(hits(shape, aim.lengthM + half + R - EPS, 0)).toBe(true);
-      expect(hits(shape, aim.lengthM + half + R + EPS, 0)).toBe(false);
+      // The far end: the line's length, plus the shot's round cap (or a bomb's blast where it lands), plus the
+      // target's own body.
+      const blastM = attack.effect.id === 'explode' ? attack.effect.params.blastM : undefined;
+      const cap = blastM ?? half;
+      expect(hits(shape, aim.lengthM + cap + R - EPS, 0)).toBe(true);
+      expect(hits(shape, aim.lengthM + cap + R + EPS, 0)).toBe(false);
     });
 
     if (g.type === 'projectile' && !g.homing && aim.coneHalfRad === 0) {
