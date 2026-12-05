@@ -19,6 +19,12 @@ const MAX_GLYPHS: int = 400
 ## once; the line still starts at the interpolated fighter). This smooths the 20 Hz steps: per second rate.
 const AIM_FOLLOW_HZ: float = 30.0
 
+## Attacks that stay on the field instead of flying (they come in `snapshot.projectiles` too): Idea's laser,
+## Air's tornado and Gopher's slash. Drawn from the attack's geometry, not as a flying glyph.
+const LaserView: GDScript = preload("res://scripts/laser_view.gd")
+const TornadoView: GDScript = preload("res://scripts/tornado_view.gd")
+const SlashView: GDScript = preload("res://scripts/slash_view.gd")
+
 var camera_basis: Basis = Basis.IDENTITY
 ## PlayerId -> display name (from `lobby`).
 var names: Dictionary = {}
@@ -259,6 +265,10 @@ func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: 
 	for id: String in p0s:
 		var a: Dictionary = p0s[id]
 		var b: Dictionary = p1s.get(id, a)
+		var kind: String = Config.geometry_type(str(a.get("shape", "")))
+		if kind == "beam" or kind == "spin" or kind == "cone":
+			_render_zone(id, kind, a, b, alpha, delta)
+			continue
 		var node: Node3D = _projectiles.get(id)
 		if node == null:
 			node = _make_projectile(a)
@@ -276,6 +286,38 @@ func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: 
 		var grow: float = minf(1.0, float(node.get_meta("age", 0.0)) / 0.08)
 		node.set_meta("age", float(node.get_meta("age", 0.0)) + delta)
 		node.basis = (camera_basis * Basis(Vector3.BACK, phi)).scaled(Vector3.ONE * PROJECTILE_SIZE * maxf(grow, 0.2))
+
+
+## A laser, tornado or slash. It is drawn at its owner's rendered position, so it moves exactly with the
+## fighter; a laser ends where the server says (its range or the first obstacle).
+func _render_zone(id: String, kind: String, a: Dictionary, b: Dictionary, alpha: float, delta: float) -> void:
+	var shape: String = str(a.get("shape", ""))
+	var owner_view: CharacterView = _players.get(str(a.get("ownerId", "")))
+	var at: Vector3 = Vector3(float(a.get("x", 0.0)), 0.0, float(a.get("z", 0.0)))
+	var at_next: Vector3 = Vector3(float(b.get("x", 0.0)), 0.0, float(b.get("z", 0.0)))
+	var spot: Vector3 = at.lerp(at_next, alpha) if at.distance_to(at_next) < TELEPORT_M else at_next
+	var origin: Vector3 = owner_view.position if owner_view != null else spot
+	var color: Color = owner_view.color if owner_view != null else Color.WHITE
+	var node: Node3D = _projectiles.get(id)
+	if node == null:
+		var script: GDScript = LaserView if kind == "beam" else (TornadoView if kind == "spin" else SlashView)
+		node = script.new()
+		add_child(node)
+		node.call("setup", color, Config.geometry(shape))
+		_projectiles[id] = node
+	match kind:
+		"beam":
+			# The end moves with the owner: keep the server's beam vector, start it at the rendered fighter.
+			var owner_at: Vector3 = spot
+			var p: Dictionary = current_players.get(str(a.get("ownerId", "")), {})
+			if not p.is_empty():
+				owner_at = Vector3(float(p.get("x", spot.x)), 0.0, float(p.get("z", spot.z)))
+			var reach: Vector3 = at - owner_at  # same snapshot as the owner's position
+			node.call("update_beam", origin, origin + reach, delta)
+		"spin":
+			node.call("update_spin", origin, delta)
+		_:
+			node.call("update_slash", origin, lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha), delta)
 
 
 ## Height of a bomb's throw arc over the ground path: 0 at the hand, BOMB_ARC_M halfway, 0 where it lands.
@@ -299,7 +341,7 @@ func _make_projectile(p: Dictionary) -> Node3D:
 	if g.has("mesh"):
 		var m: MeshInstance3D = MeshInstance3D.new()
 		m.mesh = g["mesh"]
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON  # a flying shot throws a shadow on the arena
 		node.add_child(m)
 	else:
 		# Glyph never received (screen joined mid-round): show the attack symbol instead.

@@ -7,6 +7,7 @@
   { "kind": "character", "ref": "storm", "text": "WebStorm converts a string concatenation to a template literal from the quick-fix menu.", "win": "Alt+Enter", "mac": "⌥⏎", "verified": false },
   { "kind": "character", "ref": "grip", "text": "DataGrip runs the statement under the caret.", "win": "Ctrl+Enter", "mac": "⌘⏎", "verified": false },
   { "kind": "character", "ref": "idea", "text": "The most useful shortcut in every JetBrains IDE: show quick-fixes and intention actions.", "win": "Alt+Enter", "mac": "⌥⏎", "verified": false },
+  { "kind": "character", "ref": "air", "text": "Search Everywhere finds any file, symbol, action or setting from one box, so you and your agents never get lost.", "win": "Shift Shift", "mac": "⇧⇧", "verified": false },
 
   { "kind": "pickup", "ref": "refactor", "text": "Refactor This lists every refactoring available at the caret.", "win": "Ctrl+Alt+Shift+T", "mac": "⌃T", "verified": false },
   { "kind": "pickup", "ref": "code_completion", "text": "Basic code completion works everywhere in every JetBrains IDE.", "win": "Ctrl+Space", "mac": "⌃Space", "verified": false },

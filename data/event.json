@@ -5,7 +5,7 @@
   "roundSeconds": 120,
   "maxPlayers": 6,
   "enabledModes": ["deathmatch", "production_bug", "merge_conflict", "bug_swarm"],
-  "enabledCharacters": ["kodee", "leo", "py", "ferris", "gopher", "storm", "grip", "idea"],
+  "enabledCharacters": ["kodee", "leo", "py", "ferris", "gopher", "storm", "grip", "idea", "air"],
   "prizes": [
     { "minScore": 300, "label": "Sticker" },
     { "minScore": 800, "label": "T-shirt" }

@@ -37,10 +37,10 @@ Time: server ms (`Date.now()`). The server sends `serverTime` so clients can com
 
 ```ts
 type PlayerId = string;           // short id, e.g. "p7"
-type CharacterId = 'kodee'|'gopher'|'ferris'|'leo'|'py'|'storm'|'grip'|'idea';
+type CharacterId = 'kodee'|'gopher'|'ferris'|'leo'|'py'|'storm'|'grip'|'idea'|'air';
 type ModeId = 'deathmatch'|'production_bug'|'merge_conflict'|'bug_swarm';
 type ShapeId = 'lambda'|'safe_call'|'chan'|'go'|'amp'|'try'|'shr'|'ushr'
-             |'tilde'|'at'|'braces'|'dollar'|'sigma'|'empty_set'|'bang'|'check';
+             |'tilde'|'at'|'braces'|'dollar'|'sigma'|'empty_set'|'bang'|'check'|'whirl'|'loop';
 type AttackKind = 'stack'|'burst';
 type PickupId = 'refactor'|'code_completion'|'multi_cursor'|'ctrl_z'|'debugger';
 type TrapType = 'snake_trap'|'wall';   // Py's @ trap, Grip's wall
@@ -118,6 +118,10 @@ type Snapshot = {
              team?: number  /* team modes only: 0 or 1 */,
              scale?: number /* size multiplier, present only when not 1 (Production Bug) */ }[];
   projectiles: { id, glyphId, shape: ShapeId, x, z, rot, ownerId }[];
+  /* Also attacks that stay on the field for a while; the screen draws them from the attack's `geometry`:
+     `beam` (Idea's laser): x/z = where the beam ends (its range or the first obstacle), rot = its direction,
+     and it starts at the owner. `spin` (Air's tornado) and `cone` (Gopher's slash): x/z = the owner's centre,
+     rot = the aim direction. */
   pickups: { id, type: PickupId, x, z }[];
   traps: { id, type: TrapType, x, z, ownerId }[];
   enemies?: { id, x, z, rot, hp, maxHp }[];   // Bug Swarm only: server-driven bugs, absent in other modes

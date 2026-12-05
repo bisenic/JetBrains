@@ -104,7 +104,7 @@ func _ring(pos: Vector3, color: Color, max_radius: float) -> void:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(color.r * 2.0, color.g * 2.0, color.b * 2.0, 0.9)
+	mat.albedo_color = Color(color.r * 1.3, color.g * 1.3, color.b * 1.3, 0.85)
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.mesh = torus
 	mi.material_override = mat

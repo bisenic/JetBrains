@@ -9,7 +9,8 @@ import { syntheticTemplates } from '../packages/shared/src/recognizer/synthetic'
 import { formatTemplateFile } from '../packages/shared/src/recognizer/format';
 
 const SEED = 1;
-const SAMPLES = 5;
+/** Enough for every drawing variant (see SYNTHETIC_VARIANTS) to appear about three times. */
+const SAMPLES = 15;
 
 const dir = fileURLToPath(new URL('../data/templates', import.meta.url));
 const force = process.argv.includes('--force');

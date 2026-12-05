@@ -64,7 +64,7 @@ export function decode(raw: string): Envelope | null {
 /** Short id, e.g. "p7". */
 export type PlayerId = string;
 
-export const CHARACTER_IDS = ['kodee', 'gopher', 'ferris', 'leo', 'py', 'storm', 'grip', 'idea'] as const;
+export const CHARACTER_IDS = ['kodee', 'gopher', 'ferris', 'leo', 'py', 'storm', 'grip', 'idea', 'air'] as const;
 export type CharacterId = (typeof CHARACTER_IDS)[number];
 
 export const MODE_IDS = ['deathmatch', 'production_bug', 'merge_conflict', 'bug_swarm'] as const;
@@ -87,6 +87,8 @@ export const SHAPE_IDS = [
   'empty_set',
   'bang',
   'check',
+  'whirl',
+  'loop',
 ] as const;
 export type ShapeId = (typeof SHAPE_IDS)[number];
 
@@ -224,6 +226,12 @@ export interface SnapshotPlayer {
   scale?: number;
 }
 
+/**
+ * A flying shot, or a lingering attack area that the screen draws from the attack's `geometry`:
+ * - `beam` (Idea's laser): `x`/`z` = where the beam ends (its range, or the first obstacle), `rot` = its direction.
+ *   It starts at the owner, so it follows them while it lasts.
+ * - `spin` (Air's tornado) and `cone` (Gopher's slash): `x`/`z` = the owner's centre, `rot` = the aim direction.
+ */
 export interface SnapshotProjectile {
   id: string;
   glyphId: string;

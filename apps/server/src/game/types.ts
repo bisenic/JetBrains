@@ -1,4 +1,4 @@
-import type { Attack, AttackKind, Character, FxPayload, ProjectileGeometry, ShapeId, TrapType } from '@sb/shared';
+import type { Attack, AttackKind, ChannelGeometry, Character, FxPayload, ProjectileGeometry, ShapeId, TrapType } from '@sb/shared';
 
 export interface Shot {
   /** The drawing this shot flies as. */
@@ -124,6 +124,32 @@ export interface Projectile {
   turnedAtM: number;
 }
 
+/**
+ * An attack that stays on the field for a while: Idea's laser (`beam`), Air's tornado (`spin`), or just the
+ * short-lived picture of an instant `cone` (Gopher's slash). Sent to the screen in `snapshot.projectiles`.
+ */
+export interface Zone {
+  id: string;
+  glyphId: string;
+  shape: ShapeId;
+  ownerId: string;
+  /** The laser or tornado this zone deals damage with; null = only a picture (a slash that already hit). */
+  geometry: ChannelGeometry | null;
+  /** Aim direction, radians. A laser keeps it while its owner moves. */
+  angle: number;
+  /** Where the screen draws it: the owner's centre, or for a laser the point where the beam ends. */
+  x: number;
+  z: number;
+  /** Server ms when it disappears. */
+  until: number;
+  /** Server ms of the next damage tick. */
+  nextTickAt: number;
+  ticksLeft: number;
+  /** Damage per tick, already scaled by accuracy. */
+  dmg: number;
+  hooks: EffectHooks;
+}
+
 export interface Volley {
   /** The direction the shot was aimed in. */
   angle: number;
@@ -223,6 +249,8 @@ export interface EffectHooks {
    * arena edge stopped it. Not called when its owner leaves the round. `projectile.hit` holds whom it hit.
    */
   onEnd?(ctx: EffectContext, projectile: Projectile): void;
+  /** A laser or tornado tick hit `target` (after the damage). */
+  onZoneHit?(ctx: EffectContext, zone: Zone, target: Fighter): void;
 }
 
 export type EffectParams = Readonly<Record<string, number>>;

@@ -16,6 +16,8 @@ import { readFileSync } from 'node:fs';
 import {
   connect,
   encode,
+  reachOf,
+  type Attack,
   type CharacterId,
   type Glyph,
   type MePayload,
@@ -68,6 +70,19 @@ function samplesOf(shape: ShapeId): Glyph[] {
     templateCache.set(shape, samples);
   }
   return samples;
+}
+
+// Melee attacks (Gopher's slash, Air's tornado) only land up close, so a bot holding one walks in that far.
+const attacks = new Map<ShapeId, Attack>(
+  (JSON.parse(readFileSync(new URL('../data/attacks.json', import.meta.url), 'utf8')) as Attack[]).map((a) => [a.shape, a]),
+);
+const BODY_M = 0.5;
+/** How far to stay from the nearest enemy, and how close it must be before firing (Infinity = any range). */
+function rangeFor(shape: ShapeId | undefined): { keepAway: number; fireWithin: number } {
+  const attack = shape ? attacks.get(shape) : undefined;
+  const reach = attack ? reachOf(attack.geometry, BODY_M) : 0;
+  if (!attack || reach === 0 || reach > 6) return { keepAway: 4, fireWithin: Infinity };
+  return { keepAway: Math.max(1.2, reach * 0.55), fireWithin: reach };
 }
 
 const stats = new LoadStats(Date.now());
@@ -179,7 +194,8 @@ class Bot {
     if (this.phase !== 'playing' || !me || me.state === 'dead') return;
     const enemy = nearestEnemy(me, snapshot?.players ?? []);
     this.wander += (this.rng() - 0.5) * 0.4;
-    const v = moveVector(me, enemy, this.wander);
+    const range = rangeFor(this.me?.loaded[0]?.shape ?? this.me?.targetShape);
+    const v = moveVector(me, enemy, this.wander, range.keepAway);
     this.client.send('input', { x: Number(v.x.toFixed(3)), y: Number(v.y.toFixed(3)) });
 
     const loaded = this.me?.loaded.length ?? 0;
@@ -187,7 +203,8 @@ class Bot {
       this.lastDraw = now;
       this.draw();
     }
-    if (loaded > 0 && !this.firing && now - this.lastFire > options.fireMs * (0.7 + this.rng() * 0.6)) {
+    const inReach = !enemy || Math.hypot(enemy.x - me.x, enemy.z - me.z) <= range.fireWithin;
+    if (loaded > 0 && inReach && !this.firing && now - this.lastFire > options.fireMs * (0.7 + this.rng() * 0.6)) {
       this.lastFire = now;
       this.fire(enemy ? angleTo(me, enemy) : undefined);
     }

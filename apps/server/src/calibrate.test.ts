@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Glyph } from '@sb/shared';
+import { SHAPE_IDS, type Glyph } from '@sb/shared';
 import { loadTemplates } from '@sb/shared/node';
 import { registerCalibrate, type CalibrateInfo } from './calibrate';
 import { loadData } from './data';
@@ -63,7 +63,7 @@ describe('/api/calibrate', () => {
     await post(`${base}/tilde`, { glyph });
     const info = (await (await fetch(base)).json()) as CalibrateInfo;
     expect(info.templates).toEqual({ tilde: [glyph] });
-    expect(info.shapes).toHaveLength(16);
+    expect(info.shapes).toHaveLength(SHAPE_IDS.length);
     expect(info.shapes.find((s) => s.shape === 'lambda')?.symbol).toBe('λ');
     expect(info.characters.find((c) => c.id === 'leo')?.shapes).toEqual(['shr', 'ushr']);
     expect(info.scoring).toEqual(data.event.scoring);

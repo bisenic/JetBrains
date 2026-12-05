@@ -38,7 +38,7 @@ describe('aim indicator geometry = what the server really hits', () => {
 
     if (!aim) {
       it(`${shape}: no indicator, and nothing travels`, () => {
-        expect(['spot', 'wall', 'self']).toContain(g.type);
+        expect(['spot', 'wall', 'self', 'spin']).toContain(g.type);
         const { world } = makeWorld(1, open);
         place(world, 'shooter', attack.character, 0, 0, 0);
         world.load('shooter', GLYPH, shape, 80, false);
@@ -59,7 +59,7 @@ describe('aim indicator geometry = what the server really hits', () => {
       expect(hits(shape, aim.lengthM + cap + R + EPS, 0)).toBe(false);
     });
 
-    if (g.type === 'projectile' && !g.homing && aim.coneHalfRad === 0) {
+    if ((g.type === 'projectile' && !g.homing && aim.coneHalfRad === 0) || g.type === 'beam') {
       it(`${shape}: is exactly as wide as the line (${aim.widthM} m)`, () => {
         expect(hits(shape, aim.lengthM / 2, half + R - EPS)).toBe(true);
         expect(hits(shape, aim.lengthM / 2, half + R + EPS)).toBe(false);
