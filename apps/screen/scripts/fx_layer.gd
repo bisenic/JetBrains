@@ -13,6 +13,7 @@ const GREEN: Color = Color("#3dff8a")
 const YELLOW: Color = Color("#ffe14a")
 const WHITE: Color = Color("#ffffff")
 const CYAN: Color = Color("#4ae3ff")
+const ORANGE: Color = Color("#ff8a1f")
 
 ## Set by main.gd. Used only to tell a person's KO from a Bug Swarm bug being squashed (`playerId` = "bug12").
 var world: WorldView
@@ -26,6 +27,11 @@ func on_fx(d: Dictionary) -> void:
 	var text: String = str(d.get("text", "")) if d.get("text") != null else ""
 	var value: int = int(d.get("value", 0)) if d.get("value") != null else 0
 	match type:
+		Protocol.FX_HIT when text != "":
+			# A bomb went off (Ferris's `&`): the ring shows how far the blast reaches.
+			_pop(text, pos, ORANGE, 170, true)
+			_ring(pos, ORANGE, maxf(Config.largest_blast(), 1.2))
+			_ring(pos, YELLOW, maxf(Config.largest_blast(), 1.2) * 0.6)
 		Protocol.FX_HIT:
 			_pop("-%d" % value if value > 0 else "hit", pos, WHITE, 120 + mini(value, 40) * 2, true)
 			_ring(pos, WHITE, 1.2)

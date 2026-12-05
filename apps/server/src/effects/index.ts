@@ -4,6 +4,7 @@ import { blindCone } from './blind_cone';
 import { boomerang } from './boomerang';
 import { boomerangShield } from './boomerang_shield';
 import { chain } from './chain';
+import { explode } from './explode';
 import { heal } from './heal';
 import { hook } from './hook';
 import { knockback } from './knockback';
@@ -23,6 +24,7 @@ const registry = new Map<string, EffectFactory>([
   ['knockback', knockback],
   ['poison', poison],
   ['steal', steal],
+  ['explode', explode],
   ['boomerang_shield', boomerangShield],
   ['hook', hook],
   ['reflect', reflect],

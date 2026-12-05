@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData, loadTemplates } from '../node';
 import { decodeGlyph, encodeGlyph, type Stroke } from '../glyph';
 import { SHAPE_IDS, type Glyph, type ShapeId } from '../protocol';
-import { checkDrawing, createRecognizer, distanceToScore, isTooSmall, type ScoreOptions } from './index';
+import { checkDrawing, createRecognizer, distanceToScore, easeScore, isTooSmall, type ScoreOptions } from './index';
 import { cloudMatch, makeCloud } from './qpoint';
 import { HAND_DRAWN, place, seededRandom, SYNTHETIC_SHAPES, syntheticTemplates, vary } from './synthetic';
 
@@ -247,5 +247,15 @@ describe('checkDrawing / isTooSmall', () => {
     expect(checkDrawing([...big, ...big], canvas, rules)).toBe('too_many_strokes');
     expect(checkDrawing([[{ x: 5, y: 5 }]], canvas, rules)).toBe('too_few_points');
     expect(checkDrawing(tiny, canvas, rules)).toBe('too_small');
+  });
+});
+
+describe('easeScore', () => {
+  it('lifts rough scores, keeps 0, 100 and the order', () => {
+    expect(easeScore(60)).toBe(60);
+    expect(easeScore(0, 0.7)).toBe(0);
+    expect(easeScore(100, 0.7)).toBe(100);
+    expect(easeScore(60, 0.7)).toBeGreaterThan(60);
+    expect(easeScore(50, 0.7)).toBeLessThan(easeScore(70, 0.7));
   });
 });

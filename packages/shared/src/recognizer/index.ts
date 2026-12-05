@@ -18,6 +18,8 @@ export interface ScoreOptions {
   fizzleBelow: number;
   /** `event.scoring.otherShapeCap`. */
   otherShapeCap: number;
+  /** `event.scoring.ease`: the score curve, see `easeScore`. 1 (the default) is the raw recognizer score. */
+  ease?: number;
 }
 
 export interface ScoreResult {
@@ -81,6 +83,16 @@ export function distanceToScore(distance: number, tuning: Readonly<RecognizerTun
   return Math.round((100 * (zeroDistance - distance)) / (zeroDistance - perfectDistance));
 }
 
+/**
+ * Bends a 0..100 score upwards: `100 * (score / 100) ^ ease`. With ease < 1 a rough drawing (made without
+ * looking at the phone) still gets a good number, while 0 stays 0 and 100 stays 100, and the order of
+ * scores never changes.
+ */
+export function easeScore(score: number, ease = 1): number {
+  if (ease === 1 || score <= 0) return score;
+  return Math.round(100 * Math.pow(Math.min(score, 100) / 100, ease));
+}
+
 interface Sample {
   cloud: Cloud;
   strokes: number;
@@ -141,7 +153,7 @@ export function createRecognizer(templates: TemplateSet, tuning: Partial<Recogni
       if (!candidate) return REJECTED;
 
       const target = nearest(candidate, targetShape, Infinity);
-      let score = distanceToScore(target, settings);
+      let score = easeScore(distanceToScore(target, settings), options.ease);
       for (const other of characterShapes) {
         if (other === targetShape) continue;
         // Only a sample strictly closer than the target matters.

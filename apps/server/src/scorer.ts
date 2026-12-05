@@ -8,6 +8,8 @@ export interface ScoreRequest {
   shapes: readonly ShapeId[];
   fizzleBelow: number;
   otherShapeCap: number;
+  /** `event.scoring.ease`; leave out for the raw recognizer score. */
+  ease?: number;
   /** What the phone computed. Never authoritative once the real recognizer is in. */
   localScore: number;
 }
@@ -26,8 +28,8 @@ export type Scorer = (request: ScoreRequest) => ScoreResult;
  */
 export function recognizerScorer(templates: TemplateSet): Scorer {
   const recognizer = createRecognizer(templates);
-  return ({ glyph, target, shapes, fizzleBelow, otherShapeCap }) =>
-    recognizer.score(glyph, target, shapes, { fizzleBelow, otherShapeCap });
+  return ({ glyph, target, shapes, fizzleBelow, otherShapeCap, ease }) =>
+    recognizer.score(glyph, target, shapes, { fizzleBelow, otherShapeCap, ease });
 }
 
 /**

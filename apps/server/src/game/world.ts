@@ -246,19 +246,21 @@ export class World implements EffectContext {
     const dmg = lerp(attack.dmg.min, attack.dmg.max, accuracy) * (perfect ? 1 + scoring.perfectBonus : 1);
 
     const glyphId = `g${this.nextGlyph}`;
+    const per = this.data.event.drawing.ammoMultiplier; // shots per drawing, see the schema
+    const maxCharges = attack.charges * per;
+    const shotsOf = (n: number) => Array.from({ length: n }, () => ({ glyphId, dmg }));
     if (attack.kind === 'stack') {
-      const entry = fighter.loaded.find((e) => e.shape === shape && e.kind === 'stack' && e.maxCharges === attack.charges);
+      const entry = fighter.loaded.find((e) => e.shape === shape && e.kind === 'stack' && e.maxCharges === maxCharges);
       if (entry) {
         if (entry.shots.length >= entry.maxCharges) return false; // stack is full
-        entry.shots.push({ glyphId, dmg });
+        entry.shots.push(...shotsOf(Math.min(per, entry.maxCharges - entry.shots.length)));
       } else {
         if (fighter.loaded.length >= fighter.character.maxLoaded) return false;
-        fighter.loaded.push({ shape, kind: 'stack', maxCharges: attack.charges, shots: [{ glyphId, dmg }] });
+        fighter.loaded.push({ shape, kind: 'stack', maxCharges, shots: shotsOf(per) });
       }
     } else {
       if (fighter.loaded.length >= fighter.character.maxLoaded) return false;
-      const shots = Array.from({ length: attack.charges }, () => ({ glyphId, dmg }));
-      fighter.loaded.push({ shape, kind: 'burst', maxCharges: attack.charges, shots });
+      fighter.loaded.push({ shape, kind: 'burst', maxCharges, shots: shotsOf(maxCharges) });
     }
 
     this.nextGlyph += 1;
@@ -546,6 +548,7 @@ export class World implements EffectContext {
       if (distance > reachOf(attack.geometry, this.radiusOf(enemy)) || distance >= nearest) continue;
       const direction = angleTo(fighter.x, fighter.z, enemy.x, enemy.z);
       if (Math.abs(wrapAngle(direction - fighter.rot)) > half) continue;
+      if (!this.lineOfSight(fighter.x, fighter.z, enemy.x, enemy.z)) continue; // behind a wall: not a target
       nearest = distance;
       best = direction;
     }
@@ -560,6 +563,7 @@ export class World implements EffectContext {
       const fromX = p.x;
       const fromZ = p.z;
 
+      if (alive) this.applySpeedCurve(p);
       if (alive) {
         // The last step stops exactly at max range, so a shot never reaches past its geometry.
         const distance = Math.min(p.speed * dtS, p.range - p.travelled);
@@ -597,7 +601,10 @@ export class World implements EffectContext {
         if (blocked || p.travelled >= p.range - RANGE_EPSILON_M) alive = this.turnBack(p);
       }
 
-      if (!alive) this.projectiles.splice(i, 1);
+      if (!alive) {
+        this.projectiles.splice(i, 1);
+        p.hooks.onEnd?.(this, p);
+      }
     }
   }
 
@@ -616,14 +623,17 @@ export class World implements EffectContext {
     }
     const { homing } = p.geometry;
     if (!homing) return true;
+    const halfFov = homing.fovDeg === undefined ? Math.PI : rad(homing.fovDeg) / 2;
     let target: Fighter | undefined;
     let best = homing.seekRangeM;
     for (const enemy of this.enemiesOf(p.ownerId)) {
       const distance = Math.hypot(enemy.x - p.x, enemy.z - p.z);
-      if (distance <= best) {
-        best = distance;
-        target = enemy;
-      }
+      if (distance > best) continue;
+      // It only chases what it can see: in front of it, not behind an obstacle.
+      if (Math.abs(wrapAngle(angleTo(p.x, p.z, enemy.x, enemy.z) - p.angle)) > halfFov) continue;
+      if (!this.lineOfSight(p.x, p.z, enemy.x, enemy.z)) continue;
+      best = distance;
+      target = enemy;
     }
     if (target) p.angle = turnToward(p.angle, angleTo(p.x, p.z, target.x, target.z), rad(homing.turnRateDeg) * dtS);
     return true;
@@ -635,9 +645,37 @@ export class World implements EffectContext {
     if (p.returning || returnSpeedMps === undefined) return false;
     p.returning = true;
     p.speed = returnSpeedMps;
+    p.turnedAtM = p.travelled;
     p.range = Infinity;
     p.hit.clear(); // the return pass can hit the same enemy again
     return true;
+  }
+
+  /**
+   * Boomerang feel (`geometry.turnMinSpeedPct`): fast out of the hand, braking to almost nothing at max range,
+   * then speeding up on the way home. Speed = top * sqrt(share of the way left / done): position over time is
+   * an upside-down parabola, like a real throw.
+   */
+  private applySpeedCurve(p: Projectile): void {
+    const { turnMinSpeedPct: min, rangeM, speedMps, returnSpeedMps } = p.geometry;
+    if (min === undefined) return;
+    if (!p.returning) {
+      p.speed = speedMps * Math.max(min, Math.sqrt(Math.max(0, 1 - p.travelled / rangeM)));
+    } else if (returnSpeedMps !== undefined) {
+      const back = (p.travelled - p.turnedAtM) / Math.max(rangeM, 0.001);
+      p.speed = returnSpeedMps * Math.max(min, Math.sqrt(Math.min(1, back)));
+    }
+  }
+
+  /** Nothing solid (an obstacle or a placed wall) between two points: a shot from a to b would get through. */
+  lineOfSight(ax: number, az: number, bx: number, bz: number): boolean {
+    const { obstacles } = this.data.event.arena;
+    for (const shape of obstacles) {
+      if (segmentSegmentDistance(ax, az, bx, bz, shape.x, shape.z, shape.toX ?? shape.x, shape.toZ ?? shape.z) < shape.radiusM) return false;
+    }
+    return !this.traps.some(
+      ({ wall }) => wall !== null && segmentSegmentDistance(ax, az, bx, bz, wall.ax, wall.az, wall.bx, wall.bz) < wall.halfThickness,
+    );
   }
 
   /** A projectile path from (fromX, fromZ) to its position crosses a wall. */
@@ -816,6 +854,7 @@ export class World implements EffectContext {
       radius: geometry.radiusM,
       range: geometry.rangeM,
       travelled: 0,
+      turnedAtM: 0,
       dmg: fire.dmg,
       geometry,
       volley,

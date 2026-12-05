@@ -9,10 +9,12 @@ import { dataDir, loadData } from './data';
 import { lanCandidates } from './lan';
 import { recognizerScorer } from './scorer';
 import { ScreenWatch } from './screenWatch';
+import { processAlive } from './parentWatch';
 
 /** `--exit-with-screen`: stop when no screen has been connected for this long. */
 const SCREEN_GONE_MS = 10_000;
 const SCREEN_CHECK_MS = 500;
+const PARENT_CHECK_MS = 1000;
 
 const args = parseServerArgs(process.argv.slice(2));
 
@@ -92,6 +94,13 @@ try {
       onGone: () => void shutdown(`no screen connected for ${SCREEN_GONE_MS / 1000} s`),
     });
     setInterval(() => watch.check(), SCREEN_CHECK_MS);
+  }
+  const { parentPid } = args;
+  if (parentPid !== undefined) {
+    // The Godot screen that started this server is gone (closed, stopped in the editor, crashed): stop now.
+    setInterval(() => {
+      if (!processAlive(parentPid)) void shutdown(`the screen process ${parentPid} is gone`);
+    }, PARENT_CHECK_MS);
   }
 } catch (error) {
   // Fail loudly: a half-started booth server is worse than none.

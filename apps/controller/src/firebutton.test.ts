@@ -91,7 +91,7 @@ describe('FireButton', () => {
     expect(nub.style.transform).toBe('translate(-50%, -50%)');
   });
 
-  it('aim: sends a change at once, at most one per 50 ms, never loses the last angle, keeps alive when still', () => {
+  it('aim: sends a change at once, at most one per 25 ms, never loses the last angle, keeps alive when still', () => {
     const { sent, pointer } = rig();
     pointer('pointerdown', 100, 100);
     vi.advanceTimersByTime(200);
@@ -101,7 +101,7 @@ describe('FireButton', () => {
     pointer('pointermove', 100, 160);
     pointer('pointermove', 40, 100);
     expect(sent).toEqual(['down', 'aim 0']); // throttled
-    vi.advanceTimersByTime(45);
+    vi.advanceTimersByTime(20);
     expect(sent).toEqual(['down', 'aim 0', 'aim 180']); // trailing: the newest angle
     sent.length = 0;
     vi.advanceTimersByTime(300); // thumb still

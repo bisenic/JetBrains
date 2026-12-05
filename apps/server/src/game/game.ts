@@ -506,6 +506,7 @@ export class Game {
       shapes: [fighter.character.base, fighter.character.boost],
       fizzleBelow: scoring.difficulties[difficulty].fizzleBelow,
       otherShapeCap: scoring.otherShapeCap,
+      ease: scoring.ease,
       localScore,
     });
     this.world.load(member.id, glyph, target, score, fizzle);
@@ -524,6 +525,7 @@ export class Game {
       shapes: [character.base, character.boost],
       fizzleBelow: scoring.difficulties[difficulty].fizzleBelow,
       otherShapeCap: scoring.otherShapeCap,
+      ease: scoring.ease,
       localScore: 0,
     });
     this.out.toPhone(member.id, 'practiceResult', { shape: character.base, score });

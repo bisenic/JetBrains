@@ -99,6 +99,10 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
 | **STACK** | 1 charge. Draw again to stack up to `maxStack`. | Shows `xN`. One tap = one charge. | `λ x3` |
 | **BURST** | N projectiles at once (an ammo clip). | Ammo strip empties per shot. Hold = auto-fire. | `>>` → 2 × `>` |
 
+- **Ammo per drawing (playtest switch):** `event.drawing.ammoMultiplier` multiplies the numbers in the table
+  below. At `3` (the current booth setting) one STACK drawing gives 3 charges and holds up to 3× its max,
+  and one BURST drawing gives a 3× clip. Set it to `1` for the original, draw-more pacing.
+- **Auto-aim and homing never target an enemy behind an obstacle or a placed wall.**
 - Loaded attacks form a **FIFO queue** per player, capped at `maxLoaded` per character.
   A boost shape and the base shape can sit in the queue together.
 - Every attack does **some damage + one bonus effect**. Each effect must be understandable after seeing it once.
@@ -122,7 +126,7 @@ HP 100 · speed 1.0 · maxLoaded 3
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `λ` **Lambda Boomerang** | 2 / T2 | STACK ×3 | 12–20 per pass | Flies to max range and **comes back to Kodee**, hitting on the way out **and** back. On the return pass it pulls the enemy ~1 m toward Kodee. |
+| Base | `λ` **Lambda Boomerang** | 2 / T2 | STACK ×3 | 12–20 per pass | Thrown fast, **brakes** toward max range, then **speeds up** on the way back to Kodee (an upside-down parabola), hitting on the way out **and** back. On the return pass it pulls the enemy ~1 m toward Kodee. |
 | Boost | `?.` **Safe Call** | 2 / T3 | STACK ×1 | 16–28 | Boomerang. If it hits, Kodee gets a **shield** that absorbs the next hit (3 s). |
 
 3D morph: purple `λ` spinning flat like a boomerang, with a trail.
@@ -144,7 +148,7 @@ HP 150 · speed 0.8 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `&` **Borrow** | 1 / T2 | STACK ×2 | 14–22 | **Steals one loaded charge or shot** from the hit enemy into Ferris's queue. If the enemy had none, it is slowed by 30% for 1.5 s. |
+| Base | `&` **Borrow Bomb** | 1 / T2 | STACK ×2 | 20–30 | A **slow thrown bomb** (8 m/s, half the speed of most shots). It **explodes** where it stops: on a hit, at max range (10 m) or against an obstacle, and every enemy within 2.2 m takes the full damage. Easy to dodge, so it is best into a crowd. |
 | Boost | `?` **Try Operator** | 2 / T3 | STACK ×1 | 0 + reflect | For 2 s, the **next projectile that hits Ferris is reflected** back to its owner at full damage. |
 
 3D morph: orange `&` becomes a snapping crab claw.
@@ -166,7 +170,7 @@ HP 90 · speed 1.05 · maxLoaded 3
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy, then poisons it for 2 dmg/s over 3 s. |
+| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy it can **see**: inside a 100° view around its heading and not behind an obstacle. Then poisons it for 2 dmg/s over 3 s. |
 | Boost | `@` **Decorator Trap** | 1 / T3* | STACK ×1 | 25 | Places a **coiled snake trap** on the ground (6 s). The first enemy to step on it is bitten and **rooted** for 1 s. |
 
 \* `@` is one stroke but complex, so it counts as T3.

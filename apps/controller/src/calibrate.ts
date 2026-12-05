@@ -217,6 +217,7 @@ function rescore(): void {
   const options = {
     fizzleBelow: info.scoring.difficulties[info.difficulty].fizzleBelow,
     otherShapeCap: info.scoring.otherShapeCap,
+    ease: info.scoring.ease,
   };
   const glyph = currentGlyph();
   const characterShapes = characterOf(selected)?.shapes ?? [selected];

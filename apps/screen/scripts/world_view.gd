@@ -12,7 +12,12 @@ const MAX_BUFFER: int = 30
 const TELEPORT_M: float = 3.0
 const PROJECTILE_Y: float = 1.0
 const PROJECTILE_SIZE: float = 0.9
+## A thrown bomb (`&`) flies in an arc this high at mid-range. Decoration only: the server simulates it flat.
+const BOMB_ARC_M: float = 2.2
 const MAX_GLYPHS: int = 400
+## The aim indicator follows the NEWEST snapshot, not the delayed interpolation (a thumb must see its aim at
+## once; the line still starts at the interpolated fighter). This smooths the 20 Hz steps: per second rate.
+const AIM_FOLLOW_HZ: float = 30.0
 
 var camera_basis: Basis = Basis.IDENTITY
 ## PlayerId -> display name (from `lobby`).
@@ -35,6 +40,7 @@ var _projectiles: Dictionary = {}   ## projectile id -> Node3D
 var _pickups: Dictionary = {}       ## pickup id -> Node3D
 var _traps: Dictionary = {}         ## trap id -> Node3D
 var _enemies: Dictionary = {}       ## enemy id -> EnemyView
+var _aim_shown: Dictionary = {}     ## PlayerId -> smoothed aim angle on screen (absent = not aiming)
 
 
 # --- input from Net ------------------------------------------------------------------
@@ -154,18 +160,19 @@ func _process(delta: float) -> void:
 
 	time_left_ms = lerpf(float(s0["timeLeft"]), float(s1["timeLeft"]), alpha)
 	current_players = s0["players"]
-	_render_players(s0["players"], s1["players"], alpha, delta)
+	_render_players(s0["players"], s1["players"], (_buffer.back() as Dictionary)["players"], alpha, delta)
 	_render_projectiles(s0["projectiles"], s1["projectiles"], alpha, delta)
 	_render_static(_pickups, s0["pickups"], _make_pickup)
 	_render_static(_traps, s0["traps"], _make_trap)
 	_render_enemies(s0["enemies"], s1["enemies"], alpha)
 
 
-func _render_players(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: float) -> void:
+func _render_players(p0s: Dictionary, p1s: Dictionary, newest: Dictionary, alpha: float, delta: float) -> void:
 	for id: String in _players.keys():
 		if not p0s.has(id):
 			(_players[id] as Node).queue_free()
 			_players.erase(id)
+			_aim_shown.erase(id)
 	for id: String in p0s:
 		var a: Dictionary = p0s[id]
 		var b: Dictionary = p1s.get(id, a)
@@ -206,12 +213,16 @@ func _render_players(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: floa
 				})
 		view.apply(pos, rot, hp, float(a.get("maxHp", 100.0)), str(a.get("state", Protocol.STATE_ALIVE)), loaded, delta)
 
-		var has_aim: bool = a.has("aim") and a.get("aim") != null
+		var n: Dictionary = newest.get(id, b)
+		var has_aim: bool = n.has("aim") and n.get("aim") != null
 		var aim_angle: float = 0.0
 		if has_aim:
-			aim_angle = float(a["aim"])
-			if b.has("aim") and b.get("aim") != null:
-				aim_angle = lerp_angle(aim_angle, float(b["aim"]), alpha)
+			var target: float = float(n["aim"])
+			# A new aim snaps; a moving one glides toward the newest angle.
+			aim_angle = target if not _aim_shown.has(id) else lerp_angle(float(_aim_shown[id]), target, 1.0 - exp(-AIM_FOLLOW_HZ * delta))
+			_aim_shown[id] = aim_angle
+		else:
+			_aim_shown.erase(id)
 		# The indicator is the next attack's real geometry. Unknown next attack = nothing to draw.
 		var aim_shape: Dictionary = Config.aim_shape(next_shape) if next_shape != "" else {}
 		view.update_aim(has_aim and str(a.get("state", "")) != Protocol.STATE_DEAD, aim_angle, aim_shape, delta)
@@ -256,6 +267,7 @@ func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: 
 		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), PROJECTILE_Y, float(a.get("z", 0.0)))
 		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), PROJECTILE_Y, float(b.get("z", 0.0)))
 		node.position = pa.lerp(pb, alpha) if pa.distance_to(pb) < TELEPORT_M else pb
+		node.position.y += _arc_height(node, str(a.get("shape", "")))
 		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
 		# Face the flight direction: in the camera plane (always readable), the glyph's right side
 		# points where the projectile is going on screen.
@@ -264,6 +276,21 @@ func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: 
 		var grow: float = minf(1.0, float(node.get_meta("age", 0.0)) / 0.08)
 		node.set_meta("age", float(node.get_meta("age", 0.0)) + delta)
 		node.basis = (camera_basis * Basis(Vector3.BACK, phi)).scaled(Vector3.ONE * PROJECTILE_SIZE * maxf(grow, 0.2))
+
+
+## Height of a bomb's throw arc over the ground path: 0 at the hand, BOMB_ARC_M halfway, 0 where it lands.
+## Other projectiles fly flat (0).
+func _arc_height(node: Node3D, shape: String) -> float:
+	if Config.blast_radius(shape) <= 0.0:
+		return 0.0
+	var reach: float = Config.projectile_range(shape)
+	if reach <= 0.0:
+		return 0.0
+	if not node.has_meta("start"):
+		node.set_meta("start", Vector2(node.position.x, node.position.z))
+	var start: Vector2 = node.get_meta("start")
+	var t: float = clampf(start.distance_to(Vector2(node.position.x, node.position.z)) / reach, 0.0, 1.0)
+	return BOMB_ARC_M * sin(PI * t)
 
 
 func _make_projectile(p: Dictionary) -> Node3D:

@@ -14,13 +14,14 @@
   "scoring": {
     "perfectBonus": 0.1,
     "otherShapeCap": 50,
+    "ease": 0.7,
     "difficulties": {
       "kids": { "fizzleBelow": 25, "perfectAt": 90 },
       "normal": { "fizzleBelow": 40, "perfectAt": 95 },
       "hard": { "fizzleBelow": 50, "perfectAt": 97 }
     }
   },
-  "drawing": { "minBoxPct": 0.15, "maxStrokes": 3, "pointsPerStroke": 32, "autoSubmitMs": 350, "nextStrokeWaitMs": 1000 },
+  "drawing": { "minBoxPct": 0.15, "maxStrokes": 3, "pointsPerStroke": 32, "autoSubmitMs": 350, "nextStrokeWaitMs": 1000, "ammoMultiplier": 3 },
   "fire": { "holdMs": 160, "tapMs": 140, "aimDeadZonePx": 18, "aimDeadZonePct": 0.07, "aimTimeoutMs": 300, "bufferMs": 350, "autoAimConeDeg": 360 },
   "aim": { "opacity": 0.12, "fadeMs": 100, "dashM": 0.25, "gapM": 0.2, "centreWidthM": 0.05, "centreOpacity": 0.3, "coneTickOpacity": 0.2 },
   "arena": {
