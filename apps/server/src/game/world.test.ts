@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { touchesShape } from './math';
 import { GLYPH, LANE_Z, aimed, data, makeWorld, place, run, tap } from './testkit';
 
 const { attacks, event } = data;
@@ -158,15 +159,15 @@ describe('firing', () => {
 
   it('an aimed BURST empties the whole clip in the locked direction', () => {
     const { world } = makeWorld();
-    const leo = place(world, 'l', 'leo', 0, LANE_Z, 0);
+    const leo = place(world, 'l', 'leo', 6, LANE_Z, 0);
     world.load('l', GLYPH, 'ushr', 80, false);
     world.load('l', GLYPH, 'shr', 80, false);
-    aimed(world, 'l', Math.PI / 2);
-    world.setInput('l', 1, 0); // moving must not bend the clip
+    aimed(world, 'l', Math.PI);
+    world.setInput('l', 0, -1); // moving must not bend the clip
     run(world, attacks.ushr.intervalMs * attacks.ushr.charges);
     const clip = world.projectiles.filter((p) => p.shape === 'ushr');
     expect(clip).toHaveLength(3);
-    for (const p of clip) expect(p.angle).toBeCloseTo(Math.PI / 2);
+    for (const p of clip) expect(p.angle).toBeCloseTo(Math.PI);
     expect(leo.loaded.map((e) => [e.shape, e.shots.length])).toEqual([['shr', 2]]); // next clip untouched
   });
 
@@ -208,8 +209,8 @@ describe('projectiles, damage and KO', () => {
     expect(world.projectiles).toHaveLength(0);
 
     const blocked = makeWorld();
-    place(blocked.world, 'l', 'leo', 1, 0, 0); // obstacle at (5, 0)
-    place(blocked.world, 'hidden', 'py', 8, 0);
+    place(blocked.world, 'l', 'leo', 2, -1.5, 0); // rock at (6, -1.5)
+    place(blocked.world, 'hidden', 'py', 8.5, -1.5);
     blocked.world.load('l', GLYPH, 'shr', 80, false);
     aimed(blocked.world, 'l', 0);
     run(blocked.world, 1000);
@@ -289,7 +290,7 @@ describe('movement', () => {
     const kodee = place(world, 'k', 'kodee', 0, LANE_Z);
     world.setInput('k', 0, -1);
     run(world, 3000);
-    expect(Math.hypot(kodee.x, kodee.z)).toBeCloseTo(event.arena.radiusM - event.arena.playerRadiusM);
+    expect(kodee.z).toBeCloseTo(-(event.arena.halfDepthM - event.arena.playerRadiusM));
 
     const obstacle = event.arena.obstacles[0]!;
     const leo = place(world, 'l', 'leo', obstacle.x - 3, obstacle.z);
@@ -305,9 +306,46 @@ describe('movement', () => {
     const characters = ['kodee', 'leo', 'py', 'ferris'] as const;
     const fighters = ids.map((id, i) => world.addFighter({ id, name: id, color: '#fff', character: data.characters[characters[i]!] }));
     for (const f of fighters) {
-      expect(Math.hypot(f.x, f.z)).toBeLessThan(event.arena.radiusM);
-      for (const o of event.arena.obstacles) expect(Math.hypot(f.x - o.x, f.z - o.z)).toBeGreaterThan(o.radiusM);
+      expect(Math.abs(f.x)).toBeLessThan(event.arena.halfWidthM);
+      expect(Math.abs(f.z)).toBeLessThan(event.arena.halfDepthM);
+      for (const shape of [...event.arena.obstacles, ...event.arena.water]) {
+        expect(touchesShape(shape, f.x, f.z, event.arena.playerRadiusM)).toBe(false);
+      }
       for (const other of fighters) if (other !== f) expect(Math.hypot(f.x - other.x, f.z - other.z)).toBeGreaterThan(3);
     }
+  });
+});
+
+describe('arena shapes', () => {
+  it('a wall is a rounded bar: it blocks along its whole length and shots stop at it', () => {
+    const wall = event.arena.obstacles.find((o) => o.kind === 'wall' && o.toX === o.x)!; // runs along z
+    const midZ = (wall.z + (wall.toZ ?? wall.z)) / 2;
+    const { world } = makeWorld();
+    const leo = place(world, 'l', 'leo', wall.x - 3, midZ);
+    const target = place(world, 't', 'py', wall.x + 2, midZ);
+    world.setInput('l', 1, 0);
+    run(world, 2000);
+    expect(leo.x).toBeCloseTo(wall.x - wall.radiusM - event.arena.playerRadiusM);
+    world.setInput('l', 0, 0);
+    world.load('l', GLYPH, 'shr', 80, false);
+    aimed(world, 'l', 0);
+    run(world, 1000);
+    expect(target.hp).toBe(data.characters.py.hp);
+  });
+
+  it('water stops feet but not shots', () => {
+    const pond = event.arena.water[0]!;
+    const { world } = makeWorld();
+    const leo = place(world, 'l', 'leo', pond.x - 4, pond.z);
+    const target = place(world, 't', 'py', pond.x + 2.5, pond.z);
+    world.setInput('l', 1, 0);
+    run(world, 600);
+    world.setInput('l', 0, 0);
+    expect(touchesShape(pond, leo.x, leo.z, event.arena.playerRadiusM - 1e-6)).toBe(false);
+    expect(leo.x).toBeLessThan(pond.x);
+    world.load('l', GLYPH, 'shr', 80, false);
+    aimed(world, 'l', 0);
+    run(world, 1000);
+    expect(target.hp).toBeLessThan(data.characters.py.hp);
   });
 });

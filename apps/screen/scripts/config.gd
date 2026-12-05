@@ -34,7 +34,7 @@ const FALLBACK_EVENT: Dictionary = {
 	"eventName": "Syntax Brawl",
 	"aim": { "lengthM": 3.0, "widthM": 0.05, "opacity": 0.3, "fadeMs": 100.0, "dashM": 0.25, "gapM": 0.2,
 		"coneTickLengthM": 1.2, "coneTickOpacity": 0.2 },
-	"arena": { "radiusM": 12.0, "playerRadiusM": 0.5, "obstacles": [] },
+	"arena": { "halfWidthM": 15.0, "halfDepthM": 12.5, "playerRadiusM": 0.5, "obstacles": [], "water": [] },
 }
 
 
@@ -155,8 +155,13 @@ func arena() -> Dictionary:
 	return a if a is Dictionary else {}
 
 
-func arena_radius() -> float:
-	return float(arena().get("radiusM", 12.0))
+## The arena is a rectangle centred on the origin: x in +-half_width, z in +-half_depth.
+func arena_half_width() -> float:
+	return float(arena().get("halfWidthM", 15.0))
+
+
+func arena_half_depth() -> float:
+	return float(arena().get("halfDepthM", 12.5))
 
 
 func player_radius() -> float:
@@ -166,6 +171,12 @@ func player_radius() -> float:
 func obstacles() -> Array:
 	var o: Variant = arena().get("obstacles", [])
 	return o if o is Array else []
+
+
+## Ponds: they stop feet, shots fly over.
+func water() -> Array:
+	var w: Variant = arena().get("water", [])
+	return w if w is Array else []
 
 
 func aim() -> Dictionary:

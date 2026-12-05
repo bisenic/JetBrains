@@ -136,7 +136,7 @@ describe('lobby and phases', () => {
     t.join('Ada');
     const state = t.game.screenState();
     expect(state.map(([event]) => event)).toEqual(['config', 'phase', 'lobby']);
-    expect(state[0]?.[1]).toEqual({ eventName: data.event.eventName, joinUrl: 'http://booth', arena: 'default' });
+    expect(state[0]?.[1]).toEqual({ eventName: data.event.eventName, joinUrl: 'http://booth', arena: data.event.arena.name });
     expect(state[2]?.[1]).toMatchObject({ players: [{ id: 'p1', name: 'Ada' }] });
   });
 });

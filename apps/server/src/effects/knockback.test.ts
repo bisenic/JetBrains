@@ -18,8 +18,8 @@ describe('effect: knockback (Leo shifts)', () => {
 
   it('>>> stuns when the target is pushed into the arena wall', () => {
     const { world, fx } = makeWorld();
-    place(world, 'leo', 'leo', 5);
-    const target = place(world, 'target', 'py', 8); // the wall is ~0.3 m behind it
+    place(world, 'leo', 'leo', 11);
+    const target = place(world, 'target', 'py', 14); // the arena edge is 0.5 m behind it
     world.load('leo', GLYPH, 'ushr', 80, false);
     tap(world, 'leo');
     run(world, 300);

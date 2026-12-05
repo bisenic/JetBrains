@@ -24,7 +24,7 @@ describe('effect: boomerang (Kodee lambda)', () => {
 
   it('turns back at an obstacle instead of disappearing', () => {
     const { world } = makeWorld();
-    place(world, 'kodee', 'kodee', 1, 0); // facing the obstacle at (5, 0)
+    place(world, 'kodee', 'kodee', 2, -1.5); // facing the rock at (6, -1.5)
     world.load('kodee', GLYPH, 'lambda', 80, false);
     tap(world, 'kodee');
     run(world, 300);

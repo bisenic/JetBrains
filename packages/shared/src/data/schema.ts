@@ -136,6 +136,19 @@ const difficultySchema = z
   .refine((d) => d.fizzleBelow < d.perfectAt, 'fizzleBelow must be < perfectAt');
 export type DifficultyConfig = z.infer<typeof difficultySchema>;
 
+/**
+ * A round blob at (x, z), or, with `toX`/`toZ`, a rounded bar from (x, z) to (toX, toZ). Either way the shape
+ * is everything within `radiusM` of that point or line, so walls can run at any angle and have no corners.
+ */
+const arenaShape = z.strictObject({
+  x: z.number(),
+  z: z.number(),
+  radiusM: z.number().positive(),
+  toX: z.number().optional(),
+  toZ: z.number().optional(),
+});
+export type ArenaShape = z.infer<typeof arenaShape>;
+
 export const eventSchema = z.strictObject({
   eventName: text,
   adminPin: z.string().regex(/^\d{4,8}$/, 'expected 4-8 digits'),
@@ -193,11 +206,16 @@ export const eventSchema = z.strictObject({
   }),
   arena: z.strictObject({
     name: text,
-    radiusM: z.number().positive(),
+    /** The arena is a rectangle centred on the origin: x in +-halfWidthM, z in +-halfDepthM. */
+    halfWidthM: z.number().positive(),
+    halfDepthM: z.number().positive(),
     /** Speed of a character with `speed: 1.0`. */
     moveSpeedMps: z.number().positive(),
     playerRadiusM: z.number().positive(),
-    obstacles: z.array(z.strictObject({ x: z.number(), z: z.number(), radiusM: z.number().positive() })),
+    /** Solid: block movement and projectiles. `kind` only tells the screen what to draw. */
+    obstacles: z.array(arenaShape.extend({ kind: z.enum(['rock', 'hill', 'wall']) })),
+    /** Blocks movement only: shots fly over it. */
+    water: z.array(arenaShape),
   }),
 });
 export type EventConfig = z.infer<typeof eventSchema>;

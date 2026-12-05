@@ -32,6 +32,26 @@ export function segmentPointDistance(ax: number, az: number, bx: number, bz: num
 }
 
 /** The point of segment a-b closest to p. */
+/** A round blob, or a rounded bar when `toX`/`toZ` are set (see `arenaShape` in the data schema). */
+export interface Shape {
+  x: number;
+  z: number;
+  radiusM: number;
+  toX?: number | undefined;
+  toZ?: number | undefined;
+}
+
+/** The point of the shape's centre line nearest to (px, pz). */
+export function closestOnShape(shape: Shape, px: number, pz: number): { x: number; z: number } {
+  return closestOnSegment(shape.x, shape.z, shape.toX ?? shape.x, shape.toZ ?? shape.z, px, pz);
+}
+
+/** True when a circle of `radius` at (px, pz) overlaps the shape. */
+export function touchesShape(shape: Shape, px: number, pz: number, radius: number): boolean {
+  const near = closestOnShape(shape, px, pz);
+  return Math.hypot(px - near.x, pz - near.z) < shape.radiusM + radius;
+}
+
 export function closestOnSegment(
   ax: number,
   az: number,

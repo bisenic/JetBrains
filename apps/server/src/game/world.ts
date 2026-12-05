@@ -23,6 +23,8 @@ import {
   segmentPointDistance,
   segmentSegmentDistance,
   wrapAngle,
+  closestOnShape,
+  touchesShape,
 } from './math';
 import type {
   EffectContext,
@@ -36,7 +38,7 @@ import type {
   Trap,
 } from './types';
 
-/** Bugs walk in from the arena edge. */
+/** Bugs walk in from the arena edge: this share of the way from the centre to the edge. */
 const NPC_SPAWN_RING = 0.95;
 
 export interface WorldEvents {
@@ -352,8 +354,12 @@ export class World implements EffectContext {
     const radius = this.radiusOf(fighter);
     if (fighter.npc) {
       const angle = this.rng() * Math.PI * 2;
-      fighter.x = Math.cos(angle) * arena.radiusM * NPC_SPAWN_RING;
-      fighter.z = Math.sin(angle) * arena.radiusM * NPC_SPAWN_RING;
+      // A point on the rectangle's outline, pulled in a little.
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const reach = Math.min(arena.halfWidthM / Math.abs(cos || 1e-9), arena.halfDepthM / Math.abs(sin || 1e-9));
+      fighter.x = cos * reach * NPC_SPAWN_RING;
+      fighter.z = sin * reach * NPC_SPAWN_RING;
       fighter.rot = angleTo(fighter.x, fighter.z, 0, 0);
       this.resolve(fighter);
       return;
@@ -363,9 +369,9 @@ export class World implements EffectContext {
     const base = this.rng() * Math.PI * 2;
     for (let i = 0; i < SPAWN_CANDIDATES; i += 1) {
       const angle = base + (i / SPAWN_CANDIDATES) * Math.PI * 2;
-      const x = Math.cos(angle) * arena.radiusM * SPAWN_RING;
-      const z = Math.sin(angle) * arena.radiusM * SPAWN_RING;
-      if (arena.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radiusM + radius)) continue;
+      const x = Math.cos(angle) * arena.halfWidthM * SPAWN_RING;
+      const z = Math.sin(angle) * arena.halfDepthM * SPAWN_RING;
+      if ([...arena.obstacles, ...arena.water].some((shape) => touchesShape(shape, x, z, radius))) continue;
       // Far from the people who can hurt you; teammates do not count.
       let nearest = Infinity;
       for (const other of this.enemiesOf(fighter.id)) nearest = Math.min(nearest, Math.hypot(other.x - x, other.z - z));
@@ -407,18 +413,20 @@ export class World implements EffectContext {
     const { arena } = this.data.event;
     const radius = this.radiusOf(fighter);
     let blocked = false;
-    for (const obstacle of arena.obstacles) {
-      const dx = fighter.x - obstacle.x;
-      const dz = fighter.z - obstacle.z;
+    // Water stops feet the same way rock does; only shots tell them apart.
+    for (const shape of [...arena.obstacles, ...arena.water]) {
+      const near = closestOnShape(shape, fighter.x, fighter.z);
+      const dx = fighter.x - near.x;
+      const dz = fighter.z - near.z;
       const distance = Math.hypot(dx, dz);
-      const min = obstacle.radiusM + radius;
+      const min = shape.radiusM + radius;
       if (distance >= min) continue;
       blocked = true;
       if (distance === 0) {
-        fighter.x = obstacle.x + min;
+        fighter.x = near.x + min;
       } else {
-        fighter.x = obstacle.x + (dx / distance) * min;
-        fighter.z = obstacle.z + (dz / distance) * min;
+        fighter.x = near.x + (dx / distance) * min;
+        fighter.z = near.z + (dz / distance) * min;
       }
     }
     for (const trap of this.traps) {
@@ -436,12 +444,15 @@ export class World implements EffectContext {
       fighter.x = near.x + nx * min;
       fighter.z = near.z + nz * min;
     }
-    const limit = arena.radiusM - radius;
-    const fromCentre = Math.hypot(fighter.x, fighter.z);
-    if (fromCentre > limit) {
+    const limitX = arena.halfWidthM - radius;
+    const limitZ = arena.halfDepthM - radius;
+    if (Math.abs(fighter.x) > limitX) {
       blocked = true;
-      fighter.x *= limit / fromCentre;
-      fighter.z *= limit / fromCentre;
+      fighter.x = Math.sign(fighter.x) * limitX;
+    }
+    if (Math.abs(fighter.z) > limitZ) {
+      blocked = true;
+      fighter.z = Math.sign(fighter.z) * limitZ;
     }
     return blocked;
   }
@@ -546,8 +557,9 @@ export class World implements EffectContext {
         // A returning boomerang flies home through obstacles so it can never get stuck.
         const blocked =
           !p.returning &&
-          (Math.hypot(p.x, p.z) > arena.radiusM ||
-            arena.obstacles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radiusM + p.radius) ||
+          (Math.abs(p.x) > arena.halfWidthM ||
+            Math.abs(p.z) > arena.halfDepthM ||
+            arena.obstacles.some((shape) => touchesShape(shape, p.x, p.z, p.radius)) ||
             this.hitsWall(fromX, fromZ, p));
         if (blocked || p.travelled >= p.range) alive = p.hooks.onExpire?.(this, p) === 'keep';
       }

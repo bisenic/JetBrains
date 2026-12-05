@@ -68,7 +68,8 @@ function brawl(world: World, seed: number, teams: boolean, bugs = 0) {
       expect(Number.isFinite(fighter.x) && Number.isFinite(fighter.z) && Number.isFinite(fighter.hp)).toBe(true);
       expect(fighter.hp).toBeGreaterThanOrEqual(0);
       expect(fighter.hp).toBeLessThanOrEqual(fighter.maxHp);
-      expect(Math.hypot(fighter.x, fighter.z)).toBeLessThanOrEqual(data.event.arena.radiusM + 1e-6);
+      expect(Math.abs(fighter.x)).toBeLessThanOrEqual(data.event.arena.halfWidthM + 1e-6);
+      expect(Math.abs(fighter.z)).toBeLessThanOrEqual(data.event.arena.halfDepthM + 1e-6);
       if (!fighter.npc) JSON.stringify(world.me(fighter));
     }
   }

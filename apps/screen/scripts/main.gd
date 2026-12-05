@@ -151,10 +151,10 @@ func _process(delta: float) -> void:
 func _build_environment() -> void:
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.02, 0.015, 0.05)
+	env.background_color = Color("#2f5d3a")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.45, 0.4, 0.7)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(0.85, 0.92, 1.0)
+	env.ambient_light_energy = 0.5
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
 	env.glow_intensity = 0.7

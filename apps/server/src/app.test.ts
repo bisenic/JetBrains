@@ -79,7 +79,7 @@ describe('server skeleton', () => {
     const { port, joinUrl } = await start();
 
     const screen = client('screen', port);
-    expect(await screen.next()).toEqual({ t: 'config', d: { eventName: data.event.eventName, joinUrl, arena: 'default' } });
+    expect(await screen.next()).toEqual({ t: 'config', d: { eventName: data.event.eventName, joinUrl, arena: data.event.arena.name } });
     expect(await screen.next()).toEqual({ t: 'phase', d: { phase: 'attract', endsAt: 0 } });
     expect(await screen.next()).toEqual({ t: 'lobby', d: { players: [] } });
 

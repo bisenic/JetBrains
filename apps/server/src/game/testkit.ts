@@ -10,7 +10,7 @@ export const data: GameData = loadData();
 export const GLYPH: Glyph = { strokes: [[0, 0, 255, 255]] };
 export const STEP_MS = 50;
 /** A line across the arena that is clear of every obstacle in data/event.json. */
-export const LANE_Z = -8;
+export const LANE_Z = -9;
 
 export function makeWorld(seed = 1) {
   const fx: FxPayload[] = [];
