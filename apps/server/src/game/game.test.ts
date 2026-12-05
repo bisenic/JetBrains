@@ -1,0 +1,307 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DISCONNECT_GRACE_MS,
+  type MePayload,
+  type Phase,
+  type ServerToPhone,
+  type ServerToScreen,
+  type Snapshot,
+} from '@sb/shared';
+import { Game, TICK_MS } from './game';
+import { mulberry32 } from './math';
+import { GLYPH, data } from './testkit';
+
+type PhoneMsg = { [K in keyof ServerToPhone]: { to: string; t: K; d: ServerToPhone[K] } }[keyof ServerToPhone];
+type ScreenMsg = { [K in keyof ServerToScreen]: { t: K; d: ServerToScreen[K] } }[keyof ServerToScreen];
+
+const { timings, roundSeconds } = data.event;
+
+/** A game with a fake clock and recorded outgoing messages. */
+function setup(seed = 3) {
+  const phone: PhoneMsg[] = [];
+  const screen: ScreenMsg[] = [];
+  let now = 1_000_000;
+  const game = new Game({
+    data,
+    joinUrl: () => 'http://booth',
+    rng: mulberry32(seed),
+    out: {
+      toPhone: (to, t, d) => void phone.push({ to, t, d } as PhoneMsg),
+      toScreens: (t, d) => void screen.push({ t, d } as ScreenMsg),
+    },
+  });
+  const api = {
+    game,
+    phone,
+    screen,
+    now: () => now,
+    join: (name: string, token?: string) => game.join({ name, token }, now, () => undefined),
+    tick(ms = TICK_MS) {
+      for (let elapsed = 0; elapsed < ms; elapsed += TICK_MS) {
+        now += TICK_MS;
+        game.tick(now);
+      }
+    },
+    send: <K extends Parameters<Game['onPhone']>[1]>(id: string, event: K, payload: Parameters<typeof game.onPhone<K>>[2]) =>
+      game.onPhone(id, event, payload, now),
+    last<K extends keyof ServerToPhone>(to: string, t: K): ServerToPhone[K] | undefined {
+      const found = phone.findLast((m) => m.to === to && m.t === t);
+      return found?.d as ServerToPhone[K] | undefined;
+    },
+    lastSnapshot: (): Snapshot | undefined => screen.findLast((m) => m.t === 'snapshot')?.d as Snapshot | undefined,
+    phases: (): Phase[] => screen.filter((m) => m.t === 'phase').map((m) => (m.d as { phase: Phase }).phase),
+    /** Join two players and pick characters so a round is running. */
+    startRound() {
+      const a = api.join('Ada');
+      const b = api.join('Bob');
+      api.tick();
+      for (const member of [a, b]) {
+        const offer = api.last(member.id, 'offer')?.characters ?? [];
+        const free = offer.find((c) => c !== a.character && c !== b.character);
+        if (free) api.send(member.id, 'pickCharacter', { id: free });
+      }
+      api.tick();
+      return { a, b };
+    },
+  };
+  return api;
+}
+
+describe('lobby and phases', () => {
+  it('one player waits in attract; a second one starts the pick (vote skipped with one mode)', () => {
+    const t = setup();
+    const ada = t.join('Ada');
+    expect(t.phone.filter((m) => m.to === ada.id).map((m) => m.t)).toEqual(['welcome', 'phase']);
+    t.tick(2000);
+    expect(t.game.phase).toBe('attract');
+
+    const bob = t.join('Bob');
+    t.tick();
+    expect(t.game.phase).toBe('pick');
+    expect(t.game.mode).toBe('deathmatch');
+    for (const member of [ada, bob]) {
+      const offer = t.last(member.id, 'offer')?.characters ?? [];
+      expect(offer).toHaveLength(3);
+      for (const id of offer) expect(data.event.enabledCharacters).toContain(id);
+    }
+    expect(ada.color).not.toBe(bob.color);
+  });
+
+  it('rejects a character that was not offered or is already taken', () => {
+    const t = setup();
+    const ada = t.join('Ada');
+    const bob = t.join('Bob');
+    t.tick();
+    const adaOffer = t.last(ada.id, 'offer')!.characters;
+    const notOffered = data.event.enabledCharacters.find((c) => !adaOffer.includes(c))!;
+    t.send(ada.id, 'pickCharacter', { id: notOffered });
+    expect(ada.character).toBeUndefined();
+
+    t.send(ada.id, 'pickCharacter', { id: adaOffer[0]! });
+    expect(ada.character).toBe(adaOffer[0]);
+    // Bob asks for the same one: refused, and his current offer never contains it.
+    t.send(bob.id, 'pickCharacter', { id: adaOffer[0]! });
+    expect(bob.character).toBeUndefined();
+    expect(t.last(bob.id, 'offer')!.characters).not.toContain(adaOffer[0]);
+  });
+
+  it('auto-picks after the pick timer and starts the round with unique characters', () => {
+    const t = setup();
+    const ada = t.join('Ada');
+    const bob = t.join('Bob');
+    t.tick(timings.pickMs + 100);
+    expect(t.game.phase).toBe('playing');
+    expect(ada.character).toBeDefined();
+    expect(bob.character).toBeDefined();
+    expect(ada.character).not.toBe(bob.character);
+    expect(t.game.world?.fighters.size).toBe(2);
+  });
+
+  it('starts as soon as everyone picked, without waiting for the timer', () => {
+    const t = setup();
+    t.startRound();
+    expect(t.game.phase).toBe('playing');
+    expect(t.game.phaseEndsAt - t.now()).toBeGreaterThan(roundSeconds * 1000 - 200);
+  });
+
+  it('tells the screen everything it needs on connect', () => {
+    const t = setup();
+    t.join('Ada');
+    const state = t.game.screenState();
+    expect(state.map(([event]) => event)).toEqual(['config', 'phase', 'lobby']);
+    expect(state[0]?.[1]).toEqual({ eventName: data.event.eventName, joinUrl: 'http://booth', arena: 'default' });
+    expect(state[2]?.[1]).toMatchObject({ players: [{ id: 'p1', name: 'Ada' }] });
+  });
+});
+
+describe('a full round with two bots', () => {
+  it('plays 120 s of deathmatch, ends with results and a tip, then loops', () => {
+    const t = setup();
+    const { a, b } = t.startRound();
+    const me = new Map<string, MePayload>();
+    let ticks = 0;
+
+    while (t.game.phase === 'playing') {
+      t.tick();
+      ticks += 1;
+      const snapshot = t.lastSnapshot();
+      if (!snapshot) continue;
+      for (const [self, other] of [[a, b], [b, a]] as const) {
+        const latest = t.last(self.id, 'me');
+        if (latest) me.set(self.id, latest);
+        const mine = snapshot.players.find((p) => p.id === self.id);
+        const theirs = snapshot.players.find((p) => p.id === other.id);
+        if (!mine || !theirs) continue;
+        // Bot: walk toward the enemy but keep 3 m away, draw when empty, tap FIRE twice a second.
+        const dx = theirs.x - mine.x;
+        const dz = theirs.z - mine.z;
+        const distance = Math.hypot(dx, dz) || 1;
+        const forward = distance > 3 ? 1 : 0.01;
+        t.send(self.id, 'input', { x: (dx / distance) * forward, y: (dz / distance) * forward });
+        if (ticks % 12 === 0 && (me.get(self.id)?.loaded.length ?? 0) === 0) {
+          t.send(self.id, 'draw', { glyph: GLYPH, localScore: 60 + ((ticks * 7) % 41) });
+        }
+        if (ticks % 10 === 5) {
+          t.send(self.id, 'fireDown', {});
+          t.send(self.id, 'fireUp', {});
+        }
+      }
+    }
+
+    // The round ran for its full length at 20 Hz.
+    expect(ticks).toBe((roundSeconds * 1000) / TICK_MS);
+    const snapshots = t.screen.filter((m) => m.t === 'snapshot');
+    expect(snapshots.length).toBe(ticks);
+    expect((snapshots[0]?.d as Snapshot).timeLeft).toBeGreaterThan((roundSeconds - 1) * 1000);
+    expect((snapshots.at(-1)?.d as Snapshot).timeLeft).toBe(0);
+
+    // Things actually happened.
+    const fx = t.screen.filter((m) => m.t === 'fx').map((m) => (m.d as { type: string }).type);
+    expect(fx.filter((type) => type === 'hit').length).toBeGreaterThan(10);
+    expect(fx).toContain('ko');
+    expect(t.screen.filter((m) => m.t === 'glyph').length).toBeGreaterThan(10);
+    expect(t.phone.filter((m) => m.t === 'drawResult').length).toBeGreaterThan(10);
+    // `me` is throttled to 10/s per phone.
+    expect(t.phone.filter((m) => m.t === 'me' && m.to === a.id).length).toBeLessThanOrEqual(ticks / 2);
+
+    // Results for the screen and for each phone.
+    expect(t.game.phase).toBe('results');
+    const ranking = (t.screen.findLast((m) => m.t === 'roundEnd')?.d as ServerToScreen['roundEnd']).ranking;
+    expect(ranking.map((r) => r.id).sort()).toEqual([a.id, b.id]);
+    expect(ranking[0]!.kos).toBeGreaterThanOrEqual(ranking[1]!.kos);
+    expect(ranking[0]!.kos + ranking[1]!.kos).toBeGreaterThan(0);
+    const winner = t.last(ranking[0]!.id, 'roundEnd')!;
+    expect(winner).toMatchObject({ rank: 1, kos: ranking[0]!.kos });
+    expect(winner.bestScore).toBeGreaterThanOrEqual(60);
+    expect(winner.tip).toMatch(/ \/ /); // "Win shortcut / Mac shortcut"
+    expect(t.last(ranking[1]!.id, 'roundEnd')?.rank).toBe(2);
+
+    // results -> tip -> (vote skipped) -> pick again, with fresh characters.
+    t.tick(timings.resultsMs);
+    expect(t.game.phase).toBe('tip');
+    t.tick(timings.tipMs);
+    expect(t.game.phase).toBe('pick');
+    expect(t.game.world).toBeNull();
+    expect(a.character).toBeUndefined();
+    expect(t.phases()).toEqual(['pick', 'playing', 'results', 'tip', 'attract', 'pick']);
+  });
+});
+
+describe('joining, leaving, coming back', () => {
+  it('a token resumes the same player in the middle of a round', () => {
+    const t = setup();
+    const { a } = t.startRound();
+    t.send(a.id, 'draw', { glyph: GLYPH, localScore: 90 });
+    t.game.leave(a.id, t.now());
+    t.tick(5000); // phone locked for 5 s
+    expect(t.game.world?.fighter(a.id)).toBeDefined();
+
+    const before = t.phone.length;
+    const back = t.join('Ada', a.token);
+    expect(back).toBe(a);
+    t.tick(100);
+    const sent = t.phone.slice(before).filter((m) => m.to === a.id);
+    expect(sent.map((m) => m.t).slice(0, 2)).toEqual(['welcome', 'phase']);
+    expect(sent.find((m) => m.t === 'welcome')?.d).toMatchObject({ id: a.id, token: a.token, color: a.color });
+    const me = sent.find((m) => m.t === 'me')?.d as MePayload;
+    expect(me.loaded).toHaveLength(1); // still holding the attack drawn before the drop
+  });
+
+  it('removes a player who stays away longer than the grace period', () => {
+    const t = setup();
+    const { a, b } = t.startRound();
+    t.game.leave(a.id, t.now());
+    t.tick(DISCONNECT_GRACE_MS - 1000);
+    expect(t.game.members.has(a.id)).toBe(true);
+    t.tick(2000);
+    expect(t.game.members.has(a.id)).toBe(false);
+    expect(t.game.world?.fighter(a.id)).toBeUndefined();
+    expect(t.game.world?.fighter(b.id)).toBeDefined();
+    const lobby = t.screen.findLast((m) => m.t === 'lobby')?.d as ServerToScreen['lobby'];
+    expect(lobby.players.map((p) => p.id)).toEqual([b.id]);
+    // The old token is gone: joining with it makes a new player.
+    expect(t.join('Ada', a.token).id).not.toBe(a.id);
+  });
+
+  it('a late joiner picks a free character and spawns shielded', () => {
+    const t = setup();
+    const { a, b } = t.startRound();
+    t.tick(3000);
+    const cy = t.join('Cy');
+    const offer = t.last(cy.id, 'offer')!.characters;
+    expect(offer.length).toBeGreaterThan(0);
+    expect(offer).not.toContain(a.character);
+    expect(offer).not.toContain(b.character);
+    t.send(cy.id, 'pickCharacter', { id: offer[0]! });
+    t.tick();
+    expect(t.lastSnapshot()?.players.find((p) => p.id === cy.id)).toMatchObject({ character: offer[0], state: 'shielded' });
+  });
+
+  it('a late joiner who does not pick gets a character automatically', () => {
+    const t = setup();
+    t.startRound();
+    const cy = t.join('Cy');
+    t.tick(timings.pickMs + 100);
+    expect(cy.character).toBeDefined();
+    expect(t.game.world?.fighter(cy.id)).toBeDefined();
+  });
+
+  it('queues players when every enabled character is taken', () => {
+    const t = setup();
+    t.startRound();
+    const extras = data.event.enabledCharacters.slice(2).map((_, i) => t.join(`Extra ${i}`));
+    t.tick(timings.pickMs + 100);
+    expect(t.game.world?.fighters.size).toBe(Math.min(data.event.enabledCharacters.length, data.event.maxPlayers));
+    const late = t.join('Late');
+    expect(late.playing).toBe(false);
+    expect(t.last(late.id, 'queue')).toMatchObject({ position: 1 });
+    expect(t.last(late.id, 'queue')!.startsAt).toBeGreaterThan(t.now());
+    expect(extras.every((m) => m.playing)).toBe(true);
+  });
+
+  it('goes back to attract when players leave during the pick', () => {
+    const t = setup();
+    const ada = t.join('Ada');
+    t.join('Bob');
+    t.tick();
+    expect(t.game.phase).toBe('pick');
+    t.game.leave(ada.id, t.now());
+    t.tick(timings.pickMs + 100);
+    expect(t.game.phase).toBe('attract');
+    expect(t.game.world).toBeNull();
+  });
+
+  it('ignores game input outside a round and from unknown players', () => {
+    const t = setup();
+    const ada = t.join('Ada');
+    t.send(ada.id, 'draw', { glyph: GLYPH, localScore: 90 });
+    t.send(ada.id, 'fireDown', {});
+    t.send(ada.id, 'fireUp', { angle: 1 });
+    t.send(ada.id, 'input', { x: 1, y: 0 });
+    t.send(ada.id, 'vote', { mode: 'deathmatch' });
+    t.send('p999', 'input', { x: 1, y: 0 });
+    t.tick(500);
+    expect(t.phone.some((m) => m.t === 'drawResult')).toBe(false);
+    expect(t.game.phase).toBe('attract');
+  });
+});

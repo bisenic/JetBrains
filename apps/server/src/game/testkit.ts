@@ -1,0 +1,50 @@
+import type { CharacterId, FxPayload, GameData, Glyph, ServerToScreen } from '@sb/shared';
+import { loadData } from '../data';
+import { mulberry32 } from './math';
+import type { Fighter } from './types';
+import { World } from './world';
+
+/** Test helpers. Not used by the server itself. */
+
+export const data: GameData = loadData();
+export const GLYPH: Glyph = { strokes: [[0, 0, 255, 255]] };
+export const STEP_MS = 50;
+/** A line across the arena that is clear of every obstacle in data/event.json. */
+export const LANE_Z = -8;
+
+export function makeWorld(seed = 1) {
+  const fx: FxPayload[] = [];
+  const glyphs: ServerToScreen['glyph'][] = [];
+  const world = new World({
+    data,
+    now: 1000,
+    rng: mulberry32(seed),
+    events: { fx: (payload) => fx.push(payload), glyph: (payload) => glyphs.push(payload) },
+  });
+  return { world, fx, glyphs };
+}
+
+/** Add a fighter at an exact spot, facing `rot`, without the spawn shield. */
+export function place(world: World, id: string, character: CharacterId, x: number, z = LANE_Z, rot = 0): Fighter {
+  const fighter = world.addFighter({ id, name: id, color: '#ffffff', character: data.characters[character] });
+  fighter.x = x;
+  fighter.z = z;
+  fighter.rot = rot;
+  fighter.shieldUntil = 0;
+  return fighter;
+}
+
+export function run(world: World, ms: number): void {
+  for (let elapsed = 0; elapsed < ms; elapsed += STEP_MS) world.step(STEP_MS);
+}
+
+export function tap(world: World, id: string): void {
+  world.fireDown(id);
+  world.fireUp(id);
+}
+
+export function aimed(world: World, id: string, angle: number): void {
+  world.fireDown(id);
+  world.aim(id, angle);
+  world.fireUp(id, angle);
+}

@@ -7,7 +7,9 @@ import QRCode from 'qrcode';
 import type { GameData } from '@sb/shared';
 import { Hub, type HubOptions } from './hub';
 import { lanAddress } from './lan';
-import { registerLobby } from './lobby';
+import { bindGame } from './game/bind';
+import type { Game } from './game/game';
+import type { Scorer } from './scorer';
 
 /** Vite dev server ports (see apps/controller and apps/admin vite.config.ts). */
 export const DEV_CONTROLLER_PORT = 5173;
@@ -16,6 +18,9 @@ export const DEV_ADMIN_PORT = 5174;
 export interface AppOptions extends HubOptions {
   /** Validated data/*.json (see `loadData`). */
   data: GameData;
+  /** Seeded in tests. */
+  rng?: () => number;
+  scorer?: Scorer;
   /** 0 = any free port (tests). */
   port: number;
   /** Dev: the Vite dev servers serve the pages and proxy `/ws` here. */
@@ -27,6 +32,7 @@ export interface AppOptions extends HubOptions {
 export interface App {
   readonly server: Server;
   readonly hub: Hub;
+  readonly game: Game;
   readonly port: number;
   /** What the QR code points to. */
   readonly joinUrl: string;
@@ -73,8 +79,7 @@ export async function startApp(options: AppOptions): Promise<App> {
   }
 
   hub.attach(server);
-  const { event } = options.data;
-  registerLobby(hub, { eventName: event.eventName, arena: event.arena.name, joinUrl });
+  const bound = bindGame(hub, { data: options.data, joinUrl, rng: options.rng, scorer: options.scorer });
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -84,12 +89,14 @@ export async function startApp(options: AppOptions): Promise<App> {
   return {
     server,
     hub,
+    game: bound.game,
     port: port(),
     joinUrl: joinUrl(),
     adminUrl: adminUrl(),
     screenUrl: `ws://${host}:${port()}/ws?role=screen`,
     close: () =>
       new Promise<void>((resolve) => {
+        bound.stop();
         hub.close();
         server.close(() => resolve());
       }),
