@@ -7,6 +7,9 @@ function score(name: string, address: string): number {
   if (!VIRTUAL.test(name)) points += 4;
   if (/^192\.168\./.test(address)) points += 2;
   else if (/^10\./.test(address) || /^172\.(1[6-9]|2\d|3[01])\./.test(address)) points += 1;
+  // The laptop's own hotspot (Windows Mobile Hotspot, macOS Internet Sharing) beats the venue Wi-Fi:
+  // phones on it reach the laptop directly.
+  if (/^192\.168\.(137|2)\.1$/.test(address)) points += 1;
   if (/^169\.254\./.test(address)) points -= 8; // link-local: no DHCP, phones cannot reach it
   return points;
 }

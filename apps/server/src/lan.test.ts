@@ -20,6 +20,13 @@ describe('lanAddress', () => {
     expect(address).toBe('192.168.15.69');
   });
 
+  it("prefers the laptop's own hotspot over the venue Wi-Fi, whatever the order", () => {
+    const wifi = { 'Wi-Fi': [ipv4('192.168.15.69')] };
+    const hotspot = { 'Local Area Connection* 10': [ipv4('192.168.137.1')] };
+    expect(lanAddress({}, { ...wifi, ...hotspot })).toBe('192.168.137.1');
+    expect(lanAddress({}, { ...hotspot, ...wifi })).toBe('192.168.137.1');
+  });
+
   it('skips link-local addresses when a routable one exists', () => {
     expect(lanAddress({}, { Ethernet: [ipv4('169.254.10.2')], en0: [ipv4('10.0.0.7')] })).toBe('10.0.0.7');
   });
