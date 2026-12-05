@@ -72,7 +72,7 @@ function bot(name, pickLast) {
   setInterval(() => {
     send('fireDown', {});
     send('fireUp', {});
-  }, 500);
+  }, 1000); // one tap per second: slow enough for a human to test against
 }
 
 bot('Bot A', false);
