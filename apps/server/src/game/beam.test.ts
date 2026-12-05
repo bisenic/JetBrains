@@ -55,8 +55,23 @@ describe('laser (Idea !): geometry beam', () => {
 
   it('stops at an obstacle: nothing behind a rock is hit', () => {
     const { world } = makeWorld();
-    const rock = data.event.arena.obstacles.find((o) => o.kind === 'rock' && o.x === -6);
-    if (!rock) throw new Error('data/event.json: expected the rock at x = -6');
+    // Any round rock with a free lane along x: 4 m in front of it for Idea, 1 m behind it for the hidden target.
+    const obstacles = data.event.arena.obstacles;
+    const laneIsFree = (rock: (typeof obstacles)[number]): boolean =>
+      obstacles.every((o) => {
+        if (o === rock) return true;
+        const fromX = rock.x - 4;
+        const toX = rock.x + rock.radiusM + 1;
+        for (let i = 0; i <= 20; i += 1) {
+          const ox = o.x + (((o.toX ?? o.x) - o.x) * i) / 20;
+          const oz = o.z + (((o.toZ ?? o.z) - o.z) * i) / 20;
+          const dx = ox - Math.min(Math.max(ox, fromX), toX);
+          if (Math.hypot(dx, oz - rock.z) < o.radiusM + 1) return false;
+        }
+        return true;
+      });
+    const rock = obstacles.find((o) => o.kind === 'rock' && o.toX === undefined && laneIsFree(o));
+    if (!rock) throw new Error('data/event.json: expected a round rock with a free lane along x');
     place(world, 'idea', 'idea', rock.x - 4, rock.z);
     const hidden = place(world, 'hidden', 'kodee', rock.x + rock.radiusM + 1, rock.z);
     world.load('idea', GLYPH, 'bang', 80, false);
