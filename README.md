@@ -12,12 +12,20 @@ Built with **JetBrains Air** in WebStorm. See [`docs/AIR_LOG.md`](docs/AIR_LOG.m
 - 🤖 Agent tasks: [`docs/TASKS.md`](docs/TASKS.md) · rules: [`AGENTS.md`](AGENTS.md)
 - 🛠 Setup + Air + `/orchestrate`: [`docs/SETUP.md`](docs/SETUP.md)
 
-## Run (once T0 lands)
+## Run
+
+Needs Node 22+ and pnpm (`npm i -g pnpm`).
 
 ```bash
 pnpm i
-pnpm start   # prints the LAN URL + QR; then start the Godot screen build (apps/screen) on the big display
+pnpm dev           # server :3000 + controller :5173 + admin :5174/admin/ with hot reload; prints the LAN URL + QR
+pnpm screen:echo   # fake big screen: logs every message the server sends (until the Godot screen is ready)
+pnpm start         # build + serve everything on :3000; then start the Godot screen (apps/screen) on the big display
+pnpm typecheck && pnpm test
 ```
+
+Phones must be on the same Wi-Fi as the laptop. If the printed address is wrong (VPN, several adapters),
+set `SB_HOST=<laptop ip>` before starting. The first run may show a firewall prompt for Node: allow it.
 
 Booth staff: double-click `start.command` (macOS) or `start.bat` (Windows). The operator panel is at `/admin`.
 
