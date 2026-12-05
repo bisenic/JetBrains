@@ -22,31 +22,42 @@ export class FireButton {
   private timer: ReturnType<typeof setInterval> | undefined;
   /** False = grey (nothing loaded or blinded). A disabled button ignores new touches. */
   enabled = false;
+  private silentCancel = false;
 
   constructor(
     private readonly button: HTMLElement,
     private readonly nub: HTMLElement,
     private readonly deadZonePx: number,
     private readonly callbacks: FireCallbacks,
+    /** True when the front attack is STACK: an aborted press then sends nothing. */
+    private readonly cancelIsSilent: () => boolean,
   ) {
     button.addEventListener('pointerdown', (event) => this.down(event));
     button.addEventListener('pointermove', (event) => this.move(event));
     button.addEventListener('pointerup', (event) => this.up(event, true));
-    button.addEventListener('pointercancel', (event) => this.up(event, false));
+    button.addEventListener('pointercancel', (event) => {
+      if (event.pointerId === this.pointerId) this.cancel();
+    });
   }
 
-  /** Finish any press without firing (screen hidden, phase change). */
+  /**
+   * Abort a press (screen hidden, view change, pointercancel). The protocol has no cancel message and EVERY
+   * `fireUp` fires a shot on the server (a tap fires one unless a hold shot was already used), so:
+   * STACK stays silent (the server just keeps waiting; the next fireDown resets it), while BURST must still
+   * send `fireUp` or the server would auto-fire until it arrives.
+   */
   cancel(): void {
     if (this.pointerId === null) return;
     this.pointerId = null;
     this.end();
-    this.callbacks.fireUp();
+    if (!this.silentCancel) this.callbacks.fireUp();
   }
 
   private down(event: PointerEvent): void {
     if (!this.enabled || this.pointerId !== null) return;
     event.preventDefault();
     this.pointerId = event.pointerId;
+    this.silentCancel = this.cancelIsSilent(); // decided now: `me` may be gone by the time the press is aborted
     this.button.setPointerCapture(event.pointerId);
     this.startX = event.clientX;
     this.startY = event.clientY;

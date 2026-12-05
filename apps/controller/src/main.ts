@@ -132,7 +132,7 @@ const fire = new FireButton(fireEl, el('fire-nub'), event.fire.aimDeadZonePx, {
   fireDown: () => send(Ev.fireDown, {}),
   aim: (angle) => send(Ev.aim, { angle }),
   fireUp: (angle) => send(Ev.fireUp, angle === undefined ? {} : { angle }),
-});
+}, () => me?.loaded[0]?.kind !== 'burst');
 
 const pad = new DrawPad(el<HTMLCanvasElement>('pad'), {
   maxStrokes: event.drawing.maxStrokes,
@@ -220,7 +220,9 @@ function updateFire(): void {
   const blinded = me?.blindedUntil !== undefined && me.blindedUntil > serverNow();
   const ready = view === 'play' && Boolean(front) && !blinded;
   fire.enabled = ready;
-  fireEl.disabled = !ready;
+  // Never set the disabled attribute: a disabled button can lose pointerup, leaving a press stuck.
+  fireEl.classList.toggle('off', !ready);
+  fireEl.setAttribute('aria-disabled', String(!ready));
   el('fire-label').textContent = front && front.kind === 'stack' ? `x${front.charges}` : 'FIRE';
   el('fire-ammo').textContent = front && front.kind === 'burst' ? ammoStrip(front.charges, front.maxCharges) : '';
 }

@@ -376,7 +376,7 @@ input {
   padding: 0;
   margin: auto;
 }
-.fire:disabled {
+.fire.off {
   background: #3a3a48;
   border-color: rgba(255, 255, 255, 0.08);
   color: #777788;
