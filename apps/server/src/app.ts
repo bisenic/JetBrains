@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import type { GameData } from '@sb/shared';
 import { Hub, type HubOptions } from './hub';
 import { lanAddress } from './lan';
+import { registerCalibrate } from './calibrate';
 import { bindGame } from './game/bind';
 import type { Game } from './game/game';
 import type { Scorer } from './scorer';
@@ -65,6 +66,7 @@ export async function startApp(options: AppOptions): Promise<App> {
   });
 
   if (dev) {
+    registerCalibrate(web, options.data); // /calibrate page API (T2): writes data/templates, dev only
     web.get('/', (_req, res) => {
       res.type('text').send(`Syntax Brawl server (dev).\nController: ${joinUrl()}\nAdmin: ${adminUrl()}\n`);
     });

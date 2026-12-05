@@ -1,0 +1,226 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { loadGameData, loadTemplates } from '../node';
+import { decodeGlyph, encodeGlyph, type Stroke } from '../glyph';
+import { SHAPE_IDS, type Glyph, type ShapeId } from '../protocol';
+import { checkDrawing, createRecognizer, distanceToScore, isTooSmall, type ScoreOptions } from './index';
+import { cloudMatch, makeCloud } from './qpoint';
+import { HAND_DRAWN, place, seededRandom, SYNTHETIC_SHAPES, syntheticTemplates, vary } from './synthetic';
+
+const DATA_DIR = fileURLToPath(new URL('../../../../data', import.meta.url));
+const event = loadGameData(DATA_DIR).event;
+const normal: ScoreOptions = {
+  fizzleBelow: event.scoring.difficulties.normal.fizzleBelow,
+  otherShapeCap: event.scoring.otherShapeCap,
+};
+
+const templates = syntheticTemplates(1, 5);
+const recognizer = createRecognizer(templates);
+/** Fresh hand-drawn variants, never seen as templates. */
+const candidates = syntheticTemplates(2, 10);
+
+/** Score against one shape only (no "closer to another shape" cap). */
+const scoreAlone = (glyph: Glyph, shape: ShapeId): number => recognizer.score(glyph, shape, [shape], normal).score;
+
+/** Template copy moved and resized on the canvas, re-encoded the way the phone does it. */
+const moved = (glyph: Glyph, size: number, x: number, y: number): Glyph =>
+  encodeGlyph(place(decodeGlyph(glyph), size, x, y));
+
+describe('$Q cloud', () => {
+  it('has exactly n points, centred on the origin', () => {
+    const cloud = makeCloud(SYNTHETIC_SHAPES.bang, 32, 0.2);
+    expect(cloud?.n).toBe(32);
+    const mean = (values: Float64Array): number => values.reduce((a, b) => a + b, 0) / values.length;
+    expect(mean(cloud?.xs ?? new Float64Array())).toBeCloseTo(0, 9);
+    expect(mean(cloud?.ys ?? new Float64Array())).toBeCloseTo(0, 9);
+  });
+
+  it('keeps a dot: `!` is not `|`', () => {
+    const bang = makeCloud(SYNTHETIC_SHAPES.bang, 32, 0.2);
+    const bar = makeCloud([SYNTHETIC_SHAPES.bang[0] as Stroke], 32, 0.2);
+    if (!bang || !bar) throw new Error('no cloud');
+    expect(cloudMatch(bang, bang)).toBe(0);
+    expect(cloudMatch(bang, bar)).toBeGreaterThan(0.5); // without the dot points it would be ~0
+  });
+
+  it('is zero for the same cloud and ignores stroke order and direction', () => {
+    const a = makeCloud(SYNTHETIC_SHAPES.lambda, 32, 0.2);
+    const b = makeCloud([...SYNTHETIC_SHAPES.lambda].reverse().map((s) => [...s].reverse()), 32, 0.2);
+    if (!a || !b) throw new Error('no cloud');
+    expect(cloudMatch(a, a)).toBe(0);
+    expect(cloudMatch(a, b)).toBeLessThan(0.05);
+  });
+
+  it('returns null when there is nothing to match', () => {
+    expect(makeCloud([], 32, 0.2)).toBeNull();
+    expect(makeCloud([[{ x: 1, y: 1 }]], 32, 0.2)).toBeNull();
+  });
+});
+
+describe('distanceToScore', () => {
+  it('is 100 when close, 0 when far, and falls in between', () => {
+    expect(distanceToScore(0)).toBe(100);
+    expect(distanceToScore(10)).toBe(0);
+    expect(distanceToScore(Number.NaN)).toBe(0);
+    const mid = distanceToScore(0.075);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(100);
+    expect(distanceToScore(0.06)).toBeGreaterThan(distanceToScore(0.08));
+  });
+});
+
+describe('recognizer: synthetic templates', () => {
+  it.each(SHAPE_IDS)('%s: translated and scaled copies of a template score > 90', (shape) => {
+    for (const sample of templates[shape]) {
+      for (const [size, x, y] of [
+        [120, 0, 0],
+        [400, 300, 50],
+        [60, 900, 700],
+      ] as const) {
+        expect(scoreAlone(moved(sample, size, x, y), shape)).toBeGreaterThan(90);
+      }
+    }
+  });
+
+  it.each(SHAPE_IDS)('%s: drawings of every other shape score < 50', (shape) => {
+    for (const other of SHAPE_IDS) {
+      if (other === shape) continue;
+      for (const glyph of candidates[other]) expect(scoreAlone(glyph, shape), `${other} as ${shape}`).toBeLessThan(50);
+    }
+  });
+
+  it.each(SHAPE_IDS)('%s: new hand-drawn variants are recognized', (shape) => {
+    const scores = candidates[shape].map((glyph) => scoreAlone(glyph, shape));
+    const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
+    expect(mean).toBeGreaterThan(75);
+    expect(scores.filter((score) => score >= normal.fizzleBelow).length).toBeGreaterThanOrEqual(scores.length - 1);
+  });
+
+  it('is not rotation invariant: `<-` drawn backwards (`->`) does not count', () => {
+    const arrowRight = SYNTHETIC_SHAPES.chan.map((stroke) => stroke.map(({ x, y }) => ({ x: 1 - x, y })));
+    expect(scoreAlone(encodeGlyph(arrowRight), 'chan')).toBeLessThan(normal.fizzleBelow);
+    expect(scoreAlone(encodeGlyph(SYNTHETIC_SHAPES.chan), 'chan')).toBeGreaterThan(90);
+  });
+
+  it('punishes a missing stroke: a lone `|` is a weak `!`', () => {
+    const bar = encodeGlyph([SYNTHETIC_SHAPES.bang[0] as Stroke]);
+    expect(scoreAlone(bar, 'bang')).toBeLessThan(60);
+  });
+
+  it('caps the score when the drawing is closer to the other shape of the same character', () => {
+    // Leo: `>>` (shr) and `>>>` (ushr).
+    const glyph = candidates.ushr[0] as Glyph;
+    const result = recognizer.score(glyph, 'shr', ['shr', 'ushr'], normal);
+    expect(result.score).toBeLessThanOrEqual(normal.otherShapeCap);
+    // A clean `>>` is not capped by `>>>`.
+    const clean = recognizer.score(templates.shr[0] as Glyph, 'shr', ['shr', 'ushr'], normal);
+    expect(clean.score).toBeGreaterThan(90);
+    expect(clean.fizzle).toBe(false);
+  });
+
+  it('fizzles below fizzleBelow', () => {
+    const glyph = candidates.check[0] as Glyph;
+    const result = recognizer.score(glyph, 'tilde', ['tilde', 'at'], normal);
+    expect(result.fizzle).toBe(true);
+    const lenient = recognizer.score(glyph, 'tilde', ['tilde', 'at'], { ...normal, fizzleBelow: 0 });
+    expect(lenient.fizzle).toBe(false);
+  });
+
+  it('rejects too many strokes, a tap, and shapes without templates', () => {
+    const four: Glyph = { strokes: [...(templates.ushr[0] as Glyph).strokes, [0, 0, 255, 255]] };
+    expect(recognizer.score(four, 'ushr', ['ushr'], normal)).toEqual({ score: 0, fizzle: true });
+    const tap: Glyph = { strokes: [[128, 128, 128, 128]] };
+    expect(recognizer.score(tap, 'bang', ['bang'], normal)).toEqual({ score: 0, fizzle: true });
+    const allSame: Glyph = { strokes: [Array.from({ length: 64 }, () => 128)] };
+    expect(recognizer.score(allSame, 'bang', ['bang'], normal)).toEqual({ score: 0, fizzle: true });
+    const empty = createRecognizer({});
+    expect(empty.score(templates.bang[0] as Glyph, 'bang', ['bang'], normal)).toEqual({ score: 0, fizzle: true });
+  });
+
+  it('scores in < 2 ms per call (target + 1 other shape, 5 samples each)', () => {
+    const random = seededRandom(7);
+    const pairs: [ShapeId, ShapeId][] = [
+      ['lambda', 'safe_call'],
+      ['shr', 'ushr'],
+      ['tilde', 'at'],
+      ['amp', 'try'],
+    ];
+    const glyphs = pairs.map(([shape]) => encodeGlyph(vary(SYNTHETIC_SHAPES[shape], random, HAND_DRAWN)));
+    const calls = 400;
+    const start = performance.now();
+    for (let i = 0; i < calls; i += 1) {
+      const k = i % pairs.length;
+      const [shape, other] = pairs[k] as [ShapeId, ShapeId];
+      recognizer.score(glyphs[k] as Glyph, shape, [shape, other], normal);
+    }
+    const perCall = (performance.now() - start) / calls;
+    expect(perCall).toBeLessThan(2);
+  });
+});
+
+describe('recognizer: data/templates', () => {
+  const loaded = loadTemplates(DATA_DIR);
+
+  it('has templates for every shape', () => {
+    for (const shape of SHAPE_IDS) expect(loaded[shape]?.length ?? 0, shape).toBeGreaterThan(0);
+  });
+
+  it('recognizes fresh drawings of every shape against the committed templates', () => {
+    const fromFiles = createRecognizer(loaded);
+    for (const shape of SHAPE_IDS) {
+      const scores = (candidates[shape] ?? []).map((g) => fromFiles.score(g, shape, [shape], normal).score);
+      const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
+      expect(mean, shape).toBeGreaterThan(75);
+    }
+  });
+});
+
+describe('loadTemplates', () => {
+  it('names a broken template file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sb-templates-'));
+    try {
+      mkdirSync(join(dir, 'templates'));
+      writeFileSync(join(dir, 'templates', 'bang.json'), JSON.stringify({ shape: 'check', samples: [] }));
+      writeFileSync(join(dir, 'templates', 'tilde.json'), JSON.stringify({ shape: 'tilde', samples: [{ strokes: [[300]] }] }));
+      expect(() => loadTemplates(dir)).toThrow(/tilde\.json: samples\.0[\s\S]*bang\.json: "shape" is "check"/);
+      writeFileSync(join(dir, 'templates', 'bang.json'), '{ nope');
+      expect(() => loadTemplates(dir)).toThrow(/bang\.json: not valid JSON/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('treats a missing file as "no templates yet"', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sb-templates-'));
+    try {
+      expect(loadTemplates(dir)).toEqual({});
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('checkDrawing / isTooSmall', () => {
+  const canvas = { width: 800, height: 400 };
+  const rules = { minBoxPct: event.drawing.minBoxPct, maxStrokes: event.drawing.maxStrokes };
+  const big = place(SYNTHETIC_SHAPES.lambda, 200, 100, 100);
+  const tiny = place(SYNTHETIC_SHAPES.lambda, 30, 100, 100);
+
+  it('measures the box against the shorter canvas side', () => {
+    expect(isTooSmall(big, canvas, 0.15)).toBe(false);
+    expect(isTooSmall(tiny, canvas, 0.15)).toBe(true); // 30 px < 15% of 400 px
+    expect(isTooSmall([], canvas, 0.15)).toBe(true);
+  });
+
+  it('names the first rule a drawing breaks', () => {
+    expect(checkDrawing(big, canvas, rules)).toBeNull();
+    expect(checkDrawing([], canvas, rules)).toBe('empty');
+    expect(checkDrawing([[], []], canvas, rules)).toBe('empty');
+    expect(checkDrawing([...big, ...big], canvas, rules)).toBe('too_many_strokes');
+    expect(checkDrawing([[{ x: 5, y: 5 }]], canvas, rules)).toBe('too_few_points');
+    expect(checkDrawing(tiny, canvas, rules)).toBe('too_small');
+  });
+});

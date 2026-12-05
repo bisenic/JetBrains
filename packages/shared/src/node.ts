@@ -1,8 +1,11 @@
 // `@sb/shared/node`: file loaders. Node only (server, scripts, tests), never import from a browser app.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DataError, parseGameData } from './data/parse';
 import { DATA_FILES, type GameData, type RawGameData } from './data/schema';
+import { parseTemplates, templateFileName } from './data/templates';
+import { SHAPE_IDS, type ShapeId } from './protocol';
+import type { TemplateSet } from './recognizer';
 
 function readJson(dir: string, file: string, problems: string[]): unknown {
   const path = join(dir, file);
@@ -33,4 +36,19 @@ export function loadGameData(dir: string): GameData {
   }
   if (problems.length > 0) throw new DataError(problems);
   return parseGameData(raw);
+}
+
+/**
+ * Load and validate the shape templates `<dir>/templates/<shape>.json` (`dir` is the data dir). A shape
+ * without a file has no templates (it always fizzles); a broken file throws a `DataError`.
+ */
+export function loadTemplates(dir: string): TemplateSet {
+  const problems: string[] = [];
+  const raw: Partial<Record<ShapeId, unknown>> = {};
+  for (const shape of SHAPE_IDS) {
+    const file = templateFileName(shape);
+    if (existsSync(join(dir, file))) raw[shape] = readJson(dir, file, problems);
+  }
+  if (problems.length > 0) throw new DataError(problems);
+  return parseTemplates(raw);
 }

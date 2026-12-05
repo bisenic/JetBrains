@@ -2,3 +2,4 @@
 // controller should import only the types (from `@sb/shared`) unless it really validates.
 export * from './schema';
 export * from './parse';
+export * from './templates';
