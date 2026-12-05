@@ -1,0 +1,140 @@
+import { decodeGlyph, type Stroke } from '../glyph';
+import { GLYPH_MAX_STROKES, type Glyph, type ShapeId } from '../protocol';
+import { cloudMatch, makeCloud, weightSum, type Cloud } from './qpoint';
+
+export { checkDrawing, isTooSmall, type CanvasSize, type DrawingRejection, type DrawingRules } from './drawing';
+export { formatTemplateFile } from './format';
+
+/**
+ * Shape recognizer: $Q point clouds (see `qpoint.ts`), GAME_DESIGN §4 and §8.
+ * The same module runs on the phone (instant feedback) and on the server (the authoritative score).
+ */
+
+/** Samples per shape, as stored in `data/templates/<shape>.json`. */
+export type TemplateSet = Partial<Record<ShapeId, Glyph[]>>;
+
+export interface ScoreOptions {
+  /** `event.scoring.difficulties[difficulty].fizzleBelow`. */
+  fizzleBelow: number;
+  /** `event.scoring.otherShapeCap`. */
+  otherShapeCap: number;
+}
+
+export interface ScoreResult {
+  /** 0..100 */
+  score: number;
+  fizzle: boolean;
+}
+
+export interface Recognizer {
+  /**
+   * How well `glyph` matches `targetShape`. Capped at `otherShapeCap` when it is closer to another of
+   * `characterShapes`. A glyph with too many strokes, too few points or no templates to compare with
+   * scores 0 and fizzles.
+   */
+  score(glyph: Glyph, targetShape: ShapeId, characterShapes: readonly ShapeId[], options: ScoreOptions): ScoreResult;
+}
+
+/**
+ * How a match distance becomes a score. These tune the recognizer itself, not the game balance (that is
+ * `event.scoring`), so they live here; recalibrate them when the recorded templates change.
+ */
+export interface RecognizerTuning {
+  /** Points per cloud ($Q's default is 32). */
+  points: number;
+  /** A stroke counts as at least this share of the total ink, so a dot keeps a few points. */
+  minStrokeShare: number;
+  /** RMS distance (in drawing sizes) at or below which the score is 100. */
+  perfectDistance: number;
+  /** RMS distance at or above which the score is 0. Linear in between. */
+  zeroDistance: number;
+  /**
+   * Added to the RMS distance per stroke of difference between the drawing and a template. Pure $Q
+   * ignores strokes, which lets a lone `|` pass as `!`. Templates with other stroke counts still match,
+   * so record the variants people really draw (e.g. a one-stroke `$`) with /calibrate.
+   */
+  strokeMismatch: number;
+  /** A glyph with fewer raw points than this is a tap, not a drawing. */
+  minPoints: number;
+}
+
+export const DEFAULT_TUNING: Readonly<RecognizerTuning> = {
+  points: 32,
+  minStrokeShare: 0.2,
+  perfectDistance: 0.03,
+  zeroDistance: 0.12,
+  strokeMismatch: 0.04,
+  minPoints: 8,
+};
+
+/** RMS distance -> 0..100 (whole numbers). */
+export function distanceToScore(distance: number, tuning: Readonly<RecognizerTuning> = DEFAULT_TUNING): number {
+  const { perfectDistance, zeroDistance } = tuning;
+  if (!(distance < zeroDistance)) return 0;
+  if (distance <= perfectDistance) return 100;
+  return Math.round((100 * (zeroDistance - distance)) / (zeroDistance - perfectDistance));
+}
+
+interface Sample {
+  cloud: Cloud;
+  strokes: number;
+}
+
+/** Null when the glyph cannot be scored at all (too many strokes, a tap, every point in one place). */
+function toSample(glyph: Glyph, tuning: Readonly<RecognizerTuning>): Sample | null {
+  if (glyph.strokes.length === 0 || glyph.strokes.length > GLYPH_MAX_STROKES) return null;
+  const strokes: Stroke[] = decodeGlyph(glyph);
+  const points = strokes.reduce((sum, stroke) => sum + stroke.length, 0);
+  if (points < tuning.minPoints) return null;
+  const cloud = makeCloud(strokes, tuning.points, tuning.minStrokeShare);
+  return cloud ? { cloud, strokes: strokes.length } : null;
+}
+
+const REJECTED: ScoreResult = { score: 0, fizzle: true };
+
+export function createRecognizer(templates: TemplateSet, tuning: Partial<RecognizerTuning> = {}): Recognizer {
+  const settings: RecognizerTuning = { ...DEFAULT_TUNING, ...tuning };
+  const weights = weightSum(settings.points);
+  const samples = new Map<ShapeId, Sample[]>();
+  for (const [shape, glyphs] of Object.entries(templates) as [ShapeId, Glyph[] | undefined][]) {
+    const built = (glyphs ?? []).map((glyph) => toSample(glyph, settings)).filter((s): s is Sample => s !== null);
+    if (built.length > 0) samples.set(shape, built);
+  }
+
+  /**
+   * Smallest RMS distance (plus the stroke penalty) from `candidate` to any sample of `shape`, or `limit`
+   * when none is closer. Each $Q match gets the largest raw distance that could still win, so hopeless
+   * samples are abandoned early.
+   */
+  const nearest = (candidate: Sample, shape: ShapeId, limit: number): number => {
+    let best = limit;
+    for (const sample of samples.get(shape) ?? []) {
+      const penalty = settings.strokeMismatch * Math.abs(sample.strokes - candidate.strokes);
+      const room = best - penalty;
+      if (room <= 0) continue;
+      const raw = cloudMatch(candidate.cloud, sample.cloud, room === Infinity ? Infinity : room * room * weights);
+      best = Math.min(best, Math.sqrt(raw / weights) + penalty);
+    }
+    return best;
+  };
+
+  return {
+    score(glyph, targetShape, characterShapes, options) {
+      if (!samples.has(targetShape)) return REJECTED;
+      const candidate = toSample(glyph, settings);
+      if (!candidate) return REJECTED;
+
+      const target = nearest(candidate, targetShape, Infinity);
+      let score = distanceToScore(target, settings);
+      for (const other of characterShapes) {
+        if (other === targetShape) continue;
+        // Only a sample strictly closer than the target matters.
+        if (nearest(candidate, other, target) < target) {
+          score = Math.min(score, options.otherShapeCap);
+          break;
+        }
+      }
+      return { score, fizzle: score < options.fizzleBelow };
+    },
+  };
+}

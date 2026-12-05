@@ -4,3 +4,4 @@ export * from './protocol';
 export * from './client';
 export * from './glyph';
 export type * from './data/schema';
+export * from './recognizer';
