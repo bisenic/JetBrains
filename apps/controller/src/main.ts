@@ -11,6 +11,7 @@ import {
   type PhasePayload,
   type PhoneToServer,
   type ServerToPhone,
+  type ShapeId,
   type Stroke,
 } from '@sb/shared';
 import { attackOf, characterOf, event, modeOf, symbolOf } from './data';
@@ -140,6 +141,8 @@ const padEl = el<HTMLCanvasElement>('pad');
 const pad = new DrawPad(padEl, {
   maxStrokes: event.drawing.maxStrokes,
   autoSubmitMs: event.drawing.autoSubmitMs,
+  nextStrokeWaitMs: event.drawing.nextStrokeWaitMs,
+  expectedStrokes,
   onSubmit: onDrawn,
 });
 
@@ -267,10 +270,20 @@ function practiceBanner(): string {
   return 'Waiting for the next round. Practice below!';
 }
 
-function practiceShape(): string {
+function practiceShapeId(): ShapeId | undefined {
   const id = me?.character ?? picked ?? event.enabledCharacters[0];
-  const base = id ? characterOf(id)?.base : undefined;
+  return id ? characterOf(id)?.base : undefined;
+}
+
+function practiceShape(): string {
+  const base = practiceShapeId();
   return base ? symbolOf(base) : '';
+}
+
+/** Strokes of the shape the player is drawing right now (the practice shape in the queue). */
+function expectedStrokes(): number {
+  const shape = view === 'play' ? me?.targetShape : practiceShapeId();
+  return (shape ? attackOf(shape)?.strokes : undefined) ?? 1;
 }
 
 // ---------------------------------------------------------------------------

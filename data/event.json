@@ -20,7 +20,7 @@
       "hard": { "fizzleBelow": 50, "perfectAt": 97 }
     }
   },
-  "drawing": { "minBoxPct": 0.15, "maxStrokes": 3, "pointsPerStroke": 32, "autoSubmitMs": 350 },
+  "drawing": { "minBoxPct": 0.15, "maxStrokes": 3, "pointsPerStroke": 32, "autoSubmitMs": 350, "nextStrokeWaitMs": 1000 },
   "fire": { "holdMs": 250, "aimDeadZonePx": 18, "aimTimeoutMs": 300, "autoAimConeDeg": 60 },
   "aim": { "lengthM": 3, "widthM": 0.05, "opacity": 0.3, "fadeMs": 100, "dashM": 0.25, "gapM": 0.2, "coneTickLengthM": 1.2, "coneTickOpacity": 0.2 },
   "arena": {

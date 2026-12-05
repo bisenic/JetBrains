@@ -166,8 +166,10 @@ export const eventSchema = z.strictObject({
     minBoxPct: z.number().min(0).max(1),
     maxStrokes: z.number().int().min(1).max(3),
     pointsPerStroke: z.number().int().min(8).max(64),
-    /** The phone submits this long after the last stroke. */
+    /** The phone submits this long after the last stroke, once the target shape's stroke count is reached. */
     autoSubmitMs: ms,
+    /** While the drawing still has fewer strokes than the target shape: wait this long for the next stroke. */
+    nextStrokeWaitMs: ms,
   }),
   fire: z.strictObject({
     /** Finger down longer than this without dragging = hold (BURST auto-fire). */

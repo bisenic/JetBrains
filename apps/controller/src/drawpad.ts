@@ -3,6 +3,10 @@ import { pathLength, type Point, type Stroke } from '@sb/shared';
 export interface DrawPadOptions {
   maxStrokes: number;
   autoSubmitMs: number;
+  /** Used instead of `autoSubmitMs` while the drawing has fewer strokes than `expectedStrokes()`. */
+  nextStrokeWaitMs: number;
+  /** Strokes of the shape the player is drawing now (λ = 2): lifting the finger mid-shape must not submit half of it. */
+  expectedStrokes(): number;
   /** Called with the finished drawing, in canvas CSS pixels (y down). */
   onSubmit(strokes: Stroke[]): void;
 }
@@ -92,7 +96,11 @@ export class DrawPad {
     this.redraw();
     if (this.strokes.length === 0) return;
     if (this.strokes.length >= this.options.maxStrokes) this.submit();
-    else this.timer = setTimeout(() => this.submit(), this.options.autoSubmitMs);
+    else {
+      const unfinished = this.strokes.length < this.options.expectedStrokes();
+      const wait = unfinished ? this.options.nextStrokeWaitMs : this.options.autoSubmitMs;
+      this.timer = setTimeout(() => this.submit(), wait);
+    }
   }
 
   private submit(): void {
