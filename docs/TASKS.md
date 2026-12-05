@@ -4,7 +4,7 @@ Each card = one Air session = one git worktree/branch (`feat/<id>-<slug>`).
 Paste the **Prompt** into the agent. Before finishing, every agent must run `pnpm typecheck && pnpm test`.
 A human reviews the diff in the IDE, comments on lines, and merges to `main`. Then add a line to `docs/AIR_LOG.md`.
 
-Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Model** = recommended.
+Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Model** = recommended (minimum is Opus at medium effort; never Sonnet, Haiku or Junie Lite).
 
 ---
 
@@ -93,7 +93,7 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 
 **Done when:** a Vitest simulation test runs 2 bots through a round. Manual: 2 phones + screen play a round.
 
-### T4: Phone controller · Owner C · Model Opus/Sonnet
+### T4: Phone controller · Owner C · Model Opus
 **Prompt:**
 > Implement `apps/controller` per `docs/GAME_DESIGN.md` §3 and `docs/PROTOCOL.md`. Landscape layout: left joystick
 > (pointer events, multitouch safe), centre drawing canvas (draw anywhere, faint hint of the current target shape in
@@ -130,7 +130,7 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
   Deathmatch needs 2 players: for a one-phone test set `minPlayers` to 1 in `data/modes.json` (do not commit that).
   `pnpm screen:echo` shows what the big screen receives, and `pnpm bots -- --count 2` adds two bot opponents.
 
-### T5: Big screen MVP (Godot 4) · Owner B · Model Opus/Sonnet
+### T5: Big screen MVP (Godot 4) · Owner B · Model Opus
 **Prompt:**
 > Implement the Godot 4 project in `apps/screen` (GDScript) per `docs/GAME_DESIGN.md` §9–§11 and `docs/PROTOCOL.md`.
 > It is a pure renderer: no game logic. A `Net` autoload with `WebSocketPeer` connects to `ws://<host>/ws?role=screen`
@@ -181,7 +181,7 @@ Do not add more neon. Open question: whether the drawn glyphs keep glowing in th
 > `me.blindedUntil`; `✓` heal), and the boost effects of Kodee (`?.` shield), Ferris (`?` reflect), Leo (`>>>`, wall stun)
 > and Py (`@` trap with root). Each effect is one function plus a unit test.
 
-### T7: Pickups · Owner A (delegate) · Model Sonnet
+### T7: Pickups · Owner A (delegate) · Model Opus
 > Pickups per GAME_DESIGN §7: spawning, pickup on overlap, effects (Refactor → the target shape becomes the boost shape
 > for 15 s, Code Completion, Multi-cursor, Ctrl+Z damage undo with a 3 s damage history, Debugger reveal).
 > Send `fx: pickup` with the tip text so the screen shows the real shortcut.
@@ -192,23 +192,23 @@ Do not add more neon. Open question: whether the drawn glyphs keep glowing in th
 > off), Bug Swarm (co-op waves of simple AI bugs, team score). Late join where the mode allows it (2 s spawn shield).
 > Otherwise a queue with position + countdown, and practice mode for queued players.
 
-### T9: Persistence + crash recovery · Owner A (delegate) · Model Sonnet
+### T9: Persistence + crash recovery · Owner A (delegate) · Model Opus
 > Atomic JSON snapshot of players/tokens/leaderboard/stats every 2 s and on round end (`data/runtime/state.json`).
 > Restore on boot. An interrupted round goes back to the lobby without losing players. Test: kill -9 mid-round, restart,
 > and the phones reconnect into the same identity.
 
-### T10: Admin panel · Owner C · Model Sonnet
+### T10: Admin panel · Owner C · Model Opus
 > `apps/admin`: PIN login. Edit `event.json` live (event name, difficulty, round length, enabled modes/characters,
 > prizes). Soft reset / hard reset with confirmation. Live stats (players today, rounds, avg accuracy, top 10),
 > CSV export. A big friendly UI for non-technical staff.
 
-### T11: One-click start + offline · Owner C · Model Sonnet
+### T11: One-click start + offline · Owner C · Model Opus
 > `start.command` (macOS) and `start.bat` (Windows): check Node, install if needed, build once, start the server, wait
 > for it to be ready, then launch the exported Godot screen build (`dist/screen/`) fullscreen. Add the Godot export
 > presets (macOS + Windows) and `pnpm screen:export`. Pick the LAN IP of the active interface (prefer a hotspot interface).
 > Document the hotspot setup in the README (macOS Internet Sharing / Windows Mobile Hotspot). No internet required at runtime.
 
-### T12: Bots + load test · Owner A (delegate) · Model Sonnet
+### T12: Bots + load test · Owner A (delegate) · Model Opus
 > `scripts/bots.ts`: N headless WebSocket clients that join, pick, vote, move randomly, submit template glyphs with noise,
 > and fire. Report the server tick time and the snapshot size. Also use the bots for the attract mode demo on the screen.
 
@@ -226,7 +226,7 @@ Do not add more neon. Open question: whether the drawn glyphs keep glowing in th
 > (snake, boomerang, crab claw, chevrons, lightning, pellets...) in 0.2 s with particles. Impact effect on hit,
 > fade/dissolve at max range, camera shake on big hits, sounds (AudioStreamPlayer3D, GPUParticles3D for the effects).
 
-### T16: Android app + iOS web app · Owner C · Model Sonnet
+### T16: Android app + iOS web app · Owner C · Model Opus
 > Wrap `apps/controller` with **Capacitor** into an Android app (`apps/controller/android`), with the controller
 > bundled inside the APK (a few MB, it uses the system WebView). App-only extras: landscape lock, immersive
 > fullscreen, keep screen awake, haptics on hit/fire, and a first screen that **scans the booth QR** (Capacitor
@@ -237,6 +237,6 @@ Do not add more neon. Open question: whether the drawn glyphs keep glowing in th
 
 **Done when:** the APK installs on a real Android phone, joins via a QR scan, and plays a full round. The iPhone runs the same page from the home screen.
 
-### T15: Booth juice · Owner C · Model Sonnet
+### T15: Booth juice · Owner C · Model Opus
 > Tip cards between rounds from `data/tips.json`, the Hall of Fame wall, an attract-mode loop with bots + a giant QR +
 > the one-line rule "Scan · Draw code · Smash", and an event name banner.

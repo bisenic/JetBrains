@@ -72,6 +72,11 @@ const FX_REFLECT: String = "reflect"
 const FX_HEAL: String = "heal"
 const FX_STUN: String = "stun"
 
+## `snapshot.drops[].type` is an item id (data/items.json) or this.
+const DROP_HEAL_ORB: String = "heal_orb"
+## `snapshot.projectiles[].kind`, present only for a shot that is not a drawing.
+const PROJECTILE_ROCKET: String = "rocket"
+
 ## Glyph coordinates are quantized to 0..255 (y down, like the phone canvas).
 const GLYPH_QUANT_MAX: float = 255.0
 

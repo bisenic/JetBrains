@@ -44,6 +44,9 @@ type ShapeId = 'lambda'|'safe_call'|'chan'|'go'|'amp'|'try'|'shr'|'ushr'
 type AttackKind = 'stack'|'burst';
 type PickupId = 'refactor'|'code_completion'|'multi_cursor'|'ctrl_z'|'debugger';
 type TrapType = 'snake_trap'|'wall';   // Py's @ trap, Grip's wall
+type ItemId = 'knife'|'shield'|'apple'|'clover'|'tent'|'vampire_fangs'|'baseball_bat'
+            |'winged_boots'|'boxing_gloves'|'rocket'|'cardboard_box';   // Bug Swarm drops, data/items.json
+type DropType = ItemId | 'heal_orb';
 
 /** Strokes normalized to 0..1 inside the drawing's own bounding box,
  *  ~32 points per stroke, each coordinate quantized to 0..255. Max 3 strokes. */
@@ -81,11 +84,11 @@ sent as a tap even if the thumb slid. All numbers come from `data/event.json` (`
 | Event | Payload |
 |-------|---------|
 | `welcome` | `{ id: PlayerId, token: string, color: string, serverTime: number }` |
-| `phase` | `{ phase: Phase, endsAt: number, mode?: ModeId }` |
+| `phase` | `{ phase: Phase, endsAt: number, mode?: ModeId }`. `endsAt` 0 = no time limit (a `playing` round of an endless mode: Bug Swarm) |
 | `offer` | `{ characters: CharacterId[] }` (1–3) |
 | `voteStart` | `{ modes: ModeId[], endsAt: number }` |
-| `queue` | `{ position: number, startsAt: number }` |
-| `me` | `{ hp, maxHp, character, targetShape: ShapeId, loaded: LoadedAttack[], blindedUntil?: number, boostUntil?: number }`, sent on change, ≤ 10/s |
+| `queue` | `{ position: number, startsAt: number }`. `startsAt` 0 = unknown (an endless round is being played) |
+| `me` | `{ hp, maxHp, character, targetShape: ShapeId, loaded: LoadedAttack[], blindedUntil?: number, boostUntil?: number, items?: { id: ItemId, count: number }[] }`, sent on change, ≤ 10/s. `items` = what the player holds, in pick-up order; absent while they have none |
 | `drawResult` | `{ shape: ShapeId, score: number, fizzle: boolean }` |
 | `practiceResult` | `{ shape: ShapeId, score: number }` |
 | `roundEnd` | `{ rank: number, kos: number, bestScore: number, tip: string }` |
@@ -110,17 +113,20 @@ type LoadedAttack = { shape: ShapeId, kind: AttackKind, glyphId: string,
 ```ts
 type Snapshot = {
   t: number;
-  timeLeft: number;
+  timeLeft: number;   // ms left in the round; in a round without a time limit (`phase.endsAt` 0): ms played so far
   players: { id, x, z, rot, hp, maxHp, character, color, state: 'alive'|'dead'|'shielded',
              aim?: number /* radians, present only while that player is dragging to aim */,
              loaded: { glyphId: string, shape: ShapeId, charges: number }[] /* FIFO, next shot first; `shape` =
                         which attack fires next, so the aim indicator never depends on a `glyph` the screen missed */,
              team?: number  /* team modes only: 0 or 1 */,
              scale?: number /* size multiplier, present only when not 1 (Production Bug) */ }[];
-  projectiles: { id, glyphId, shape: ShapeId, x, z, rot, ownerId }[];
+  projectiles: { id, glyphId, shape: ShapeId, x, z, rot, ownerId,
+                 kind?: 'rocket' /* an item's shot, not a drawing: `glyphId` is '' and `shape` means nothing */ }[];
   pickups: { id, type: PickupId, x, z }[];
   traps: { id, type: TrapType, x, z, ownerId }[];
   enemies?: { id, x, z, rot, hp, maxHp }[];   // Bug Swarm only: server-driven bugs, absent in other modes
+  drops?: { id, type: DropType, x, z, ownerId? }[];   // Bug Swarm only. An item flies to `ownerId` (only they
+                                                      // get it); a `heal_orb` has no owner, anyone can take it
 };
 ```
 

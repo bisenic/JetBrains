@@ -346,10 +346,43 @@ describe('modes, vote and queue (T8)', () => {
     t.tick(timings.pickMs + TICK_MS * 2);
     expect(t.game.phase).toBe('playing');
     const bob = t.join('Bob');
-    expect(t.last(bob.id, 'offer')).toBeDefined();
-    t.tick(timings.pickMs + TICK_MS * 2);
+    const offer = t.last(bob.id, 'offer')?.characters ?? [];
+    expect(offer.length).toBeGreaterThan(0);
+    t.send(bob.id, 'pickCharacter', { id: offer[0]! });
+    t.tick(TICK_MS * 2);
     expect(t.lastSnapshot()?.players.map((p) => p.team)).toEqual([0, 0]);
-    t.tick(roundMs);
+  });
+
+  it('Bug Swarm has no timer: the round ends only when everyone is knocked out at once', () => {
+    const t = setup(3, ['bug_swarm']);
+    const ada = t.join('Ada');
+    const bob = t.join('Bob');
+    t.tick(timings.pickMs + TICK_MS * 2);
+    expect(t.game.phase).toBe('playing');
+    expect(t.game.phaseEndsAt).toBe(0);
+    expect(t.screen.findLast((m) => m.t === 'phase')?.d).toMatchObject({ phase: 'playing', endsAt: 0 });
+    const world = t.game.world;
+    if (!world) throw new Error('no world');
+    const fighters = [ada, bob].map((member) => world.fighter(member.id)!);
+    // Far past a normal round, kept alive: still playing, and the clock counts up.
+    for (let elapsed = 0; elapsed < roundMs * 2; elapsed += 1000) {
+      for (const fighter of fighters) fighter.shieldUntil = Infinity;
+      t.tick(1000);
+    }
+    expect(t.game.phase).toBe('playing');
+    expect(t.lastSnapshot()?.timeLeft).toBeGreaterThanOrEqual(roundMs * 2);
+
+    const knockOut = (index: number): void => {
+      const fighter = fighters[index]!;
+      fighter.shieldUntil = 0;
+      world.damage(fighter, 99999, 'nobody', false);
+    };
+    knockOut(0);
+    t.tick();
+    expect(t.game.phase).toBe('playing'); // Bob still stands
+    knockOut(1);
+    t.tick();
+    expect(t.game.phase).toBe('results');
     const end = t.screen.findLast((m) => m.t === 'roundEnd')?.d as ServerToScreen['roundEnd'];
     expect(end.teams).toHaveLength(1);
     expect(end.ranking).toHaveLength(2);

@@ -45,7 +45,11 @@ scripts/          bots, start helpers
    agents for the 3D models and Godot work (T13, T14), each in its own worktree. The human approves the split before
    anything starts.
 3. **Fable keeps the hard parts** (networking, server simulation, T3, T8, the final review). Later in development it
-   uses **Sonnet subagents** for simple, well-defined work: data files, small UI screens, tests, docs and refactors.
+   uses **Opus subagents (effort medium or higher)** for simple, well-defined work: data files, small UI screens,
+   tests, docs and refactors.
+   **Minimum model rule:** never use an agent or subagent weaker than **Opus at medium effort**. No Sonnet, no Haiku,
+   no Junie Lite, and no Opus at low effort. When spawning a subagent, set `model: "opus"` explicitly (and effort
+   `medium` or higher) so it never falls back to a cheaper default.
 4. **Fable logs how it worked, but only after a major milestone** (base structure done, M1, M2, feature freeze,
    demo-ready). It does not log every small step. Add a short entry to `docs/AIR_LOG.md`: what was built, how (key
    decisions, which agents and models did what), what the human reviewed or changed, and what is next.

@@ -52,7 +52,7 @@ Google-ova verifikacija developera za sideload se globalno uvodi tek 2027.
 
 | Ko | Uloga | Agent / model |
 |----|-------|---------------|
-| **A**: drug sa Max planom | **Lead i arhitekta.** Postavlja repo i ugovor, piše server i integraciju, pregleda sve PR-ove i diže paralelne agente. | Claude Code u Air-u, **Fable 5.2** za arhitekturu, mrežni kod i teške bagove. Opus/Sonnet za rutinske zadatke. |
+| **A**: drug sa Max planom | **Lead i arhitekta.** Postavlja repo i ugovor, piše server i integraciju, pregleda sve PR-ove i diže paralelne agente. | Claude Code u Air-u, **Fable 5.2** za arhitekturu, mrežni kod i teške bagove. Opus (medium effort ili jači) za rutinske zadatke. Ništa slabije od Opus medium. |
 | **B**: ti | **Veliki ekran u Godotu i 3D.** Koncepti, Blender, Mixamo, Godot scena, efekti, morph glifova. | Claude u Air-u u **Rideru** (Pro) |
 | **C**: treći drug | **Telefon i sadržaj.** Kontroler, Android APK, kalibracija oblika, tip kartice (prave prečice), admin, demo i pitch. | Claude u Air-u (Pro) + **Junie Lite** (besplatno) za poređenje |
 
@@ -70,7 +70,7 @@ Pravilo: **ugovor (`PROTOCOL.md` → `packages/shared`) menja samo A**, posle do
 3. **Review u IDE-u, ne slepo prihvatanje:** otvorite diff iz sesije, pokrenite testove i ostavite komentar na konkretnoj liniji da agent ispravi. Ovo je ono što žiri traži.
 4. **Poređenje agenata (extra credit):** zadatak **T2 (recognizer)** rade paralelno Claude (Fable) i Junie Lite ili Codex. Oba prođu isti Vitest set, uporedite tačnost i brzinu, izaberite jedno i zapišite zašto.
 5. **`docs/AIR_LOG.md`**: posle svakog većeg zadatka jedan red: šta je agent uradio, šta smo ispravili, screenshot. Od toga se pravi demo.
-6. **Budžet za Fable:** na Max planu Fable ima poseban nedeljni limit (do pola nedeljnog limita). Trošite ga na T0, T1, T3, T8 i finalni review. UI, podaci i dokumentacija idu na Opus/Sonnet. Povremeno proverite potrošnju sa `/usage`.
+6. **Budžet za Fable:** na Max planu Fable ima poseban nedeljni limit (do pola nedeljnog limita). Trošite ga na T0, T1, T3, T8 i finalni review. UI, podaci i dokumentacija idu na Opus (medium effort ili jači), nikad na Sonnet/Haiku. Povremeno proverite potrošnju sa `/usage`.
 
 ## 5. Satnica
 
@@ -140,7 +140,7 @@ Pravilo: **ugovor (`PROTOCOL.md` → `packages/shared`) menja samo A**, posle do
 | Recognizer daje čudne ocene | `difficulty` u admin panelu, više šablona po obliku |
 | Modeli kasne | Placeholder likovi sa jakim bojama i šeširima. Igra je bitnija od modela. |
 | iPhone problemi | Testirati iPhone već na M1, ne u 8 ujutru |
-| Ponestane limita na Claude-u | Fable čuvati za teške zadatke, rutinu prebaciti na Sonnet ili Junie Lite |
+| Ponestane limita na Claude-u | Fable čuvati za teške zadatke, rutinu prebaciti na Opus (medium effort). Ne ići ispod Opus medium. |
 | Agenti se sudaraju u istim fajlovima | Worktree po zadatku, ugovor menja samo A |
 
 ## 9. Šta žiri boduje (proverite pred kraj)

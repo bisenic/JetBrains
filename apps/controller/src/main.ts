@@ -14,7 +14,7 @@ import {
   type ShapeId,
   type Stroke,
 } from '@sb/shared';
-import { attackOf, characterOf, event, modeOf, symbolOf } from './data';
+import { attackOf, characterOf, event, itemOf, modeOf, symbolOf } from './data';
 import { DrawPad } from './drawpad';
 import { FireButton } from './firebutton';
 import { gestureConfig, type GestureConfig } from './fireGesture';
@@ -224,6 +224,26 @@ function formatClock(ms: number): string {
 }
 
 let lastHp = Infinity;
+let shownItems = '';
+
+/** The row of item chips under the HUD: one per kind, with how many the player holds. */
+function updateItems(): void {
+  const held = view === 'play' ? (me?.items ?? []) : [];
+  const key = held.map(({ id, count }) => `${id}:${count}`).join();
+  if (key === shownItems) return;
+  if (key !== '') buzz(30); // a new item landed
+  shownItems = key;
+  el('hud-items').replaceChildren(
+    ...held.map(({ id, count }) => {
+      const item = itemOf(id);
+      const chip = h('span', 'item-chip');
+      chip.title = item ? `${item.name}: ${item.description}` : id;
+      chip.append(h('span', 'item-icon', item?.icon ?? '?'));
+      if (count > 1) chip.append(h('span', 'item-count', `x${count}`));
+      return chip;
+    }),
+  );
+}
 
 function updateHud(): void {
   const hpFill = el('hp-fill');
@@ -232,9 +252,11 @@ function updateHud(): void {
     el('hud-name').textContent = '';
     el('hud-loaded').textContent = '';
     hint.textContent = '';
+    updateItems();
     updateFire();
     return;
   }
+  updateItems();
   if (me.hp < lastHp) buzz(50); // got hit
   lastHp = me.hp;
   hpFill.style.width = `${Math.max(0, Math.min(100, (me.hp / me.maxHp) * 100))}%`;
@@ -284,6 +306,7 @@ setInterval(updateTimers, 250);
 
 function practiceBanner(): string {
   if (queue) {
+    if (!queue.startsAt) return `Queue #${queue.position} - next game after this round. Practice below!`; // endless round
     const wait = queue.startsAt - serverNow();
     return `Queue #${queue.position} - next game in ~${formatClock(wait)}. Practice below!`;
   }
@@ -357,6 +380,7 @@ function render(): void {
       el('hud-name').style.color = playerColor;
       el('hud-loaded').textContent = '';
       el('hp-fill').style.width = '100%';
+      updateItems();
     } else {
       updateHud();
     }

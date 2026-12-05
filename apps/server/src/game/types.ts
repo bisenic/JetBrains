@@ -1,4 +1,5 @@
-import type { Attack, AttackKind, Character, FxPayload, ProjectileGeometry, ShapeId, TrapType } from '@sb/shared';
+import type { Attack, AttackKind, Character, DropType, FxPayload, ItemId, ProjectileGeometry, ShapeId, TrapType } from '@sb/shared';
+import type { ItemStats } from './items';
 
 export interface Shot {
   /** The drawing this shot flies as. */
@@ -87,6 +88,33 @@ export interface Fighter {
   scale: number;
   /** A server-driven enemy (Bug Swarm): walks at the nearest enemy and bites on contact. Null = a player. */
   npc: Npc | null;
+  /** Items held (Bug Swarm drops): id -> copies, in the order they were first picked up. Kept through a KO. */
+  items: Map<ItemId, number>;
+  /** What the items add up to; recomputed when one is picked up. */
+  stats: ItemStats;
+  /** Max HP before items (apple). */
+  baseMaxHp: number;
+  /** Bugs squashed since the last item, and how many it takes for the next one (0 = not rolled yet). */
+  bugKills: number;
+  killsToItem: number;
+  /** Server ms since the joystick has been at rest (tent). */
+  stillSince: number;
+  nextRegenAt: number;
+  nextRocketAt: number;
+}
+
+/** Bug Swarm: an item on its way to the player who earned it, or a healing orb anyone can take. */
+export interface Drop {
+  id: string;
+  type: DropType;
+  x: number;
+  z: number;
+  /** Only this player can take it (items). Null = anyone (orbs). */
+  ownerId: string | null;
+  /** Items: server ms when it starts flying to its owner. */
+  magnetAt: number;
+  /** Orbs: server ms when it disappears. */
+  until: number;
 }
 
 export interface Npc {
@@ -122,6 +150,8 @@ export interface Projectile {
   returning: boolean;
   /** `travelled` when it turned for home (boomerang speed curve). */
   turnedAtM: number;
+  /** Not a drawing but an item's shot. Its damage is flat: the owner's items do not change it. */
+  kind?: 'rocket';
 }
 
 export interface Volley {

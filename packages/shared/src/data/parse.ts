@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { CHARACTER_IDS, MODE_IDS, PICKUP_IDS, SHAPE_IDS } from '../protocol';
+import { CHARACTER_IDS, ITEM_IDS, MODE_IDS, PICKUP_IDS, SHAPE_IDS } from '../protocol';
 import {
   DATA_FILES,
   attackSchema,
   characterSchema,
   eventSchema,
+  itemsFileSchema,
   modeSchema,
   pickupsFileSchema,
   tipSchema,
@@ -58,7 +59,7 @@ export function parseEvent(raw: unknown): EventConfig {
 }
 
 /**
- * Validate all six files and the links between them. Throws a `DataError` listing every
+ * Validate all the data files and the links between them. Throws a `DataError` listing every
  * problem, so a typo in a JSON file stops the server at start instead of breaking a round.
  */
 export function parseGameData(raw: RawGameData): GameData {
@@ -66,15 +67,17 @@ export function parseGameData(raw: RawGameData): GameData {
   const characters = check(DATA_FILES.characters, z.array(characterSchema), raw.characters, problems);
   const attacks = check(DATA_FILES.attacks, z.array(attackSchema), raw.attacks, problems);
   const pickups = check(DATA_FILES.pickups, pickupsFileSchema, raw.pickups, problems);
+  const items = check(DATA_FILES.items, itemsFileSchema, raw.items, problems);
   const modes = check(DATA_FILES.modes, z.array(modeSchema), raw.modes, problems);
   const event = check(DATA_FILES.event, eventSchema, raw.event, problems);
   const tips = check(DATA_FILES.tips, z.array(tipSchema), raw.tips, problems);
-  if (!characters || !attacks || !pickups || !modes || !event || !tips) throw new DataError(problems);
+  if (!characters || !attacks || !pickups || !items || !modes || !event || !tips) throw new DataError(problems);
 
   const data: GameData = {
     characters: index(DATA_FILES.characters, characters, CHARACTER_IDS, (c) => c.id, problems),
     attacks: index(DATA_FILES.attacks, attacks, SHAPE_IDS, (a) => a.shape, problems),
     pickups: { ...pickups, items: index(DATA_FILES.pickups, pickups.items, PICKUP_IDS, (p) => p.id, problems) },
+    items: { ...items, items: index(DATA_FILES.items, items.items, ITEM_IDS, (i) => i.id, problems) },
     modes: index(DATA_FILES.modes, modes, MODE_IDS, (m) => m.id, problems),
     event,
     tips,

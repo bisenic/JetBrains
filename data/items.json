@@ -1,0 +1,19 @@
+{
+  "drops": { "killsMin": 5, "killsMax": 7, "spawnScaling": 0.5, "magnetDelayMs": 400, "magnetSpeedMps": 11, "orbRadiusM": 0.6, "orbLifetimeMs": 15000 },
+  "items": [
+    { "id": "knife", "name": "Knife", "icon": "🔪", "description": "+10% damage", "weight": 1, "params": { "dmgPct": 0.1 } },
+    { "id": "shield", "name": "Shield", "icon": "🛡️", "description": "+7% damage resist", "weight": 1, "params": { "resistPct": 0.07 } },
+    { "id": "apple", "name": "Apple", "icon": "🍎", "description": "+15% max HP", "weight": 1, "params": { "maxHpPct": 0.15 } },
+    { "id": "clover", "name": "Clover", "icon": "🍀", "description": "20% chance a bug you squash drops a healing orb", "weight": 1,
+      "params": { "orbChance": 0.2, "orbHealHp": 20, "orbHealMaxHpPct": 0.01 } },
+    { "id": "tent", "name": "Tent", "icon": "⛺", "description": "Stand still 1.5 s: heal 5 HP every 0.5 s", "weight": 1,
+      "params": { "stillMs": 1500, "tickMs": 500, "healHp": 5 } },
+    { "id": "vampire_fangs", "name": "Vampire Fangs", "icon": "🧛", "description": "Heal 7% of the damage you deal", "weight": 1, "params": { "lifestealPct": 0.07 } },
+    { "id": "baseball_bat", "name": "Baseball Bat", "icon": "🏏", "description": "Hits deal +7% of the enemy's max HP", "weight": 1, "params": { "targetMaxHpPct": 0.07 } },
+    { "id": "winged_boots", "name": "Winged Boots", "icon": "👟", "description": "+10% move speed", "weight": 1, "params": { "speedPct": 0.1 } },
+    { "id": "boxing_gloves", "name": "Boxing Gloves", "icon": "🥊", "description": "+10% attack speed", "weight": 1, "params": { "attackSpeedPct": 0.1 } },
+    { "id": "rocket", "name": "Rocket", "icon": "🚀", "description": "Fires rockets that deal 3 damage to every enemy they pass through", "weight": 1,
+      "params": { "dmg": 3, "intervalMs": 2000, "rangeM": 9, "speedMps": 12, "radiusM": 0.3 } },
+    { "id": "cardboard_box", "name": "Cardboard Box", "icon": "📦", "description": "5% chance an item drop is two items", "weight": 1, "params": { "doubleDropChance": 0.05 } }
+  ]
+}

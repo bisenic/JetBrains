@@ -40,6 +40,7 @@ var _projectiles: Dictionary = {}   ## projectile id -> Node3D
 var _pickups: Dictionary = {}       ## pickup id -> Node3D
 var _traps: Dictionary = {}         ## trap id -> Node3D
 var _enemies: Dictionary = {}       ## enemy id -> EnemyView
+var _drops: Dictionary = {}         ## drop id -> Node3D (Bug Swarm items and healing orbs)
 var _aim_shown: Dictionary = {}     ## PlayerId -> smoothed aim angle on screen (absent = not aiming)
 
 
@@ -78,6 +79,7 @@ func on_snapshot(d: Dictionary) -> void:
 		"pickups": _index(d.get("pickups", [])),
 		"traps": _index(d.get("traps", [])),
 		"enemies": _index(d.get("enemies", [])),
+		"drops": _index(d.get("drops", [])),
 	})
 	has_enemies = d.has("enemies")
 	var players: Dictionary = _buffer[_buffer.size() - 1]["players"]
@@ -107,7 +109,7 @@ func clear_round() -> void:
 	has_enemies = false
 	_glyphs.clear()
 	_glyph_order.clear()
-	for dict: Dictionary in [_players, _projectiles, _pickups, _traps, _enemies]:
+	for dict: Dictionary in [_players, _projectiles, _pickups, _traps, _enemies, _drops]:
 		for node: Variant in dict.values():
 			(node as Node).queue_free()
 		dict.clear()
@@ -165,6 +167,7 @@ func _process(delta: float) -> void:
 	_render_static(_pickups, s0["pickups"], _make_pickup)
 	_render_static(_traps, s0["traps"], _make_trap)
 	_render_enemies(s0["enemies"], s1["enemies"], alpha)
+	_render_drops(s0["drops"], s1["drops"], alpha)
 
 
 func _render_players(p0s: Dictionary, p1s: Dictionary, newest: Dictionary, alpha: float, delta: float) -> void:
@@ -267,7 +270,8 @@ func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: 
 		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), PROJECTILE_Y, float(a.get("z", 0.0)))
 		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), PROJECTILE_Y, float(b.get("z", 0.0)))
 		node.position = pa.lerp(pb, alpha) if pa.distance_to(pb) < TELEPORT_M else pb
-		node.position.y += _arc_height(node, str(a.get("shape", "")))
+		if not a.has("kind"):
+			node.position.y += _arc_height(node, str(a.get("shape", "")))
 		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
 		# Face the flight direction: in the camera plane (always readable), the glyph's right side
 		# points where the projectile is going on screen.
@@ -295,6 +299,19 @@ func _arc_height(node: Node3D, shape: String) -> float:
 
 func _make_projectile(p: Dictionary) -> Node3D:
 	var node: Node3D = Node3D.new()
+	if str(p.get("kind", "")) == Protocol.PROJECTILE_ROCKET:
+		# An item's shot, not a drawing: a small glowing dart. Its +x is the flight direction, like a glyph's.
+		var dart: MeshInstance3D = MeshInstance3D.new()
+		var cone: CylinderMesh = CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 0.14
+		cone.height = 0.6
+		dart.mesh = cone
+		dart.rotation = Vector3(0.0, 0.0, -PI / 2.0)
+		dart.material_override = _glow(Color(2.4, 0.9, 0.3))
+		dart.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(dart)
+		return node
 	var g: Dictionary = _glyphs.get(str(p.get("glyphId", "")), {})
 	if g.has("mesh"):
 		var m: MeshInstance3D = MeshInstance3D.new()
@@ -328,6 +345,72 @@ func _render_static(nodes: Dictionary, items: Dictionary, make: Callable) -> voi
 			add_child(n)
 			nodes[id] = n
 		(nodes[id] as Node3D).position = Vector3(float(it.get("x", 0.0)), 0.0, float(it.get("z", 0.0)))
+
+
+## Bug Swarm drops: an item glides to its owner, a healing orb lies where the bug died.
+func _render_drops(d0s: Dictionary, d1s: Dictionary, alpha: float) -> void:
+	for id: String in _drops.keys():
+		if not d0s.has(id):
+			(_drops[id] as Node).queue_free()
+			_drops.erase(id)
+	for id: String in d0s:
+		var a: Dictionary = d0s[id]
+		var b: Dictionary = d1s.get(id, a)
+		if not _drops.has(id):
+			var n: Node3D = _make_drop(a)
+			add_child(n)
+			_drops[id] = n
+		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), 0.0, float(a.get("z", 0.0)))
+		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), 0.0, float(b.get("z", 0.0)))
+		(_drops[id] as Node3D).position = pa.lerp(pb, alpha)
+
+
+## A healing orb is a green ball; an item is a small spinning box in its owner's colour, with its name.
+func _make_drop(it: Dictionary) -> Node3D:
+	var root: Node3D = Node3D.new()
+	var type: String = str(it.get("type", ""))
+	var body: MeshInstance3D = MeshInstance3D.new()
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if type == Protocol.DROP_HEAL_ORB:
+		var ball: SphereMesh = SphereMesh.new()
+		ball.radius = 0.28
+		ball.height = 0.56
+		body.mesh = ball
+		body.material_override = _glow(Color(0.4, 2.2, 0.9))
+		body.position.y = 0.45
+		root.add_child(body)
+		var bob: Tween = body.create_tween().set_loops()
+		bob.tween_property(body, "position:y", 0.7, 0.6).set_trans(Tween.TRANS_SINE)
+		bob.tween_property(body, "position:y", 0.45, 0.6).set_trans(Tween.TRANS_SINE)
+		return root
+	var owner_view: CharacterView = _players.get(str(it.get("ownerId", "")))
+	var c: Color = owner_view.color if owner_view != null else Color(1.0, 0.85, 0.3)
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = Vector3(0.4, 0.4, 0.4)
+	body.mesh = mesh
+	body.material_override = _glow(Color(c.r * 1.8, c.g * 1.8, c.b * 1.8))
+	body.position.y = 0.7
+	body.rotation = Vector3(0.6, 0.0, 0.6)
+	root.add_child(body)
+	var spin: Tween = body.create_tween().set_loops()
+	spin.tween_property(body, "rotation:y", TAU, 1.2).from(0.0)
+	var l: Label3D = Label3D.new()
+	l.text = type.replace("_", " ")
+	l.font_size = 40
+	l.pixel_size = 0.006
+	l.outline_size = 12
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position.y = 1.25
+	root.add_child(l)
+	return root
+
+
+static func _glow(color: Color) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	return mat
 
 
 ## Placeholder pickup (T7 will style these): a glowing spinning box with its name.

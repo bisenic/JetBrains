@@ -254,6 +254,33 @@ input {
   flex: none;
   font-variant-numeric: tabular-nums;
 }
+.hud-items {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + var(--hud));
+  left: calc(env(safe-area-inset-left) + 10px);
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  pointer-events: none; /* sits over the joystick zone and the pad: touches go through */
+}
+.item-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  opacity: 0.92;
+}
+.item-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 .stage {
   display: grid;
   /* Joystick column takes all the slack, so the pad sits on the right half, against the FIRE column. */

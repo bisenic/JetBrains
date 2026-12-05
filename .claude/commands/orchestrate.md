@@ -61,7 +61,9 @@ Follow the **Fable lead workflow** in AGENTS.md:
   model → worktree), for example 2–3 Opus agents in parallel for the 3D models and Godot work (T13, T14). The human
   approves it before anything starts.
 - **Later in development**, give simple, well-defined work (data files, small UI screens, tests, docs) to
-  **Sonnet subagents**. Fable keeps networking, the simulation, T3, T8 and the final review.
+  **Opus subagents (effort medium or higher)**. Fable keeps networking, the simulation, T3, T8 and the final review.
+- **Minimum model:** never Sonnet, Haiku, Junie Lite or Opus at low effort. Every agent is Fable 5.2 or Opus at
+  medium effort or higher; set `model: "opus"` explicitly when spawning.
 
 Pick the largest set of **ready** tasks that do not touch the same folders (see the Layout in AGENTS.md).
 Prefer the critical path: T0 → T1 → (T2 ∥ T3 ∥ T5) → T4 → phase 2.

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CHARACTER_IDS, MODE_IDS, PICKUP_IDS, SHAPE_IDS } from '../protocol';
+import { CHARACTER_IDS, ITEM_IDS, MODE_IDS, PICKUP_IDS, SHAPE_IDS } from '../protocol';
 import { loadGameData } from '../node';
 import { DataError, parseEvent } from './parse';
 import { DATA_FILES } from './schema';
@@ -42,6 +42,7 @@ describe('the real data/ directory', () => {
     expect(Object.keys(data.attacks).sort()).toEqual([...SHAPE_IDS].sort());
     expect(Object.keys(data.modes).sort()).toEqual([...MODE_IDS].sort());
     expect(Object.keys(data.pickups.items).sort()).toEqual([...PICKUP_IDS].sort());
+    expect(Object.keys(data.items.items).sort()).toEqual([...ITEM_IDS].sort());
   });
 
   it('gives every character a base and a boost attack of its own', () => {

@@ -8,6 +8,7 @@ extends Node3D
 ##   --host=192.168.1.20:3000 override screen_config.json
 ##   --verbose                log connection details and message counts on exit
 ##   --no-server              never start a game server (ServerHost), only connect
+##   --hide-hud               no HUD or QR overlay: just the arena (for looking at the terrain)
 ##   --screenshot=<file.png>  save one frame after --screenshot-delay=<s> (default 3) and quit
 
 ## Camera tilt below the horizon (Brawl Stars style). Fixed: the camera only moves and zooms, never rotates.
@@ -37,6 +38,7 @@ var _cam_distance: float = 30.0
 var _cam_initialized: bool = false
 var _screenshot_path: String = ""
 var _screenshot_in: float = 3.0
+var _hide_hud: bool = false
 
 
 func _ready() -> void:
@@ -72,6 +74,7 @@ func _ready() -> void:
 	_hud.name = "Hud"
 	_hud.world = _world
 	add_child(_hud)
+	_hud.visible = not _hide_hud
 
 	Net.config_received.connect(_hud.on_config)
 	Net.phase_received.connect(_on_phase)
@@ -93,6 +96,8 @@ func _parse_args() -> void:
 			_screenshot_path = arg.trim_prefix("--screenshot=")
 		elif arg.begins_with("--screenshot-delay="):
 			_screenshot_in = float(arg.trim_prefix("--screenshot-delay="))
+		elif arg == "--hide-hud":
+			_hide_hud = true
 
 
 # --- signals --------------------------------------------------------------------------------

@@ -100,6 +100,26 @@ export type Phase = (typeof PHASES)[number];
 export const PICKUP_IDS = ['refactor', 'code_completion', 'multi_cursor', 'ctrl_z', 'debugger'] as const;
 export type PickupId = (typeof PICKUP_IDS)[number];
 
+/** Stackable items that bugs drop (Bug Swarm), `data/items.json`. */
+export const ITEM_IDS = [
+  'knife',
+  'shield',
+  'apple',
+  'clover',
+  'tent',
+  'vampire_fangs',
+  'baseball_bat',
+  'winged_boots',
+  'boxing_gloves',
+  'rocket',
+  'cardboard_box',
+] as const;
+export type ItemId = (typeof ITEM_IDS)[number];
+
+/** What lies (or flies) on the ground in Bug Swarm: an item on its way to its owner, or a healing orb. */
+export const HEAL_ORB = 'heal_orb';
+export type DropType = ItemId | typeof HEAL_ORB;
+
 /** Py's `@` trap and Grip's wall. */
 export const TRAP_TYPES = ['snake_trap', 'wall'] as const;
 export type TrapType = (typeof TRAP_TYPES)[number];
@@ -134,7 +154,7 @@ export interface LoadedAttack {
 
 export interface PhasePayload {
   phase: Phase;
-  /** Server ms. */
+  /** Server ms. 0 = no time limit (a `playing` round of an endless mode such as Bug Swarm). */
   endsAt: number;
   mode?: ModeId;
 }
@@ -177,6 +197,8 @@ export interface MePayload {
   blindedUntil?: number;
   /** Server ms. The target shape is the boost shape until then. */
   boostUntil?: number;
+  /** Items held, in the order they were first picked up. Absent while the player has none. */
+  items?: { id: ItemId; count: number }[];
 }
 
 export interface ServerToPhone {
@@ -185,6 +207,7 @@ export interface ServerToPhone {
   /** 1-3 characters. */
   offer: { characters: CharacterId[] };
   voteStart: { modes: ModeId[]; endsAt: number };
+  /** `startsAt` 0 = unknown: the round being played has no time limit. */
   queue: { position: number; startsAt: number };
   /** Sent on change, <= 10/s. */
   me: MePayload;
@@ -232,6 +255,17 @@ export interface SnapshotProjectile {
   z: number;
   rot: number;
   ownerId: PlayerId;
+  /** Present only for a shot that is not a drawing: the `rocket` item. `glyphId` is then empty. */
+  kind?: 'rocket';
+}
+
+/** Bug Swarm: an item flying to `ownerId` (only they can take it), or a healing orb anyone can take. */
+export interface SnapshotDrop {
+  id: string;
+  type: DropType;
+  x: number;
+  z: number;
+  ownerId?: PlayerId;
 }
 
 export interface SnapshotPickup {
@@ -263,7 +297,7 @@ export interface SnapshotTrap {
 export interface Snapshot {
   /** Server ms. */
   t: number;
-  /** Ms left in the round. */
+  /** Ms left in the round. In a round without a time limit (`phase.endsAt` 0): ms played so far. */
   timeLeft: number;
   players: SnapshotPlayer[];
   projectiles: SnapshotProjectile[];
@@ -271,6 +305,8 @@ export interface Snapshot {
   traps: SnapshotTrap[];
   /** Bug Swarm only; absent in the other modes. */
   enemies?: SnapshotEnemy[];
+  /** Bug Swarm only; absent in the other modes. */
+  drops?: SnapshotDrop[];
 }
 
 export interface FxPayload {

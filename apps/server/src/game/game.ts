@@ -18,7 +18,7 @@ import {
 import { trustPhoneScorer, type Scorer } from '../scorer';
 import { PLAYER_COLORS } from './colors';
 import { pick, shuffle } from './math';
-import { createMode, type ModeRules } from './modes';
+import { createMode, isEndless, type ModeRules } from './modes';
 import { World } from './world';
 
 /** Modes this server can run. */
@@ -82,6 +82,7 @@ type PhoneHandlers = { [K in keyof PhoneToServer]: (member: Member, data: PhoneT
  */
 export class Game {
   phase: Phase = 'attract';
+  /** Server ms. 0 = the phase has no time limit (a round of an endless mode). */
   phaseEndsAt = 0;
   mode: ModeId | undefined;
   world: World | null = null;
@@ -98,6 +99,7 @@ export class Game {
   private readonly byToken = new Map<string, Member>();
   private now = 0;
   private simTime = 0;
+  private roundStartedAt = 0;
   private nextMember = 1;
   private voteOptions: ModeId[] = [];
   private meTurn = false;
@@ -259,9 +261,10 @@ export class Game {
     return { phase: this.phase, endsAt: this.phaseEndsAt, ...(this.mode ? { mode: this.mode } : {}) };
   }
 
-  private enter(phase: Phase, durationMs: number): void {
+  /** `durationMs` null = no time limit: the phase ends when something else says so. */
+  private enter(phase: Phase, durationMs: number | null): void {
     this.phase = phase;
-    this.phaseEndsAt = this.now + durationMs;
+    this.phaseEndsAt = durationMs === null ? 0 : this.now + durationMs;
     const payload = this.phasePayload();
     for (const member of this.ready()) this.out.toPhone(member.id, 'phase', payload);
     this.out.toScreens('phase', payload);
@@ -440,7 +443,8 @@ export class Game {
     this.simTime = this.now;
     for (const member of this.players()) this.addFighter(member);
     this.rules.start?.(this.world);
-    this.enter('playing', this.data.event.roundSeconds * 1000);
+    this.roundStartedAt = this.now;
+    this.enter('playing', isEndless(mode) ? null : this.data.event.roundSeconds * 1000);
     this.refreshQueue(); // the countdown changed
   }
 
@@ -475,11 +479,14 @@ export class Game {
     world.now = this.simTime;
 
     if (steps > 0) {
-      this.out.toScreens('snapshot', world.snapshot(this.phaseEndsAt - this.now));
+      // No time limit: the clock counts up instead.
+      const clock = this.phaseEndsAt > 0 ? this.phaseEndsAt - this.now : this.now - this.roundStartedAt;
+      this.out.toScreens('snapshot', world.snapshot(clock));
       this.meTurn = !this.meTurn;
       if (this.meTurn) this.sendMe(); // every other tick = at most 10/s
     }
-    if (this.now >= this.phaseEndsAt || world.players().length === 0 || this.rules?.finished?.(world)) this.endRound();
+    const timeUp = this.phaseEndsAt > 0 && this.now >= this.phaseEndsAt;
+    if (timeUp || world.players().length === 0 || this.rules?.finished?.(world)) this.endRound();
   }
 
   private sendMe(): void {
@@ -615,9 +622,11 @@ export class Game {
     const { timings, roundSeconds, enabledModes } = this.data.event;
     const roundEnd = this.phase === 'pick' ? this.phaseEndsAt + roundSeconds * 1000 : this.phaseEndsAt;
     const vote = enabledModes.length > 1 ? timings.voteMs : 0;
+    const mode = this.modeConfig();
     this.out.toPhone(member.id, 'queue', {
       position: waiting.indexOf(member) + 1,
-      startsAt: roundEnd + timings.resultsMs + timings.tipMs + vote,
+      // Nobody knows when an endless round ends: 0 = no countdown.
+      startsAt: mode && isEndless(mode) ? 0 : roundEnd + timings.resultsMs + timings.tipMs + vote,
     });
   }
 

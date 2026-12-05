@@ -1,5 +1,6 @@
 import type { Character, GameData, Mode, ModeId, RankingEntry, TeamResult } from '@sb/shared';
 import { TEAM_COLORS } from './colors';
+import { lerp } from './math';
 import type { NewFighter, World } from './world';
 
 /**
@@ -46,6 +47,9 @@ export interface ModeRules {
 }
 
 const param = (mode: Mode, key: string, fallback = 0): number => mode.params[key] ?? fallback;
+
+/** A mode with `"endless": 1` has no round timer: the round runs until the mode says it is `finished`. */
+export const isEndless = (mode: Mode): boolean => param(mode, 'endless') > 0;
 
 function points(mode: Mode): [number, number] {
   return [param(mode, 'koPoints'), param(mode, 'dmgPoints')];
@@ -142,38 +146,55 @@ const PLAYERS = 0;
 const SWARM = 1;
 const BUG_COLOR = '#7bd88f';
 
-function bugSwarm({ data, mode }: ModeContext): ModeRules {
+function bugSwarm({ data, mode, rng }: ModeContext): ModeRules {
   const template = data.characters[data.event.enabledCharacters[0] ?? 'kodee'];
   // A bug is a fighter with no attacks: only hp and speed matter.
   const bugCharacter: Character = { ...template, hp: param(mode, 'bugHp', 1), speed: param(mode, 'bugSpeed', 1), maxLoaded: 0 };
+  const firstWave = Math.max(1, param(mode, 'bugsFirstWave', 1));
+  let startedAt = 0;
   const interval = Math.max(1000, param(mode, 'waveIntervalMs', 10000));
   let wave = 0;
   let nextWaveAt = 0;
   let nextBug = 1;
+  const respawnMs = param(mode, 'respawnMs'); // 0 = the event's respawn time
 
   return {
     enter: () => ({ team: PLAYERS }),
     start(world) {
       world.hasNpcs = true;
-      nextWaveAt = world.now; // the first wave walks in right away
+      if (respawnMs > 0) world.respawnMs = respawnMs;
+      startedAt = nextWaveAt = world.now; // the first wave walks in right away
     },
     step(world) {
+      const minutes = (world.now - startedAt) / 60000;
+      // A KO costs more the longer the round runs: the wait grows by `respawnPerMin` at every full minute.
+      if (respawnMs > 0) world.respawnMs = respawnMs * (1 + param(mode, 'respawnPerMin')) ** Math.floor(minutes);
       if (world.now < nextWaveAt) return;
       nextWaveAt += interval;
-      const size = param(mode, 'bugsFirstWave', 1) + wave * param(mode, 'bugsPerWave');
+      const size = firstWave + wave * param(mode, 'bugsPerWave');
       wave += 1;
+      world.spawnScale = size / firstWave; // more bugs = more kills for the next item
+      // Bugs get tougher with the round clock: compound growth per minute.
+      const maxHp = Math.max(1, Math.round(bugCharacter.hp * (1 + param(mode, 'bugHpPerMin')) ** minutes));
+      const contactDmg = param(mode, 'bugDmg') * (1 + param(mode, 'bugDmgPerMin')) ** minutes;
+      const varMin = param(mode, 'bugSpeedVarMin');
+      const varMax = Math.max(varMin, param(mode, 'bugSpeedVarMax'));
       const room = param(mode, 'maxBugs', size) - world.npcs().length;
       for (let i = 0; i < Math.min(size, room); i += 1) {
         world.addFighter({
           id: `bug${nextBug++}`,
           name: 'Bug',
           color: BUG_COLOR,
-          character: bugCharacter,
+          // No two bugs walk alike: each is `bugSpeedVarMin`..`bugSpeedVarMax` faster or slower than the base.
+          character: { ...bugCharacter, speed: bugCharacter.speed * (1 + (rng() < 0.5 ? -1 : 1) * lerp(varMin, varMax, rng())) },
+          maxHp,
           team: SWARM,
-          npc: { contactDmg: param(mode, 'bugDmg'), hitMs: param(mode, 'bugHitMs', 1000) },
+          npc: { contactDmg, hitMs: param(mode, 'bugHitMs', 1000) },
         });
       }
     },
+    // The swarm wins when nobody is left standing: everyone is knocked out at the same moment.
+    finished: (world) => world.players().length > 0 && world.players().every((fighter) => !fighter.alive),
     result(world) {
       const ranking = world.ranking(...points(mode));
       return { ranking, teams: teamTable(ranking, [PLAYERS]), winnerId: ranking[0]?.id };

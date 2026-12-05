@@ -186,6 +186,33 @@ describe('Bug Swarm', () => {
     expect(result.teams?.[0]?.score).toBe(mode.params.koPoints);
   });
 
+  it('a knocked-out player waits respawnMs, and 15% longer for every full minute played', () => {
+    const { world } = makeWorld();
+    const { rules, mode } = rulesFor('bug_swarm', undefined, { bugsFirstWave: 1, bugsPerWave: 0, bugDmg: 0 });
+    const { respawnMs = 0, respawnPerMin = 0 } = mode.params;
+    expect(respawnMs).toBe(15000);
+    expect(respawnPerMin).toBe(0.15);
+    const a = enter(world, rules, 'a', 0);
+    const b = enter(world, rules, 'b', 1);
+    rules.start?.(world);
+    expect(rules.finished?.(world)).toBe(false);
+
+    world.damage(a, 99999, 'nobody');
+    expect(a.respawnAt - world.now).toBe(respawnMs);
+    expect(rules.finished?.(world)).toBe(false); // b still stands
+    runMode(world, rules, respawnMs - STEP_MS * 2);
+    expect(a.alive).toBe(false);
+    runMode(world, rules, STEP_MS * 4);
+    expect(a.alive).toBe(true);
+
+    runMode(world, rules, 2 * 60000 + 1000 - respawnMs); // a little past the second full minute
+    a.shieldUntil = 0;
+    world.damage(a, 99999, 'nobody');
+    expect(a.respawnAt - world.now).toBeCloseTo(respawnMs * (1 + respawnPerMin) ** 2);
+    world.damage(b, 99999, 'nobody');
+    expect(rules.finished?.(world)).toBe(true); // nobody left standing
+  });
+
   it('never has more than maxBugs alive', () => {
     const { world } = makeWorld();
     const { rules } = rulesFor('bug_swarm', undefined, { bugsFirstWave: 5, bugsPerWave: 5, waveIntervalMs: 1000, maxBugs: 8, bugDmg: 0 });

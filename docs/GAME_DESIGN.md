@@ -261,14 +261,43 @@ On pickup, the big screen shows the real shortcut (*"Multi-cursor: Alt+Click in 
    `>` → chevrons, `{}` → lightning. **On hit:** an impact effect (sparks, a damage number, a short
    camera shake on big hits). **At max range:** the projectile fades and dissolves. No hit effect.
 
-## 10. Game modes (pick 3 random for the vote; max 120 s each)
+## 10. Game modes (pick 3 random for the vote; max 120 s each, except Bug Swarm, which is endless)
 
 | Mode | Players | Late join | Win condition |
 |------|---------|-----------|---------------|
 | **Deathmatch** | 2–6 FFA | ✅ (2 s spawn shield) | Most KOs when time runs out. Respawn after 3 s. |
 | **Production Bug** | 3–6 | ❌ (queue) | Last round's winner is the **Bug**: 2× size, +60% HP. Everyone else teams up against it. Max 3 reigns, then Hall of Fame. |
 | **Merge Conflict** | 4–6, 2 teams | ✅ (joins the smaller team) | The team with the most KOs wins. |
-| **Bug Swarm** | 1–6 co-op | ✅ | Survive waves of bug enemies, with a shared team score. Good for kids and strangers. |
+| **Bug Swarm** | 1–6 co-op | ✅ | Survive waves of bug enemies, with a shared team score. **No timer:** the round ends when every player is knocked out at the same moment. Good for kids and strangers. |
+
+### Bug Swarm: items and scaling (`data/items.json`, `data/modes.json`)
+
+- **Items.** Every player has their own kill count: after **5–7 squashed bugs** a bug drops an item that flies
+  to that player (nobody else can take it). As the waves grow, the next item takes more kills
+  (`drops.spawnScaling`). Items stack, last the whole round (also through a KO) and show as chips at the top of
+  the phone.
+
+  | Item | One copy gives |
+  |------|----------------|
+  | 🔪 Knife | +10% damage |
+  | 🛡️ Shield | +7% damage resist (copies multiply) |
+  | 🍎 Apple | +15% max HP |
+  | 🍀 Clover | 20% chance a bug you squash leaves a healing orb (20 HP + 1% max HP, anyone hurt can take it) |
+  | ⛺ Tent | stand still 1.5 s → heal 5 HP every 0.5 s |
+  | 🧛 Vampire Fangs | heal 7% of the damage you deal |
+  | 🏏 Baseball Bat | every hit deals +7% of the enemy's max HP |
+  | 👟 Winged Boots | +10% move speed |
+  | 🥊 Boxing Gloves | +10% attack speed |
+  | 🚀 Rocket | auto-fires a rocket at the nearest bug: 3 damage to every enemy it flies through |
+  | 📦 Cardboard Box | 5% chance an item drop is two items |
+
+- **Scaling.** Bugs spawned later are tougher: **+15% HP and +7% bite damage per minute** (compound, from the
+  round clock), and each wave is bigger than the last. Every bug walks **10–20% faster or slower** than the base
+  speed, so a wave spreads out instead of arriving as one blob.
+
+- **Endless, slow respawn.** The round has no time limit (`"endless": 1`); the screen clock counts up. A
+  knocked-out player comes back after **15 s** (`respawnMs`), and that wait grows by **15% at every full minute**
+  of the round (`respawnPerMin`, compound: 15 s, 17.3 s, 19.8 s, ...). If nobody is standing, the round is over.
 
 - **Queue:** players who can't join yet see their position and a countdown, plus a **practice mode**
   where they draw their character's shapes and see their scores.

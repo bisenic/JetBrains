@@ -2,10 +2,12 @@ import { z } from 'zod';
 import {
   ATTACK_KINDS,
   CHARACTER_IDS,
+  ITEM_IDS,
   MODE_IDS,
   PICKUP_IDS,
   SHAPE_IDS,
   type CharacterId,
+  type ItemId,
   type ModeId,
   type PickupId,
   type ShapeId,
@@ -146,6 +148,47 @@ export const pickupsFileSchema = z.strictObject({
 });
 export type PickupsFile = z.infer<typeof pickupsFileSchema>;
 
+// --- items.json -------------------------------------------------------------
+
+/** A stackable item a bug drops. What its `params` mean is in `apps/server/src/game/items.ts`. */
+export const itemSchema = z.strictObject({
+  id: z.enum(ITEM_IDS),
+  name: text,
+  /** One emoji, shown on the phone. */
+  icon: text,
+  /** One line: what one copy does. */
+  description: text,
+  /** Relative drop chance. */
+  weight: z.number().positive(),
+  params,
+});
+export type Item = z.infer<typeof itemSchema>;
+
+export const itemsFileSchema = z.strictObject({
+  drops: z
+    .strictObject({
+      /** A player gets an item every `killsMin`..`killsMax` bug kills (a new random number after each item). */
+      killsMin: count,
+      killsMax: count,
+      /**
+       * How much the kills needed grow with the spawn rate: needed = kills * (1 + (spawnScale - 1) * this),
+       * where spawnScale = bugs in the current wave / bugs in the first wave. 0 = never grows, 1 = grows as
+       * fast as the waves do (the same items per minute all round).
+       */
+      spawnScaling: z.number().min(0).max(1),
+      /** A dropped item lies where the bug died this long, then flies to the player who earned it. */
+      magnetDelayMs: ms,
+      magnetSpeedMps: z.number().positive(),
+      /** Pick-up distance of a healing orb, metres (plus the player's body). */
+      orbRadiusM: z.number().positive(),
+      /** An orb nobody took disappears after this long. */
+      orbLifetimeMs: ms,
+    })
+    .refine((drops) => drops.killsMin <= drops.killsMax, 'killsMin must be <= killsMax'),
+  items: z.array(itemSchema),
+});
+export type ItemsFile = z.infer<typeof itemsFileSchema>;
+
 // --- modes.json -------------------------------------------------------------
 
 export const modeSchema = z
@@ -272,7 +315,7 @@ export const eventSchema = z.strictObject({
     moveSpeedMps: z.number().positive(),
     playerRadiusM: z.number().positive(),
     /** Solid: block movement and projectiles. `kind` only tells the screen what to draw. */
-    obstacles: z.array(arenaShape.extend({ kind: z.enum(['rock', 'hill', 'wall']) })),
+    obstacles: z.array(arenaShape.extend({ kind: z.enum(['rock', 'hill', 'wall', 'tree']) })),
     /** Blocks movement only: shots fly over it. */
     water: z.array(arenaShape),
   }),
@@ -304,16 +347,18 @@ export interface GameData {
   characters: Record<CharacterId, Character>;
   attacks: Record<ShapeId, Attack>;
   pickups: Omit<PickupsFile, 'items'> & { items: Record<PickupId, Pickup> };
+  items: Omit<ItemsFile, 'items'> & { items: Record<ItemId, Item> };
   modes: Record<ModeId, Mode>;
   event: EventConfig;
   tips: Tip[];
 }
 
-/** The six files, parsed from JSON but not validated yet. */
+/** The data files, parsed from JSON but not validated yet. */
 export interface RawGameData {
   characters: unknown;
   attacks: unknown;
   pickups: unknown;
+  items: unknown;
   modes: unknown;
   event: unknown;
   tips: unknown;
@@ -323,6 +368,7 @@ export const DATA_FILES = {
   characters: 'characters.json',
   attacks: 'attacks.json',
   pickups: 'pickups.json',
+  items: 'items.json',
   modes: 'modes.json',
   event: 'event.json',
   tips: 'tips.json',

@@ -243,9 +243,12 @@ func _process(delta: float) -> void:
 	var playing: bool = _phase == Protocol.PHASE_PLAYING
 	_timer.visible = playing and world != null and world.time_left_ms >= 0.0
 	if _timer.visible:
-		var secs: int = int(ceil(world.time_left_ms / 1000.0))
+		# `endsAt` 0 = a round without a time limit (Bug Swarm): `timeLeft` is then the time played, counting up.
+		var endless: bool = _phase_ends_at <= 0.0
+		var ms: float = world.time_left_ms / 1000.0
+		var secs: int = int(floor(ms)) if endless else int(ceil(ms))
 		_timer.text = "%d:%02d" % [secs / 60, secs % 60]
-		_timer.label_settings.font_color = ACCENT if secs <= 10 else TEXT
+		_timer.label_settings.font_color = ACCENT if secs <= 10 and not endless else TEXT
 
 	if _overlay.visible and _phase_ends_at > 0.0 and _phase != Protocol.PHASE_ATTRACT:
 		var left: float = (_phase_ends_at - Net.server_now_ms()) / 1000.0

@@ -4,6 +4,7 @@ import type {
   FxPayload,
   GameData,
   Glyph,
+  ItemId,
   MePayload,
   PlayerState,
   ProjectileGeometry,
@@ -14,7 +15,9 @@ import type {
   SnapshotEnemy,
 } from '@sb/shared';
 import { fanAngles, reachOf } from '@sb/shared';
+import { HEAL_ORB } from '@sb/shared';
 import { buildEffects } from '../effects';
+import { NO_ITEMS, itemStats, orbHeal, rollItem, rollKillsToItem } from './items';
 import {
   angleTo,
   clamp,
@@ -30,6 +33,7 @@ import {
   touchesShape,
 } from './math';
 import type {
+  Drop,
   EffectContext,
   EffectHooks,
   Fighter,
@@ -100,6 +104,15 @@ export class World implements EffectContext {
   readonly projectiles: Projectile[] = [];
   /** Py's snake traps and Grip's walls. */
   readonly traps: Trap[] = [];
+  /** Bug Swarm: items flying to their owners and healing orbs on the ground. */
+  readonly drops: Drop[] = [];
+  /**
+   * Bugs in the current wave / bugs in the first wave, set by the mode. The more bugs walk in, the more kills
+   * the next item takes (`items.drops.spawnScaling`).
+   */
+  spawnScale = 1;
+  /** How long a knocked-out player waits, set by the mode. Undefined = `event.timings.respawnMs`. */
+  respawnMs: number | undefined;
   now: number;
 
   private readonly data: GameData;
@@ -109,6 +122,7 @@ export class World implements EffectContext {
   private nextGlyph = 1;
   private nextProjectile = 1;
   private nextTrap = 1;
+  private nextDrop = 1;
 
   constructor(options: WorldOptions) {
     this.data = options.data;
@@ -161,6 +175,14 @@ export class World implements EffectContext {
       team,
       scale,
       npc: npc ? { ...npc, nextHitAt: 0 } : null,
+      items: new Map(),
+      stats: NO_ITEMS,
+      baseMaxHp: maxHp,
+      bugKills: 0,
+      killsToItem: 0,
+      stillSince: this.now,
+      nextRegenAt: 0,
+      nextRocketAt: 0,
     };
     this.fighters.set(id, fighter);
     this.spawn(fighter);
@@ -174,6 +196,9 @@ export class World implements EffectContext {
     }
     for (let i = this.traps.length - 1; i >= 0; i -= 1) {
       if (this.traps[i]?.ownerId === id) this.traps.splice(i, 1);
+    }
+    for (let i = this.drops.length - 1; i >= 0; i -= 1) {
+      if (this.drops[i]?.ownerId === id) this.drops.splice(i, 1);
     }
   }
 
@@ -331,9 +356,11 @@ export class World implements EffectContext {
       this.tickPoison(fighter);
       if (!fighter.alive) continue;
       if (fighter.npc) this.steerNpc(fighter);
+      else this.tickItems(fighter);
       this.move(fighter, dtS);
       this.autoFire(fighter);
     }
+    this.stepDrops(dtS);
     this.stepTraps();
     this.stepProjectiles(dtS);
   }
@@ -410,6 +437,7 @@ export class World implements EffectContext {
     fighter.fire = idleFire();
     fighter.burst = null;
     fighter.queuedShot = null;
+    fighter.stillSince = this.now;
   }
 
   private move(fighter: Fighter, dtS: number): void {
@@ -422,7 +450,7 @@ export class World implements EffectContext {
       z /= magnitude;
     }
     const slow = this.now < fighter.slowUntil ? 1 - fighter.slowPct : 1;
-    const speed = this.data.event.arena.moveSpeedMps * fighter.character.speed * slow;
+    const speed = this.data.event.arena.moveSpeedMps * fighter.character.speed * slow * fighter.stats.speedMult;
     fighter.rot = Math.atan2(z, x);
     fighter.x += x * speed * dtS;
     fighter.z += z * speed * dtS;
@@ -519,7 +547,7 @@ export class World implements EffectContext {
     const attack = this.data.attacks[entry.shape];
     const direction = angle ?? this.autoAim(fighter, attack);
     fighter.rot = direction;
-    fighter.nextShotAt = this.now + attack.intervalMs;
+    fighter.nextShotAt = this.now + attack.intervalMs * fighter.stats.intervalMult;
 
     const fire: FireInfo = { owner: fighter, shape: entry.shape, glyphId: shot.glyphId, attack, angle: direction, dmg: shot.dmg };
     this.hooksOf(entry.shape).onFire?.(this, fire); // cones, traps, walls, self effects happen here
@@ -580,7 +608,7 @@ export class World implements EffectContext {
             break;
           }
           p.hit.add(target.id);
-          const dealt = this.damage(target, p.dmg, p.ownerId);
+          const dealt = this.damage(target, p.dmg, p.ownerId, true, p.kind !== undefined);
           // A spawn-shielded target stops the shot but takes nothing: no bonus effect either.
           const keep = dealt > 0 || !target.alive ? p.hooks.onHit?.(this, p, target) : undefined;
           if (keep !== 'keep') {
@@ -704,6 +732,134 @@ export class World implements EffectContext {
     this.events.fx({ type: 'reflect', x: round2(reflector.x), z: round2(reflector.z), playerId: reflector.id });
   }
 
+  // --- items (Bug Swarm drops) ------------------------------------------------
+
+  /**
+   * Every player has their own count: an item after `killsMin`..`killsMax` squashed bugs (more as the waves
+   * grow), and it can only go to them. So nobody can take somebody else's item.
+   */
+  private onBugSquashed(killer: Fighter, bug: Fighter): void {
+    const { drops } = this.data.items;
+    if (killer.killsToItem === 0) killer.killsToItem = rollKillsToItem(drops, this.spawnScale, this.rng);
+    killer.bugKills += 1;
+    if (killer.bugKills >= killer.killsToItem) {
+      killer.bugKills = 0;
+      killer.killsToItem = rollKillsToItem(drops, this.spawnScale, this.rng);
+      const count = this.rng() < killer.stats.doubleDropChance ? 2 : 1;
+      for (let i = 0; i < count; i += 1) {
+        this.drops.push({
+          id: `d${this.nextDrop++}`,
+          type: rollItem(this.data.items.items, this.rng),
+          x: bug.x + (i === 0 ? 0 : 0.8),
+          z: bug.z,
+          ownerId: killer.id,
+          magnetAt: this.now + drops.magnetDelayMs,
+          until: Infinity,
+        });
+      }
+    }
+    if (killer.stats.orbChance > 0 && this.rng() < killer.stats.orbChance) {
+      this.drops.push({
+        id: `d${this.nextDrop++}`,
+        type: HEAL_ORB,
+        x: bug.x,
+        z: bug.z,
+        ownerId: null,
+        magnetAt: Infinity,
+        until: this.now + drops.orbLifetimeMs,
+      });
+    }
+  }
+
+  /** Give a player one copy of an item. */
+  giveItem(fighter: Fighter, id: ItemId): void {
+    fighter.items.set(id, (fighter.items.get(id) ?? 0) + 1);
+    fighter.stats = itemStats(this.data.items.items, fighter.items);
+    // An apple raises max HP and fills the new part.
+    const maxHp = Math.round(fighter.baseMaxHp * fighter.stats.maxHpMult);
+    if (fighter.alive) fighter.hp += Math.max(0, maxHp - fighter.maxHp);
+    fighter.maxHp = maxHp;
+    const { name } = this.data.items.items[id];
+    this.events.fx({ type: 'pickup', x: round2(fighter.x), z: round2(fighter.z), playerId: fighter.id, text: `+ ${name}` });
+  }
+
+  private stepDrops(dtS: number): void {
+    const { drops } = this.data.items;
+    for (let i = this.drops.length - 1; i >= 0; i -= 1) {
+      const drop = this.drops[i] as Drop;
+      let taken = false;
+      if (drop.type === HEAL_ORB) {
+        taken = this.now >= drop.until;
+        for (const player of this.fighters.values()) {
+          if (taken) break;
+          if (player.npc || !player.alive || player.hp >= player.maxHp) continue; // left for someone who needs it
+          if (Math.hypot(player.x - drop.x, player.z - drop.z) > drops.orbRadiusM + this.radiusOf(player)) continue;
+          this.heal(player, orbHeal(this.data.items.items, player.maxHp));
+          taken = true;
+        }
+      } else {
+        const owner = drop.ownerId === null ? undefined : this.fighters.get(drop.ownerId);
+        if (!owner) taken = true; // they left the round
+        else if (owner.alive && this.now >= drop.magnetAt) {
+          const distance = Math.hypot(owner.x - drop.x, owner.z - drop.z);
+          const step = drops.magnetSpeedMps * dtS;
+          if (distance <= this.radiusOf(owner) + step) {
+            this.giveItem(owner, drop.type);
+            taken = true;
+          } else {
+            drop.x += ((owner.x - drop.x) / distance) * step;
+            drop.z += ((owner.z - drop.z) / distance) * step;
+          }
+        }
+      }
+      if (taken) this.drops.splice(i, 1);
+    }
+  }
+
+  /** Items that act on their own every tick: the tent's regeneration and the rocket. */
+  private tickItems(fighter: Fighter): void {
+    if (Math.hypot(fighter.moveX, fighter.moveZ) >= 0.05) fighter.stillSince = this.now;
+    const { regen, rocket } = fighter.stats;
+    if (regen && this.now - fighter.stillSince >= regen.stillMs && this.now >= fighter.nextRegenAt) {
+      fighter.nextRegenAt = this.now + regen.tickMs;
+      if (fighter.hp < fighter.maxHp) this.heal(fighter, regen.hp);
+    }
+    if (rocket && this.now >= fighter.nextRocketAt) {
+      let target: Fighter | undefined;
+      let nearest = rocket.rangeM;
+      for (const enemy of this.enemiesOf(fighter.id)) {
+        const distance = Math.hypot(enemy.x - fighter.x, enemy.z - fighter.z);
+        if (distance > nearest || !this.lineOfSight(fighter.x, fighter.z, enemy.x, enemy.z)) continue;
+        nearest = distance;
+        target = enemy;
+      }
+      if (!target) return; // nothing in reach: the rocket waits, loaded
+      fighter.nextRocketAt = this.now + rocket.intervalMs;
+      const angle = angleTo(fighter.x, fighter.z, target.x, target.z);
+      this.projectiles.push({
+        id: `s${this.nextProjectile++}`,
+        glyphId: '',
+        shape: fighter.character.base, // unused: `kind` tells the screen what to draw
+        ownerId: fighter.id,
+        x: fighter.x,
+        z: fighter.z,
+        angle,
+        speed: rocket.speedMps,
+        radius: rocket.radiusM,
+        range: rocket.rangeM,
+        travelled: 0,
+        turnedAtM: 0,
+        dmg: rocket.dmg,
+        geometry: { type: 'projectile', rangeM: rocket.rangeM, radiusM: rocket.radiusM, speedMps: rocket.speedMps },
+        volley: { angle, shoved: new Set() },
+        hooks: { onHit: () => 'keep' }, // flies through everyone on its way
+        hit: new Set(),
+        returning: false,
+        kind: 'rocket',
+      });
+    }
+  }
+
   /** Traps expire, and a trap with a trigger radius fires on the first enemy of its owner that touches it. */
   private stepTraps(): void {
     for (let i = this.traps.length - 1; i >= 0; i -= 1) {
@@ -738,31 +894,42 @@ export class World implements EffectContext {
   /**
    * Returns the damage actually dealt (0 for dead, spawn-shielded or guarded targets).
    * `guardable` false = damage over time, which does not use up Kodee's `?.` shield.
+   * `flat` true = an item's own shot (rocket): the source's items neither change it nor feed on it.
+   * Items: the source's knife and bat add to `amount`, the target's shield takes from it.
    */
-  damage(target: Fighter, amount: number, sourceId: string, guardable = true): number {
+  damage(target: Fighter, amount: number, sourceId: string, guardable = true, flat = false): number {
     if (!target.alive || this.now < target.shieldUntil || amount <= 0) return 0;
     if (guardable && this.now < target.guardUntil) {
       target.guardUntil = 0; // the shield absorbs this one hit
       this.events.fx({ type: 'hit', x: round2(target.x), z: round2(target.z), playerId: target.id, value: 0 });
       return 0;
     }
+    const source = this.fighters.get(sourceId);
+    const boosted = !flat && source !== undefined && source !== target;
+    if (boosted) {
+      amount *= source.stats.dmgMult;
+      if (guardable) amount += target.maxHp * source.stats.targetMaxHpPct; // a hit, not a poison tick
+    }
+    amount *= target.stats.takenMult;
     const dealt = Math.min(amount, target.hp);
     target.hp -= dealt;
-    const source = this.fighters.get(sourceId);
     if (source && source !== target) source.dmgDealt += dealt;
+    // Vampire fangs: quiet (no `fx`), a rapid-fire attack would bury the screen in "+1".
+    if (boosted && source.alive) source.hp = Math.min(source.maxHp, source.hp + dealt * source.stats.lifesteal);
     this.events.fx({ type: 'hit', x: round2(target.x), z: round2(target.z), playerId: target.id, value: Math.round(amount) });
 
     if (target.hp <= 0.001) {
       target.hp = 0;
       target.alive = false;
       target.deaths += 1;
-      target.respawnAt = this.now + this.data.event.timings.respawnMs;
+      target.respawnAt = this.now + (this.respawnMs ?? this.data.event.timings.respawnMs);
       target.poisons = [];
       target.fire = idleFire();
       target.burst = null;
       target.queuedShot = null;
       if (source && source !== target) source.kos += 1;
       this.events.fx({ type: 'ko', x: round2(target.x), z: round2(target.z), playerId: target.id, text: source?.name });
+      if (target.npc && source && !source.npc) this.onBugSquashed(source, target);
     }
     return dealt;
   }
@@ -885,6 +1052,7 @@ export class World implements EffectContext {
     return this.now < fighter.shieldUntil || this.now < fighter.guardUntil ? 'shielded' : 'alive';
   }
 
+  /** `timeLeft`: ms left in the round, or ms played so far in a round without a time limit. */
   snapshot(timeLeft: number): Snapshot {
     return {
       t: this.now,
@@ -912,10 +1080,22 @@ export class World implements EffectContext {
         z: round2(p.z),
         rot: round2(p.angle),
         ownerId: p.ownerId,
+        ...(p.kind ? { kind: p.kind } : {}),
       })),
       pickups: [], // T7
       traps: this.traps.map((t) => ({ id: t.id, type: t.type, x: round2(t.x), z: round2(t.z), ownerId: t.ownerId })),
-      ...(this.hasNpcs ? { enemies: this.npcs().map((f) => this.enemyView(f)) } : {}),
+      ...(this.hasNpcs
+        ? {
+            enemies: this.npcs().map((f) => this.enemyView(f)),
+            drops: this.drops.map((d) => ({
+              id: d.id,
+              type: d.type,
+              x: round2(d.x),
+              z: round2(d.z),
+              ...(d.ownerId !== null ? { ownerId: d.ownerId } : {}),
+            })),
+          }
+        : {}),
     };
   }
 
@@ -941,6 +1121,7 @@ export class World implements EffectContext {
       })),
       ...(this.now < fighter.blindedUntil ? { blindedUntil: fighter.blindedUntil } : {}),
       ...(this.now < fighter.boostUntil ? { boostUntil: fighter.boostUntil } : {}),
+      ...(fighter.items.size > 0 ? { items: [...fighter.items].map(([id, count]) => ({ id, count })) } : {}),
     };
   }
 

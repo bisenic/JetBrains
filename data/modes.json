@@ -8,5 +8,7 @@
   { "id": "bug_swarm", "name": "Bug Swarm", "description": "Co-op. Survive the waves of bugs together.",
     "minPlayers": 1, "maxPlayers": 6, "lateJoin": true, "teams": 1,
     "params": { "waveIntervalMs": 12000, "bugsFirstWave": 4, "bugsPerWave": 2, "bugHp": 20, "bugSpeed": 0.6, "bugDmg": 8,
-                "bugHitMs": 1000, "maxBugs": 24, "koPoints": 10, "dmgPoints": 0 } }
+                "bugHitMs": 1000, "maxBugs": 24, "koPoints": 10, "dmgPoints": 0,
+                "bugHpPerMin": 0.15, "bugDmgPerMin": 0.07, "bugSpeedVarMin": 0.1, "bugSpeedVarMax": 0.2,
+                "endless": 1, "respawnMs": 15000, "respawnPerMin": 0.15 } }
 ]
