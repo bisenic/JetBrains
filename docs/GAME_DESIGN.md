@@ -38,10 +38,29 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
   - Grey: nothing loaded.
   - **STACK** attacks show `x3`.
   - **BURST** attacks show an ammo strip (`▶ ▶ ▷`) that empties shot by shot.
-  - **Hold to auto-fire:** BURST attacks fire one shot every `intervalMs` while the button is held.
-    STACK attacks fire one charge per tap.
-- **Aim:** soft auto-aim. The shot goes to the nearest enemy inside a 60° cone in the facing direction,
-  and straight ahead if there is none. Players look at the phone while drawing, so aiming must be forgiving.
+  - **Two ways to fire, one button:**
+    - **Tap = auto-attack.** Soft auto-aim (see below). STACK fires one charge per tap. BURST fires one shot
+      per tap, and **tap-and-hold** (finger down longer than `holdMs` without dragging) auto-fires one shot every
+      `intervalMs` with auto-aim while held.
+    - **Drag = aimed shot** (Brawl Stars style). Press FIRE and drag past a small dead zone (`aimDeadZonePx`):
+      the drag direction is the shot direction. **Release fires** in that direction, with no auto-aim snapping.
+      STACK fires one charge. BURST fires the whole remaining clip at `intervalMs` in the locked direction.
+      Dragging back into the dead zone returns to auto-aim mode (release = a normal tap-style auto-attack).
+    - The drag direction is relative to the **big screen**: drag up = the top of the screen. The phone is
+      landscape and the camera is fixed, so no rotation maths is needed.
+    - Drag distance does not change range (one number less to think about). Only direction counts.
+  - On the phone the FIRE button stays plain: while dragging, a small nub follows the thumb inside the button.
+    Nothing big. Players are looking at the TV.
+- **Auto-aim (tap):** the shot goes to the nearest enemy inside a 60° cone in the facing direction,
+  and straight ahead if there is none. Players look at the phone while drawing, so this must be forgiving.
+- **Aim indicator (on the big screen):** everyone sees everyone's indicator, so it must be **subtle**:
+  - Only while a player is dragging. It never shows for tap shots.
+  - One thin dashed line from the character's feet in the player's colour, about 3 m long (not the full range),
+    ~30% opacity, fading in/out in 100 ms. No filled cone, no big arrow.
+  - Cone attacks (Grip, Idea) show two very faint edge ticks instead of one line.
+  - A thin line also tells opponents which way you will shoot. That is accepted: it is a skill trade-off.
+  - If the server stops getting `aim` updates for `aimTimeoutMs`, the indicator disappears.
+  - All sizes, opacity and timings live in `data/event.json` (`aim` block), never hard-coded.
 - **iOS:** can't lock orientation from a web page, so show a "rotate your phone" overlay. Can't vibrate.
   Audio starts only after a tap. Disable pinch-zoom and pull-to-refresh.
 

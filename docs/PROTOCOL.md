@@ -49,8 +49,14 @@ type Phase = 'attract'|'vote'|'pick'|'playing'|'results'|'tip';
 | `vote` | `{ mode: ModeId }` | |
 | `input` | `{ x: number, y: number }` | joystick −1..1, sent ≤ 20/s, fire-and-forget (the server keeps only the latest) |
 | `draw` | `{ glyph: Glyph, localScore: number }` | the server re-scores; the server score is authoritative |
-| `fireDown` | `{}` | STACK: fires 1 charge. BURST: fires and starts auto-fire |
-| `fireUp` | `{}` | stops auto-fire |
+| `fireDown` | `{}` | finger went down on FIRE. The server does **not** fire yet (it waits for `aim`, `fireUp` or `holdMs`) |
+| `aim` | `{ angle: number }` | only while dragging past the dead zone. Radians in the arena plane (0 = +x, π/2 = +z), sent ≤ 20/s, fire-and-forget. The phone converts the drag vector to this angle using the fixed screen mapping |
+| `fireUp` | `{ angle?: number }` | `angle` present = aimed release: fire in that direction (STACK: 1 charge, BURST: the whole clip at `intervalMs`). Absent = tap or hold release: auto-aim. If the finger went back into the dead zone, send no `angle` |
+
+Server rules for firing: tap (`fireDown` then `fireUp` without `angle`, shorter than `holdMs`) fires once with auto-aim.
+`fireDown` held longer than `holdMs` with no `aim` = BURST auto-fire at `intervalMs` until `fireUp` (STACK keeps waiting).
+`aim` received = aiming state, no firing until `fireUp`. If `aim` stops for `aimTimeoutMs` the aiming state ends and
+`fireUp` is treated as a tap. All numbers come from `data/event.json`.
 | `practiceDraw` | `{ glyph: Glyph }` | queue/practice mode, returns `practiceResult` |
 
 ## Server → phone
@@ -89,6 +95,7 @@ type Snapshot = {
   t: number;
   timeLeft: number;
   players: { id, x, z, rot, hp, maxHp, character, color, state: 'alive'|'dead'|'shielded',
+             aim?: number /* radians, present only while that player is dragging to aim */,
              loaded: { glyphId: string, charges: number }[] }[];
   projectiles: { id, glyphId, shape: ShapeId, x, z, rot, ownerId }[];
   pickups: { id, type, x, z }[];

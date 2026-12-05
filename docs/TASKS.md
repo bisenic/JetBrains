@@ -62,8 +62,10 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 > Phases: attract → vote → pick → playing → results → tip → loop. Join with a resume token, a unique colour
 > per player, an offer of 3 random untaken characters, and auto-pick after 10 s. A 20 Hz fixed-step simulation:
 > movement on a circular arena with a few obstacles, a loaded-attack FIFO queue (stack vs burst, maxLoaded),
-> `draw` → re-score with the shared recognizer → `drawResult` + `glyph` to the screen, `fireDown`/`fireUp` with
-> burst auto-fire at `intervalMs`, soft auto-aim (nearest enemy within a 60° cone), projectiles with speed/range,
+> `draw` → re-score with the shared recognizer → `drawResult` + `glyph` to the screen, `fireDown`/`aim`/`fireUp` with
+> tap = auto-attack (soft auto-aim, nearest enemy within a 60° cone), drag = aimed shot in the `angle` sent with `fireUp`,
+> tap-and-hold = burst auto-fire at `intervalMs`, an aimed burst fires its whole clip in the locked direction,
+> `aim` stored per player (expires after `aimTimeoutMs`) and exposed in `snapshot`, projectiles with speed/range,
 > collisions, damage, KO + 3 s respawn, a 120 s round timer, `snapshot` 20/s to the screen, `me` on change to the phone.
 > Implement Deathmatch only, and only the effects of Kodee (boomerang return + pull), Leo (knockback), Py (homing +
 > poison) and Ferris (borrow/steal + slow). Keep each effect as a small function in `effects/` registered by effect id.
@@ -75,7 +77,10 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 > Implement `apps/controller` per `docs/GAME_DESIGN.md` §3 and `docs/PROTOCOL.md`. Landscape layout: left joystick
 > (pointer events, multitouch safe), centre drawing canvas (draw anywhere, faint hint of the current target shape in
 > the middle, max 3 strokes, auto-submit 350 ms after the last stroke, clear + show the score popup), right FIRE
-> button (grey when empty, `xN` for stack, an ammo strip for burst, hold = `fireDown`/`fireUp`). Also the screens for
+> button (grey when empty, `xN` for stack, an ammo strip for burst). FIRE has two modes: a tap = `fireDown` +
+> `fireUp` (auto-attack), a drag past `aimDeadZonePx` = send `aim { angle }` ≤ 20/s and `fireUp { angle }` on release
+> (drag up = top of the big screen; dragging back into the dead zone cancels aim mode). Only a small nub follows the
+> thumb inside the button, with no big indicator on the phone. Also the screens for
 > name entry, character pick (3 cards), mode vote, queue + practice mode, round results + tip, and a "rotate your phone"
 > overlay. Persist the token in localStorage and auto-reconnect. Disable pinch zoom, double-tap zoom and pull-to-refresh.
 > Send input ≤ 20/s (fire-and-forget). Must work in iOS Safari and Android Chrome.
@@ -95,6 +100,9 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 > (ImmediateMesh or a thin tube, emissive in the player colour) from the strokes. While loaded it floats above the
 > owner's head with `xN`; projectiles render their glyph flying, facing their direction. `fx` events: floating
 > damage numbers, `Syntax error!` (red) and `0 warnings!` (green) pops.
+> **Aim indicator:** when a snapshot player has `aim`, draw one thin dashed line from the feet in the player colour
+> (~3 m, ~30% opacity, 100 ms fade; two faint edge ticks for cone attacks). It must stay subtle because all players
+> see all indicators; values come from `data/event.json`.
 > HUD: timer, scoreboard, and a big join QR + URL in the corner (QR as an image served by the server at
 > `/qr.png`). Lobby / vote / pick / results screens readable from 10 m (huge text). Fullscreen by default, F11 toggles.
 
