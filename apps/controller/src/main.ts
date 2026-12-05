@@ -1,5 +1,6 @@
 import {
   connect,
+  checkDrawing,
   encodeGlyph,
   Ev,
   type CharacterId,
@@ -134,17 +135,24 @@ const fire = new FireButton(fireEl, el('fire-nub'), event.fire.aimDeadZonePx, {
   fireUp: (angle) => send(Ev.fireUp, angle === undefined ? {} : { angle }),
 }, () => me?.loaded[0]?.kind !== 'burst');
 
-const pad = new DrawPad(el<HTMLCanvasElement>('pad'), {
+const padEl = el<HTMLCanvasElement>('pad');
+const pad = new DrawPad(padEl, {
   maxStrokes: event.drawing.maxStrokes,
   autoSubmitMs: event.drawing.autoSubmitMs,
   onSubmit: onDrawn,
 });
 
 function onDrawn(strokes: Stroke[]): void {
+  // A tiny scribble would be stretched to full size by `encodeGlyph`, so it is rejected here, on raw strokes.
+  const rejected = checkDrawing(strokes, { width: padEl.clientWidth, height: padEl.clientHeight }, event.drawing);
+  if (rejected) {
+    if (rejected === 'too_small') showPopup('Draw bigger!', 'fizzle');
+    return;
+  }
   const glyph = encodeGlyph(strokes, event.drawing.pointsPerStroke);
   if (view === 'play') {
     if (!me) return;
-    send(Ev.draw, { glyph, localScore: localScore(glyph, me.targetShape) });
+    send(Ev.draw, { glyph, localScore: localScore(glyph, me.targetShape, me.character) });
   } else if (view === 'practice') {
     send(Ev.practiceDraw, { glyph });
   }

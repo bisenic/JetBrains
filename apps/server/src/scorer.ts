@@ -1,4 +1,4 @@
-import type { Glyph, ShapeId } from '@sb/shared';
+import { createRecognizer, type Glyph, type ShapeId, type TemplateSet } from '@sb/shared';
 
 export interface ScoreRequest {
   glyph: Glyph;
@@ -21,9 +21,18 @@ export interface ScoreResult {
 export type Scorer = (request: ScoreRequest) => ScoreResult;
 
 /**
- * TEMPORARY until T2 merges: trusts the phone's own score. The server is supposed to re-score
- * every drawing with the shared $Q recognizer; swap this for `createRecognizer(templates).score`
- * in `app.ts` as soon as `@sb/shared` exports it. Do not ship the booth with this.
+ * The authoritative scorer: every drawing is re-scored with the shared $Q recognizer against the
+ * templates in `data/templates`. The phone's `localScore` is ignored.
+ */
+export function recognizerScorer(templates: TemplateSet): Scorer {
+  const recognizer = createRecognizer(templates);
+  return ({ glyph, target, shapes, fizzleBelow, otherShapeCap }) =>
+    recognizer.score(glyph, target, shapes, { fizzleBelow, otherShapeCap });
+}
+
+/**
+ * TESTS ONLY: trusts the phone's own score, so a simulation test can dictate scores. The real server
+ * (`index.ts`) always passes `recognizerScorer`.
  */
 export const trustPhoneScorer: Scorer = ({ localScore, fizzleBelow }) => {
   const score = Math.max(0, Math.min(100, Math.round(localScore)));

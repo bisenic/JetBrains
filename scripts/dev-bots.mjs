@@ -5,9 +5,19 @@
  *   pnpm bots                          -> ws://127.0.0.1:3000, runs until Ctrl+C
  *   pnpm bots ws://192.168.1.20:3000 30   -> other server, stop after 30 s and print a summary
  */
+import { readFileSync } from 'node:fs';
+
 const origin = process.argv[2] ?? `ws://127.0.0.1:${process.env.PORT ?? 3000}`;
 const seconds = Number(process.argv[3] ?? 0);
-const GLYPH = { strokes: [[0, 128, 64, 0, 128, 128, 192, 255, 255, 128]] };
+
+// The server re-scores every drawing, so the bots "draw" a recorded template of their target shape.
+const samplesOf = (shape) => {
+  try {
+    return JSON.parse(readFileSync(new URL(`../data/templates/${shape}.json`, import.meta.url), 'utf8')).samples;
+  } catch {
+    return [];
+  }
+};
 
 const counts = {};
 const bump = (key) => (counts[key] = (counts[key] ?? 0) + 1);
@@ -27,13 +37,17 @@ function bot(name, pickLast) {
   const send = (t, d) => ws.readyState === 1 && ws.send(JSON.stringify({ t, d }));
   let id;
   let loaded = 0;
+  let target;
   ws.onopen = () => send('join', { name });
   ws.onmessage = (event) => {
     const message = JSON.parse(event.data);
     bump(`phone:${message.t}`);
     if (message.t === 'ping') send('pong');
     if (message.t === 'welcome') id = message.d.id;
-    if (message.t === 'me') loaded = message.d.loaded.length;
+    if (message.t === 'me') {
+      loaded = message.d.loaded.length;
+      target = message.d.targetShape;
+    }
     if (message.t === 'offer') {
       const { characters } = message.d;
       setTimeout(() => send('pickCharacter', { id: characters[pickLast ? characters.length - 1 : 0] }), 300);
@@ -49,7 +63,12 @@ function bot(name, pickLast) {
     const forward = distance > 3 ? 1 : 0.01; // keep facing the enemy without walking into it
     send('input', { x: (dx / distance) * forward, y: (dz / distance) * forward });
   }, 50);
-  setInterval(() => loaded === 0 && send('draw', { glyph: GLYPH, localScore: 60 + Math.floor(Math.random() * 41) }), 600);
+  setInterval(() => {
+    if (loaded !== 0 || !target) return;
+    const samples = samplesOf(target);
+    const glyph = samples[Math.floor(Math.random() * samples.length)];
+    if (glyph) send('draw', { glyph, localScore: 0 });
+  }, 600);
   setInterval(() => {
     send('fireDown', {});
     send('fireUp', {});

@@ -74,8 +74,8 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 - `/calibrate` is a **separate Vite entry** (`apps/controller/calibrate.html` + `src/calibrate.ts`); the save endpoint is
   a **new file** `apps/server/src/calibrate.ts` registered with one line in `app.ts`. Touch nothing else in
   `apps/server` or `apps/controller`. The Junie/Codex run does the recognizer + tests only (no page, no endpoint).
-- **After the merge the lead swaps the scorer:** `apps/server/src/scorer.ts` currently trusts the phone's `localScore`
-  (`trustPhoneScorer`). Replace it in `app.ts` with the real recognizer + loaded templates. Not booth-safe until then.
+- **Done (Dec 5):** the server re-scores with the recognizer (`recognizerScorer` in `apps/server/src/scorer.ts`, wired in
+  `index.ts`, which refuses to start if an enabled character's shape has no templates). `trustPhoneScorer` is tests only.
 
 ### T3: Server core · Owner A · Model Fable 5.2
 **Prompt:**
