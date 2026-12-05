@@ -243,8 +243,10 @@ On pickup, the big screen shows the real shortcut (*"Multi-cursor: Alt+Click in 
 
 ## 11. Booth / operator features
 
-- One command or double-click starts everything (`start.command` / `start.bat` → `pnpm start`), then
-  opens the big screen in fullscreen with a big QR code.
+- One command or double-click starts everything (`start.command` / `start.bat`): the Node server, then the
+  **Godot screen build** in fullscreen with a big QR code.
+- **Phones:** scan the QR code and play in the browser (iOS + Android). Android users can also install the app
+  (`/app.apk`, a few MB): fullscreen, landscape lock, haptics, screen stays awake. iOS gets a PWA now and the App Store later.
 - **Attract mode:** while nobody is playing, the screen loops bots fighting, shows the QR code and the
   rule in one line: *"Scan · Draw code · Smash"*.
 - `/admin` (PIN):

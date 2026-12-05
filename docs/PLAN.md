@@ -10,44 +10,57 @@ Igrači skeniraju QR kod i telefon im postaje kontroler: levo džojstik, u sredi
 Nacrtaš simbol iz koda (`λ`, `&`, `>>`, `~`...) i on poleti preko velikog ekrana kao napad, tačno onako kako si ga nacrtao.
 Što je crtež tačniji, napad je jači. Loš crtež je `Syntax error!`. Runda traje najviše 2 minuta, a likovi su maskote jezika i JetBrains IDE-ova.
 
-## 2. Tehnologija i zašto ne Godot
+## 2. Tehnologija
 
-**Izbor: web stack u TypeScript-u, rad u WebStorm-u sa Air pluginom.**
+**Arhitektura u tri dela, povezana preko običnog WebSocket-a sa JSON porukama:**
 
-| Deo | Tehnologija |
-|-----|-------------|
-| Monorepo | pnpm workspaces, TypeScript strict, Node 22 LTS |
-| Server | Node + Socket.IO + Express (servira i sve klijente) |
-| Veliki ekran | Vite + **Three.js** (glTF modeli, AnimationMixer za Mixamo animacije) |
-| Telefon | Vite + običan TS + Canvas (bez frameworka, brzo se učitava) |
-| Admin | mala Vite stranica |
-| Deljeni kod | `packages/shared`: protokol, $Q recognizer, podaci o likovima |
-| Testovi | Vitest (recognizer i balans), bot skripta za stres test |
-| Perzistencija | JSON snapshot na disku (atomični upis), bez native zavisnosti |
+```
+ Telefoni (iOS web / Android app) ──┐
+                                    ├── ws://laptop:3000/ws ──► Node server (pravila, simulacija, stanje)
+ Godot veliki ekran (renderer) ─────┘                            │
+ Admin stranica ─────────────────────────────────────────────────┘
+```
 
-**Zašto ne Godot**, iako je odličan za 3D:
+| Deo | Tehnologija | IDE + Air |
+|-----|-------------|-----------|
+| Server | Node 22 + Express + `ws`, autoritativna simulacija na 20 Hz | WebStorm |
+| Deljeni kod | `packages/shared`: protokol, $Q recognizer, podaci o likovima (TS) | WebStorm |
+| Telefon, iOS | web stranica / PWA („Add to Home Screen"), Vite + TS + Canvas | WebStorm |
+| Telefon, Android | **ista stranica upakovana u Capacitor APK** (nekoliko MB) | WebStorm + Android SDK |
+| **Veliki ekran** | **Godot 4** (GDScript): samo prikazuje, ne simulira igru | **Rider** (podržava Godot i GDScript) + Air |
+| Admin | mala Vite stranica | WebStorm |
+| Testovi | Vitest + bot skripta za stres test | |
+| Perzistencija | JSON snapshot na disku (atomični upis) | |
 
-1. **Telefoni ionako moraju biti web stranica.** Godot web export je težak (desetine MB, WASM) i slabo radi u Safari-ju na iPhone-u. Kontroler bi bio u TS-u, a ekran u GDScript-u: dva jezika i dva puta napisani recognizer i protokol.
-2. **Godot nema ugrađen HTTP server** koji bi servirao stranicu za telefone. I dalje bi vam trebao Node server, pa bi to bila tri dela koja treba spojiti, umesto jednog procesa.
-3. **Agenti rade bolje sa čistim kodom** nego sa `.tscn` scenama i editorom koji ne vide. U ovom takmičenju 15% ocene ide na to koliko su agenti radili.
-4. **Operater:** jedan `pnpm start` ili dvoklik na `start.command` pokreće sve. Kod Godota je to export po platformi plus poseban server.
-5. **JetBrains integracija:** WebStorm + Air je najprirodniji put. Godot ide preko Ridera, što je moguće, ali sporije za setup.
+**Zašto Godot na ekranu sada ima smisla:** telefoni više nisu u Godotu, pa otpadaju svi ranije navedeni problemi.
+Godot je samo klijent koji prima `snapshot` i `fx` poruke i crta ih. Komunikacija je jednostavna:
+Godot 4 ima ugrađen `WebSocketPeer`. Zato smo **izbacili Socket.IO**, koji Godot ne podržava bez dodataka, i svuda koristimo običan WebSocket + JSON.
+Usput **Rider + Godot** pokazuje žiriju još jedan JetBrains proizvod.
 
-Godot bi imao smisla samo ako bi veliki ekran pravio neko ko je u Godotu mnogo brži nego u Three.js-u. Ni tada se ne isplati za 24h.
+**Pravila koja čuvaju integraciju:**
+- Sva logika (štete, efekti, ocena crteža) je **samo na serveru** u TS-u. Godot ne računa ništa, samo interpolira i prikazuje.
+- Imena poruka su u `protocol.gd` i moraju da se slažu sa `PROTOCOL.md`.
+- Dok Godot ekran ne bude spreman, `scripts/ws-echo-screen.ts` glumi ekran, pa server i telefon mogu da se testiraju odmah.
+
+**Android app:** može odmah. APK se instalira direktno, bez Play Store-a, i server ga nudi na `/app.apk`.
+Google-ova verifikacija developera za sideload se globalno uvodi tek 2027.
+**iOS:** zasad web stranica (PWA). Ista Capacitor aplikacija kasnije ide u App Store, uz Apple developer nalog i review od nekoliko dana.
+**Na štandu i dalje važi „skeniraj i igraj":** web radi svima odmah, a app je dodatak za one koji žele bolji doživljaj
+(fullscreen, zaključan landscape, vibracija, ekran se ne gasi). Nemojte terati ljude da instaliraju app da bi igrali.
 
 ## 3. Uloge
 
 | Ko | Uloga | Agent / model |
 |----|-------|---------------|
 | **A**: drug sa Max planom | **Lead i arhitekta.** Postavlja repo i ugovor, piše server i integraciju, pregleda sve PR-ove i diže paralelne agente. | Claude Code u Air-u, **Fable 5.2** za arhitekturu, mrežni kod i teške bagove. Opus/Sonnet za rutinske zadatke. |
-| **B**: ti | **Veliki ekran i 3D.** Koncepti, Blender, Mixamo, ubacivanje modela, efekti, morph glifova. | Claude u Air-u (Pro) |
-| **C**: treći drug | **Telefon i sadržaj.** Kontroler, kalibracija oblika, tip kartice (prave prečice), admin, demo i pitch. | Claude u Air-u (Pro) + **Junie Lite** (besplatno) za poređenje |
+| **B**: ti | **Veliki ekran u Godotu i 3D.** Koncepti, Blender, Mixamo, Godot scena, efekti, morph glifova. | Claude u Air-u u **Rideru** (Pro) |
+| **C**: treći drug | **Telefon i sadržaj.** Kontroler, Android APK, kalibracija oblika, tip kartice (prave prečice), admin, demo i pitch. | Claude u Air-u (Pro) + **Junie Lite** (besplatno) za poređenje |
 
 Pravilo: **ugovor (`PROTOCOL.md` → `packages/shared`) menja samo A**, posle dogovora sa ostalima.
 
 ## 4. Kako koristimo JetBrains Air (15% ocene, bez walkthrough-a nema ocene)
 
-1. Svako instalira **WebStorm** i plugin **JetBrains Air** (Settings → Plugins → Marketplace → „Air").
+1. A i C instaliraju **WebStorm**, B instalira **Rider** (za Godot), i svi plugin **JetBrains Air** (Settings → Plugins → Marketplace → „Air").
    Air sam pronađe instaliran Claude Code, a Junie Lite je besplatan.
 2. **Jedan zadatak iz `TASKS.md` = jedna Air sesija = jedan git worktree ili branch.**
    ```bash
@@ -62,7 +75,7 @@ Pravilo: **ugovor (`PROTOCOL.md` → `packages/shared`) menja samo A**, posle do
 ## 5. Satnica
 
 ### Faza 0: setup i ugovor (13:30 → 14:30)
-- **Svi:** WebStorm + Air, Node 22, `npm i -g pnpm`, clone repoa.
+- **Svi:** IDE + Air, Node 22, `npm i -g pnpm`, clone repoa. B još i Godot 4.x, C još i Android Studio (SDK) za APK.
 - **A:** T0 (scaffold monorepoa) → T1 (`packages/shared` po `PROTOCOL.md`). **Ručno pregledati protokol pre nego što ostali krenu.**
 - **B:** koncepti likova preko image generatora (promptovi u §7). Počnite od Kodeeja, Ferrisa, Gophera i Lea.
 - **C:** proveri sve prečice iz `GAME_DESIGN.md` za Win i Mac i upiši ih u `data/tips.json` (T1 pravi fajl).
@@ -73,13 +86,14 @@ Pravilo: **ugovor (`PROTOCOL.md` → `packages/shared`) menja samo A**, posle do
 | Recognizer + `/calibrate` | T2 (dva agenta, poređenje) | C |
 | Server: lobby, runde, simulacija | T3 | A |
 | Telefon kontroler | T4 | C (posle T2) |
-| Veliki ekran: arena, kamera, neon glifovi | T5 | B |
+| Veliki ekran u Godotu: arena, kamera, neon glifovi | T5 | B |
 
 **M1 (20:00):** 4 lika (Kodee, Leo, Py, Ferris), Deathmatch, kapsule kao placeholderi, glifovi lete kao neon linije. **Testirati na pravim telefonima, Android i iPhone.**
 
 ### Faza 2: kompletna igra (20:00 → 02:00)
 - T6 ostala 4 lika i svi efekti · T7 pickupi · T8 modovi, glasanje, ulazak naknadno, red i practice
 - T9 perzistencija i reconnect · T10 admin · T11 start skripte i offline hotspot · T12 bot stres test
+- **T16 Android APK + iOS PWA** (C)
 - **B:** modeli do ~01:00 → T13 ubacivanje glTF modela i Mixamo animacija
 
 **M2 (02:00):** sve igrivo od početka do kraja, preživljava restart servera.
@@ -101,7 +115,7 @@ Pravilo: **ugovor (`PROTOCOL.md` → `packages/shared`) menja samo A**, posle do
 
 1. **Hook (20 s):** „Imate 5 sekundi da privučete nekoga na štand." Igra već radi u attract modu.
 2. **Žiri igra (90 s):** žiri skenira QR, bira likove, glasa za mod. Nacrtate `λ` i bumerang poleti.
-3. **Štand (40 s):** admin panel (ime eventa, težina, reset, statistika), restart servera bez gubitka stanja, offline hotspot.
+3. **Štand (40 s):** Android app (skeniraj QR u aplikaciji), admin panel (ime eventa, težina, reset, statistika), restart servera bez gubitka stanja, offline hotspot.
 4. **Air walkthrough (60–90 s):** kako su agenti paralelno radili module, primer diff-a sa našim komentarom na liniji i šta smo ispravili, poređenje Claude i Junie na recognizeru.
 5. **JetBrains (20 s):** svaki napad i pickup uči pravu prečicu, tip kartice između rundi.
 
@@ -121,6 +135,7 @@ Pravilo: **ugovor (`PROTOCOL.md` → `packages/shared`) menja samo A**, posle do
 
 | Rizik | Plan B |
 |-------|--------|
+| Godot i server se ne razumeju | Fake screen skripta + jedan zajednički test snapshot (JSON fajl) koji obe strane koriste |
 | Wi‑Fi na eventu ne dozvoljava da se uređaji vide | Hotspot sa laptopa (T11), QR pokazuje lokalnu IP adresu |
 | Recognizer daje čudne ocene | `difficulty` u admin panelu, više šablona po obliku |
 | Modeli kasne | Placeholder likovi sa jakim bojama i šeširima. Igra je bitnija od modela. |

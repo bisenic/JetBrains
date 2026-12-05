@@ -3,13 +3,23 @@
 > **Source of truth.** `packages/shared/src/protocol.ts` must match this file.
 > Agents must NOT change message shapes without a human approving it. Propose the change in the PR description.
 
-Transport: **Socket.IO** (WebSocket with automatic reconnect). One Node server serves:
-- `/`: phone controller (Vite build)
-- `/screen`: big screen (Vite build, Three.js)
+Transport: **plain WebSocket + JSON** (Node `ws` library). No Socket.IO: the big screen is a **Godot 4**
+client (`WebSocketPeer`), and browsers / the Android app use the native `WebSocket`. Every client speaks the same simple format.
+
+- Endpoint: `ws://<host>:<port>/ws?role=phone|screen|admin`
+- Envelope, both directions: `{ "t": "<event>", "d": { ...payload } }`
+- Clients implement **auto-reconnect** themselves (1 s, 2 s, 4 s, max 5 s backoff). Phones resend `join` with their token.
+- Heartbeat: the server sends `{t:"ping"}` every 5 s and the client answers `{t:"pong"}`. A client silent for 15 s is dropped
+  (the player stays in the game as "disconnected" for 30 s before being removed).
+- `input` is fire-and-forget. The server only keeps the latest value per player.
+
+One Node server (HTTP on the same port) serves:
+- `/`: phone controller (Vite build; also used inside the Android app)
 - `/admin`: operator panel
 - `/calibrate`: template recording tool (dev only)
+- `/app.apk`: the Android app, downloadable directly from the booth
 
-Socket.IO rooms: `screen`, `players`, `admin`.
+The big screen is a separate Godot desktop build that connects as `role=screen`.
 Coordinates: arena plane **x/z in metres**, origin at the centre, y is up.
 Time: server ms (`Date.now()`). The server sends `serverTime` so clients can compute an offset.
 
@@ -37,7 +47,7 @@ type Phase = 'attract'|'vote'|'pick'|'playing'|'results'|'tip';
 | `join` | `{ name: string, token?: string }` | `token` from localStorage → resume the same player |
 | `pickCharacter` | `{ id: CharacterId }` | must be one of the offered ones |
 | `vote` | `{ mode: ModeId }` | |
-| `input` | `{ x: number, y: number }` | joystick −1..1, sent ≤ 20/s, **volatile** |
+| `input` | `{ x: number, y: number }` | joystick −1..1, sent ≤ 20/s, fire-and-forget (the server keeps only the latest) |
 | `draw` | `{ glyph: Glyph, localScore: number }` | the server re-scores; the server score is authoritative |
 | `fireDown` | `{}` | STACK: fires 1 charge. BURST: fires and starts auto-fire |
 | `fireUp` | `{}` | stops auto-fire |

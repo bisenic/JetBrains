@@ -13,19 +13,23 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 ### T0: Monorepo scaffold · Owner A · Model Fable 5.2
 **Prompt:**
 > Read `AGENTS.md`, `docs/GAME_DESIGN.md` and `docs/PROTOCOL.md`. Create a pnpm-workspaces TypeScript monorepo
-> with this layout: `packages/shared`, `apps/server` (Node 22, Express + Socket.IO, serves the built clients),
-> `apps/controller`, `apps/screen` (Three.js), `apps/admin` (all three Vite apps).
-> Root scripts: `pnpm dev` (server + all Vite dev servers with a proxy to the server), `pnpm build`, `pnpm start`
-> (build + serve everything from one port), `pnpm typecheck`, `pnpm test` (Vitest).
-> The server prints the LAN URL and an ASCII QR code on start. Each app shows a "hello" page that
-> connects to Socket.IO and logs `connected`. TS strict everywhere. Keep dependencies minimal.
+> with this layout: `packages/shared`, `apps/server` (Node 22, Express + `ws` on the same port, path `/ws`,
+> JSON envelope `{t, d}` per PROTOCOL.md), `apps/controller` and `apps/admin` (Vite apps), and an empty
+> **Godot 4** project in `apps/screen` (do not touch it beyond creating `project.godot` + a placeholder main scene).
+> In `packages/shared`, add a tiny typed WebSocket client (`connect(role)`, auto-reconnect with backoff, `on(event)`,
+> `send(event, data)`, ping/pong) that the controller and admin use.
+> Root scripts: `pnpm dev` (server + Vite dev servers with a proxy to the server), `pnpm build`, `pnpm start`
+> (build + serve the controller and admin from one port), `pnpm typecheck`, `pnpm test` (Vitest).
+> The server prints the LAN URL and an ASCII QR code on start. The controller "hello" page connects and shows
+> `connected`. Also add `scripts/ws-echo-screen.ts`, a fake screen client that logs every message (used to
+> test until Godot is ready). TS strict everywhere. Keep dependencies minimal.
 
-**Done when:** `pnpm i && pnpm dev` works. A phone on the same Wi‑Fi opens the controller and the screen shows it connected.
+**Done when:** `pnpm i && pnpm dev` works. A phone on the same Wi‑Fi opens the controller and the fake screen logs it.
 
 ### T1: Shared contract + data · Owner A · Model Fable 5.2 (human reviews line by line!)
 **Prompt:**
 > Implement `packages/shared` exactly per `docs/PROTOCOL.md`: all types, event name constants,
-> typed Socket.IO `ClientToServerEvents`/`ServerToClientEvents` for the phone, screen and admin.
+> typed event maps (phone→server, server→phone, server→screen, admin) for the `{t, d}` WebSocket envelope.
 > Create `data/characters.json` and `data/attacks.json` from `docs/GAME_DESIGN.md` §4–§6 (every character,
 > base + boost shape, kind stack/burst, charges, intervalMs, dmg min/max, tier, speed, range, effect id + params),
 > `data/pickups.json` (§7), `data/modes.json` (§10), `data/event.json` (event name, difficulty, round length,
@@ -74,23 +78,27 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 > button (grey when empty, `xN` for stack, an ammo strip for burst, hold = `fireDown`/`fireUp`). Also the screens for
 > name entry, character pick (3 cards), mode vote, queue + practice mode, round results + tip, and a "rotate your phone"
 > overlay. Persist the token in localStorage and auto-reconnect. Disable pinch zoom, double-tap zoom and pull-to-refresh.
-> Send input ≤ 20/s as volatile. Must work in iOS Safari and Android Chrome.
+> Send input ≤ 20/s (fire-and-forget). Must work in iOS Safari and Android Chrome.
 
 **Done when:** tested on a real iPhone and a real Android phone. The token survives a locked screen and a reload.
 
-### T5: Big screen MVP · Owner B · Model Opus/Sonnet
+### T5: Big screen MVP (Godot 4) · Owner B · Model Opus/Sonnet
 **Prompt:**
-> Implement `apps/screen` with Three.js per `docs/GAME_DESIGN.md` §9–§11 and `docs/PROTOCOL.md`.
-> A fixed perspective camera at ~40° looking down (Brawl Stars style) that frames the whole arena, with a slight
-> zoom to fit the players. The arena is a floor and obstacles in JetBrains gradient colours. Placeholder characters:
-> a capsule + a sphere head in the player colour, a ring under the feet, a name tag. Snapshot interpolation
-> (render 100 ms behind). Glyphs: on a `glyph` event, build a glowing neon line from the strokes (player colour,
-> bloom). While loaded it floats above the owner's head with `xN`; projectiles render their glyph flying, facing
-> their direction. `fx` events: floating damage numbers, `Syntax error!` (red) and `0 warnings!` (green) pops.
-> HUD: timer, scoreboard, and a big join QR + URL in the corner. Lobby / vote / pick / results screens readable
-> from 10 m (huge text).
+> Implement the Godot 4 project in `apps/screen` (GDScript) per `docs/GAME_DESIGN.md` §9–§11 and `docs/PROTOCOL.md`.
+> It is a pure renderer: no game logic. A `Net` autoload with `WebSocketPeer` connects to `ws://<host>/ws?role=screen`
+> (host from `screen_config.json` next to the executable, default `127.0.0.1:3000`), auto-reconnects with backoff,
+> answers ping, and emits Godot signals per event. A `protocol.gd` autoload holds event names.
+> A fixed Camera3D at ~40° looking down (Brawl Stars style) framing the whole arena, with a slight zoom to fit the
+> players. The arena is a floor and obstacles in JetBrains gradient colours, with WorldEnvironment glow enabled.
+> Placeholder characters: a capsule + a sphere head in the player colour, a ring under the feet, a Label3D name tag.
+> Snapshot interpolation (render 100 ms behind). Glyphs: on a `glyph` event, build a glowing neon line mesh
+> (ImmediateMesh or a thin tube, emissive in the player colour) from the strokes. While loaded it floats above the
+> owner's head with `xN`; projectiles render their glyph flying, facing their direction. `fx` events: floating
+> damage numbers, `Syntax error!` (red) and `0 warnings!` (green) pops.
+> HUD: timer, scoreboard, and a big join QR + URL in the corner (QR as an image served by the server at
+> `/qr.png`). Lobby / vote / pick / results screens readable from 10 m (huge text). Fullscreen by default, F11 toggles.
 
-**Done when:** it runs at 60 fps on the booth laptop with 6 players + 30 projectiles.
+**Done when:** it runs at 60 fps on the booth laptop with 6 players + 30 projectiles, and it reconnects by itself after a server restart.
 
 ---
 
@@ -124,18 +132,19 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 > CSV export. A big friendly UI for non-technical staff.
 
 ### T11: One-click start + offline · Owner C · Model Sonnet
-> `start.command` (macOS) and `start.bat` (Windows): check Node, install if needed, build once, start, and open the
-> screen fullscreen in the default browser. Pick the LAN IP of the active interface (prefer a hotspot interface).
+> `start.command` (macOS) and `start.bat` (Windows): check Node, install if needed, build once, start the server, wait
+> for it to be ready, then launch the exported Godot screen build (`dist/screen/`) fullscreen. Add the Godot export
+> presets (macOS + Windows) and `pnpm screen:export`. Pick the LAN IP of the active interface (prefer a hotspot interface).
 > Document the hotspot setup in the README (macOS Internet Sharing / Windows Mobile Hotspot). No internet required at runtime.
 
 ### T12: Bots + load test · Owner A (delegate) · Model Sonnet
-> `scripts/bots.ts`: N headless Socket.IO clients that join, pick, vote, move randomly, submit template glyphs with noise,
+> `scripts/bots.ts`: N headless WebSocket clients that join, pick, vote, move randomly, submit template glyphs with noise,
 > and fire. Report the server tick time and the snapshot size. Also use the bots for the attract mode demo on the screen.
 
-### T13: Models + animations · Owner B · Model Opus
-> Load `.glb` characters from `assets/models/` (fallback to placeholders if missing), share one AnimationMixer setup
-> (idle/run/cast/hit/death/victory, crossfade 0.15 s), drive the animations from the snapshot state and the fx events,
-> and tint/outline in the player colour.
+### T13: Models + animations (Godot) · Owner B · Model Opus
+> Import the `.glb` characters into `apps/screen/characters/` (fallback to placeholders if missing). Use one shared
+> AnimationTree/AnimationPlayer setup on the common skeleton (idle/run/cast/hit/death/victory, blend 0.15 s), drive the
+> animations from the snapshot state and the fx events, and add a player-colour rim/outline shader.
 
 ---
 
@@ -144,7 +153,18 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 ### T14: Glyph → 3D morph + FX · Owner B · Model Opus
 > Per GAME_DESIGN §9 step 4: after firing, the neon glyph dissolves into a 3D projectile object for its shape
 > (snake, boomerang, crab claw, chevrons, lightning, pellets...) in 0.2 s with particles. Impact effect on hit,
-> fade/dissolve at max range, camera shake on big hits, sounds (Web Audio, start after the first click on the screen).
+> fade/dissolve at max range, camera shake on big hits, sounds (AudioStreamPlayer3D, GPUParticles3D for the effects).
+
+### T16: Android app + iOS web app · Owner C · Model Sonnet
+> Wrap `apps/controller` with **Capacitor** into an Android app (`apps/controller/android`), with the controller
+> bundled inside the APK (a few MB, it uses the system WebView). App-only extras: landscape lock, immersive
+> fullscreen, keep screen awake, haptics on hit/fire, and a first screen that **scans the booth QR** (Capacitor
+> barcode/ML Kit plugin) or accepts a typed IP. Allow cleartext `ws://`/`http://` to LAN addresses
+> (network security config). The server serves the signed release APK at `/app.apk`, and the web controller shows an
+> "Android app" button on Android only. For iOS: a PWA manifest + icons + `apple-mobile-web-app-capable`, plus an
+> "Add to Home Screen" hint. Document the APK build (`pnpm android:build`) in the README.
+
+**Done when:** the APK installs on a real Android phone, joins via a QR scan, and plays a full round. The iPhone runs the same page from the home screen.
 
 ### T15: Booth juice · Owner C · Model Sonnet
 > Tip cards between rounds from `data/tips.json`, the Hall of Fame wall, an attract-mode loop with bots + a giant QR +

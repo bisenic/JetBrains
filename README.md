@@ -15,7 +15,7 @@ Built with **JetBrains Air** in WebStorm. See [`docs/AIR_LOG.md`](docs/AIR_LOG.m
 
 ```bash
 pnpm i
-pnpm start   # prints the LAN URL + QR; open /screen on the big display
+pnpm start   # prints the LAN URL + QR; then start the Godot screen build (apps/screen) on the big display
 ```
 
 Booth staff: double-click `start.command` (macOS) or `start.bat` (Windows). The operator panel is at `/admin`.
