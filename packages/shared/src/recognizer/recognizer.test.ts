@@ -85,11 +85,35 @@ describe('recognizer: synthetic templates', () => {
     }
   });
 
-  it.each(SHAPE_IDS)('%s: drawings of every other shape score < 50', (shape) => {
+  // Shapes that are almost the same drawing: `?.` vs `?` (only the dot moves) and `$` vs `!` (a bar and a
+  // small mark). They belong to different characters, so a player is never asked to tell them apart; the
+  // recognizer only has to keep them clearly below the real shape.
+  const LOOK_ALIKES = new Set(['safe_call:try', 'try:safe_call', 'dollar:bang', 'bang:dollar']);
+
+  it.each(SHAPE_IDS)('%s: drawings of every other shape score < 50 (look-alikes < 75)', (shape) => {
     for (const other of SHAPE_IDS) {
       if (other === shape) continue;
-      for (const glyph of candidates[other]) expect(scoreAlone(glyph, shape), `${other} as ${shape}`).toBeLessThan(50);
+      const limit = LOOK_ALIKES.has(`${other}:${shape}`) ? 75 : 50;
+      for (const glyph of candidates[other]) expect(scoreAlone(glyph, shape), `${other} as ${shape}`).toBeLessThan(limit);
     }
+  });
+
+  it.each(SHAPE_IDS)('%s: a drawing always scores higher as its own shape than as any other', (shape) => {
+    for (const glyph of candidates[shape]) {
+      const own = scoreAlone(glyph, shape);
+      for (const other of SHAPE_IDS) {
+        if (other !== shape) expect(scoreAlone(glyph, other), `${shape} as ${other}`).toBeLessThan(own);
+      }
+    }
+  });
+
+  it('forgives a tilted, stretched, wobbly drawing', () => {
+    const sloppy = syntheticTemplates(12, 20, { stretch: 0.25, shear: 0.2, rotateDeg: 14, strokeShift: 0.07, wobble: 0.035 });
+    const scores = SHAPE_IDS.flatMap((shape) => sloppy[shape].map((glyph) => scoreAlone(glyph, shape)));
+    const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
+    const fizzled = scores.filter((score) => score < normal.fizzleBelow).length / scores.length;
+    expect(mean).toBeGreaterThan(75);
+    expect(fizzled).toBeLessThan(0.05);
   });
 
   it.each(SHAPE_IDS)('%s: new hand-drawn variants are recognized', (shape) => {
@@ -107,7 +131,8 @@ describe('recognizer: synthetic templates', () => {
 
   it('punishes a missing stroke: a lone `|` is a weak `!`', () => {
     const bar = encodeGlyph([SYNTHETIC_SHAPES.bang[0] as Stroke]);
-    expect(scoreAlone(bar, 'bang')).toBeLessThan(60);
+    expect(scoreAlone(bar, 'bang')).toBeLessThan(70);
+    expect(scoreAlone(bar, 'bang')).toBeLessThan(scoreAlone(encodeGlyph(SYNTHETIC_SHAPES.bang), 'bang') - 25);
   });
 
   it('caps the score when the drawing is closer to the other shape of the same character', () => {

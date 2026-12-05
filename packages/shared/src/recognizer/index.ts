@@ -56,15 +56,21 @@ export interface RecognizerTuning {
   strokeMismatch: number;
   /** A glyph with fewer raw points than this is a tap, not a drawing. */
   minPoints: number;
+  /**
+   * Every template is also matched tilted by these angles (degrees), so a drawing leaning a little still
+   * scores. Keep them small: the recognizer must stay direction sensitive (`>>` is not `<<`).
+   */
+  tiltsDeg: readonly number[];
 }
 
 export const DEFAULT_TUNING: Readonly<RecognizerTuning> = {
   points: 32,
   minStrokeShare: 0.2,
   perfectDistance: 0.03,
-  zeroDistance: 0.12,
+  zeroDistance: 0.16,
   strokeMismatch: 0.04,
   minPoints: 8,
+  tiltsDeg: [-10, 10],
 };
 
 /** RMS distance -> 0..100 (whole numbers). */
@@ -80,10 +86,18 @@ interface Sample {
   strokes: number;
 }
 
+function tilt(strokes: readonly Stroke[], degrees: number): Stroke[] {
+  if (degrees === 0) return strokes as Stroke[];
+  const angle = (degrees * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return strokes.map((stroke) => stroke.map(({ x, y }) => ({ x: x * cos - y * sin, y: x * sin + y * cos })));
+}
+
 /** Null when the glyph cannot be scored at all (too many strokes, a tap, every point in one place). */
-function toSample(glyph: Glyph, tuning: Readonly<RecognizerTuning>): Sample | null {
+function toSample(glyph: Glyph, tuning: Readonly<RecognizerTuning>, tiltDeg = 0): Sample | null {
   if (glyph.strokes.length === 0 || glyph.strokes.length > GLYPH_MAX_STROKES) return null;
-  const strokes: Stroke[] = decodeGlyph(glyph);
+  const strokes: Stroke[] = tilt(decodeGlyph(glyph), tiltDeg);
   const points = strokes.reduce((sum, stroke) => sum + stroke.length, 0);
   if (points < tuning.minPoints) return null;
   const cloud = makeCloud(strokes, tuning.points, tuning.minStrokeShare);
@@ -97,7 +111,9 @@ export function createRecognizer(templates: TemplateSet, tuning: Partial<Recogni
   const weights = weightSum(settings.points);
   const samples = new Map<ShapeId, Sample[]>();
   for (const [shape, glyphs] of Object.entries(templates) as [ShapeId, Glyph[] | undefined][]) {
-    const built = (glyphs ?? []).map((glyph) => toSample(glyph, settings)).filter((s): s is Sample => s !== null);
+    const built = (glyphs ?? [])
+      .flatMap((glyph) => [0, ...settings.tiltsDeg].map((degrees) => toSample(glyph, settings, degrees)))
+      .filter((s): s is Sample => s !== null);
     if (built.length > 0) samples.set(shape, built);
   }
 
