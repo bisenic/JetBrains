@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { reachOf } from '@sb/shared';
 import { touchesShape } from './math';
 import { GLYPH, LANE_Z, aimed, data, geometryOf, makeWorld, place, run, tap } from './testkit';
 
@@ -83,8 +84,27 @@ describe('firing', () => {
     expect(world.projectiles[1]?.glyphId).toBe('g2');
   });
 
-  it('tap auto-aims at the nearest enemy inside the cone, else straight ahead', () => {
+  it('tap auto-aims at the nearest enemy the attack can reach, whichever way the fighter faces', () => {
+    expect(event.fire.autoAimConeDeg).toBe(360); // the booth setting: a tap never fires away from a reachable enemy
     const { world } = makeWorld();
+    place(world, 'k', 'kodee', -4, LANE_Z, 0);
+    place(world, 'ahead', 'leo', 0, LANE_Z + 1.5);
+    place(world, 'behind', 'py', -6, LANE_Z);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    tap(world, 'k');
+    expect(world.projectiles[0]?.angle).toBeCloseTo(Math.PI); // the one behind is nearer
+
+    const far = makeWorld();
+    const reach = reachOf(attacks.amp.geometry, event.arena.playerRadiusM);
+    place(far.world, 'f', 'ferris', -12, LANE_Z, 1);
+    place(far.world, 'outOfReach', 'leo', -12 + reach + 0.5, LANE_Z);
+    far.world.load('f', GLYPH, 'amp', 80, false);
+    tap(far.world, 'f');
+    expect(far.world.projectiles[0]?.angle).toBe(1); // nobody reachable: straight ahead, not at a hopeless target
+  });
+
+  it('with a narrower autoAimConeDeg, tap only picks enemies inside the cone, else straight ahead', () => {
+    const { world } = makeWorld(1, { ...data, event: { ...event, fire: { ...event.fire, autoAimConeDeg: 60 } } });
     place(world, 'k', 'kodee', -4, LANE_Z, 0);
     place(world, 'inCone', 'leo', 0, LANE_Z + 1.5);
     place(world, 'behind', 'py', -6, LANE_Z);

@@ -124,11 +124,11 @@ describe('attack geometry', () => {
   });
 
   it('rejects a fan without a spread, an unknown type and a misspelled field', () => {
-    const fan = broken('attacks.json', (s) => s.replace('"pellets": 5, "spreadDeg": 40', '"pellets": 5'));
+    const fan = broken('attacks.json', (s) => s.replace(/"pellets": (\d+), "spreadDeg": \d+/, '"pellets": $1'));
     expect(problemsOf(fan)).toMatch(/attacks\.json: \d+\.geometry: pellets > 1 and spreadDeg go together/);
     const type = broken('attacks.json', (s) => s.replace('"type": "cone"', '"type": "beam"'));
     expect(problemsOf(type)).toMatch(/attacks\.json: \d+\.geometry/);
-    const key = broken('attacks.json', (s) => s.replace('"returnSpeedMps": 16', '"returnSpeed": 16'));
+    const key = broken('attacks.json', (s) => s.replace('"returnSpeedMps"', '"returnSpeed"'));
     expect(problemsOf(key)).toMatch(/attacks\.json: 0\.geometry/);
   });
 });
