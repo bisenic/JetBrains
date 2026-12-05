@@ -24,6 +24,8 @@ const AIM_FOLLOW_HZ: float = 30.0
 const LaserView: GDScript = preload("res://scripts/laser_view.gd")
 const TornadoView: GDScript = preload("res://scripts/tornado_view.gd")
 const SlashView: GDScript = preload("res://scripts/slash_view.gd")
+## Flying shots as real objects (wood, stone, ice, a snake...) instead of the neon drawing.
+const NatureShot = preload("res://scripts/nature_shot.gd")
 
 var camera_basis: Basis = Basis.IDENTITY
 ## PlayerId -> display name (from `lobby`).
@@ -279,6 +281,11 @@ func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: 
 		node.position = pa.lerp(pb, alpha) if pa.distance_to(pb) < TELEPORT_M else pb
 		node.position.y += _arc_height(node, str(a.get("shape", "")))
 		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
+		if node.has_meta("nature"):
+			# A real object: it faces where it flies (local +x) and animates itself.
+			node.rotation = Vector3(0.0, -rot, 0.0)
+			node.call("animate", delta)
+			continue
 		# Face the flight direction: in the camera plane (always readable), the glyph's right side
 		# points where the projectile is going on screen.
 		var dir_cam: Vector3 = camera_basis.inverse() * Vector3(cos(rot), 0.0, sin(rot))
@@ -336,6 +343,13 @@ func _arc_height(node: Node3D, shape: String) -> float:
 
 
 func _make_projectile(p: Dictionary) -> Node3D:
+	var shape: String = str(p.get("shape", ""))
+	if NatureShot.has_model(shape):
+		var owner_view: CharacterView = _players.get(str(p.get("ownerId", "")))
+		var shot: Node3D = NatureShot.new()
+		shot.call("setup", shape, owner_view.color if owner_view != null else Color.WHITE)
+		shot.set_meta("nature", true)
+		return shot
 	var node: Node3D = Node3D.new()
 	var g: Dictionary = _glyphs.get(str(p.get("glyphId", "")), {})
 	if g.has("mesh"):
@@ -398,30 +412,92 @@ func _make_pickup(it: Dictionary) -> Node3D:
 	return root
 
 
-## Placeholder trap / wall in the owner's colour (T6 will style these).
+## Traps in the nature style: Grip's wall is a stack of logs, Py's trap is a coiled snake. A thin band in the
+## owner's colour says whose it is. Lit by the sun, casting shadows.
 func _make_trap(it: Dictionary) -> Node3D:
 	var root: Node3D = Node3D.new()
 	var owner_view: CharacterView = _players.get(str(it.get("ownerId", "")))
 	var c: Color = owner_view.color if owner_view != null else Color.WHITE
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(c.r * 1.5, c.g * 1.5, c.b * 1.5)
-	var mi: MeshInstance3D = MeshInstance3D.new()
 	if str(it.get("type", "")) == "wall":
-		var box: BoxMesh = BoxMesh.new()
-		box.size = Vector3(0.4, 1.2, 3.0)
-		mi.mesh = box
-		mi.position.y = 0.6
+		var bark: StandardMaterial3D = _shaded(Color("#6b4a2b"), 0.95)
+		var cut: StandardMaterial3D = _shaded(Color("#c9a874"), 0.8)
+		for i: int in range(3):
+			var wood: MeshInstance3D = MeshInstance3D.new()
+			var cyl: CylinderMesh = CylinderMesh.new()
+			cyl.top_radius = 0.2
+			cyl.bottom_radius = 0.2
+			cyl.height = 3.0
+			cyl.radial_segments = 10
+			wood.mesh = cyl
+			wood.material_override = bark
+			wood.rotation.x = PI * 0.5  # lying along z
+			wood.position = Vector3(0.0, 0.2 + float(i) * 0.38, 0.0)
+			wood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			root.add_child(wood)
+			for end: float in [-1.5, 1.5]:
+				var ring: MeshInstance3D = MeshInstance3D.new()
+				var disc: CylinderMesh = CylinderMesh.new()
+				disc.top_radius = 0.19
+				disc.bottom_radius = 0.19
+				disc.height = 0.02
+				ring.mesh = disc
+				ring.material_override = cut
+				ring.rotation.x = PI * 0.5
+				ring.position = Vector3(0.0, wood.position.y, end)
+				root.add_child(ring)
+		var band: MeshInstance3D = MeshInstance3D.new()
+		var band_mesh: BoxMesh = BoxMesh.new()
+		band_mesh.size = Vector3(0.44, 1.15, 0.08)
+		band.mesh = band_mesh
+		band.material_override = _shaded(c, 0.7)
+		band.position.y = 0.58
+		root.add_child(band)
 	else:
+		var skin: StandardMaterial3D = _shaded(Color("#4f7d2b"), 0.6)
+		var coil: MeshInstance3D = MeshInstance3D.new()
 		var torus: TorusMesh = TorusMesh.new()
-		torus.inner_radius = 0.6
-		torus.outer_radius = 0.8
-		mi.mesh = torus
-		mi.position.y = 0.05
-		mi.scale = Vector3(1.0, 0.3, 1.0)
-	mi.material_override = mat
-	root.add_child(mi)
+		torus.inner_radius = 0.42
+		torus.outer_radius = 0.62
+		coil.mesh = torus
+		coil.material_override = skin
+		coil.scale = Vector3(1.0, 0.8, 1.0)
+		coil.position.y = 0.08
+		coil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(coil)
+		var inner: MeshInstance3D = MeshInstance3D.new()
+		var inner_torus: TorusMesh = TorusMesh.new()
+		inner_torus.inner_radius = 0.18
+		inner_torus.outer_radius = 0.36
+		inner.mesh = inner_torus
+		inner.material_override = _shaded(Color("#5c8e33"), 0.6)
+		inner.position.y = 0.2
+		inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(inner)
+		var head: MeshInstance3D = MeshInstance3D.new()
+		var sphere: SphereMesh = SphereMesh.new()
+		sphere.radius = 0.12
+		sphere.height = 0.2
+		head.mesh = sphere
+		head.material_override = skin
+		head.position = Vector3(0.0, 0.36, 0.0)
+		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(head)
+		var collar: MeshInstance3D = MeshInstance3D.new()
+		var collar_mesh: TorusMesh = TorusMesh.new()
+		collar_mesh.inner_radius = 0.1
+		collar_mesh.outer_radius = 0.14
+		collar.mesh = collar_mesh
+		collar.material_override = _shaded(c, 0.7)
+		collar.position.y = 0.28
+		root.add_child(collar)
 	return root
+
+
+static func _shaded(color: Color, roughness: float) -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = roughness
+	return m
 
 
 # --- helpers ---------------------------------------------------------------------------------
