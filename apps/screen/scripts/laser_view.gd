@@ -1,8 +1,9 @@
 extends Node3D
 ## Idea's laser (`!`, geometry `beam`): two eye lasers, side by side, from Idea's eyes to where the server says the
-## beam ends (its range, or the first obstacle). Each one is a thin hot core in a glow of the player's colour; they
-## start at the eyes and spread a little, so together they cover the real hit band (`widthM`), which also shows
-## faintly on the floor. They flicker, pulse on every damage tick and cast shadows like the rest of the arena.
+## beam ends (its range, or the first obstacle). Nature style: thin red-orange heat rays whose core is a little
+## brighter than white (HDR ~1.5x) so the WorldEnvironment glow gives them a soft halo, an additive haze of the
+## owner's colour, small hot spots at the eyes and the impact, and a scorched strip on the ground over the real hit
+## band (`widthM`). They start at the eyes and spread a little, flicker, pulse on every damage tick and cast shadows.
 ## Pure view: WorldView feeds it the interpolated shooter position and the beam end every frame.
 
 ## Eyes: on the visor side of the head (CharacterView), a little apart.
@@ -16,6 +17,9 @@ const GLOW_RADIUS: float = 0.09
 const FADE_IN_S: float = 0.06
 ## How long a tick's pulse lasts.
 const PULSE_S: float = 0.12
+## HDR multiplier of the core and the hot spots (> 1 = picked up by the environment glow, threshold 1.0).
+const CORE_HDR: float = 1.5
+const SPOT_HDR: float = 1.8
 
 var _beams: Array[Node3D] = []          ## one per eye, local +x along the beam
 var _cores: Array[MeshInstance3D] = []
@@ -25,6 +29,8 @@ var _impacts: Array[MeshInstance3D] = []
 var _floor: MeshInstance3D
 var _core_mat: StandardMaterial3D
 var _glow_mat: StandardMaterial3D
+var _spot_mat: StandardMaterial3D
+var _core_color: Color
 var _floor_mat: StandardMaterial3D
 var _age: float = 0.0
 var _tick_s: float = 0.3
@@ -34,11 +40,15 @@ var _width_m: float = 0.9
 func setup(color: Color, geometry: Dictionary) -> void:
 	_tick_s = maxf(0.05, float(geometry.get("tickMs", 300.0)) / 1000.0)
 	_width_m = float(geometry.get("widthM", 0.9))
-	var hot: Color = color.lerp(Color.WHITE, 0.5)
-	# Modest brightness: only the thin core goes a little past white, so the glow does not wash the arena out.
-	_core_mat = _material(Color(hot.r * 1.25, hot.g * 1.25, hot.b * 1.25, 1.0), false)
-	_glow_mat = _material(Color(color.r, color.g, color.b, 0.45), true)
-	var spark_mat: StandardMaterial3D = _material(Color(hot.r * 1.15, hot.g * 1.15, hot.b * 1.15, 0.9), true)
+	# A heat ray: red-orange like hot metal. The core is a bit brighter than white so it glows softly.
+	var heat: Color = Color("#ff5a2a").lerp(color, 0.25)
+	_core_color = _hdr(heat.lerp(Color("#ffc08a"), 0.3), CORE_HDR)
+	_core_mat = _material(_core_color, false)
+	_glow_mat = _material(Color(heat.r, heat.g, heat.b, 0.4), true)
+	_glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_spot_mat = _material(_hdr(Color(1.0, 0.6, 0.32, 0.9), SPOT_HDR), true)
+	_spot_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var spark_mat: StandardMaterial3D = _spot_mat
 	for i: int in range(2):
 		var beam: Node3D = Node3D.new()
 		add_child(beam)
@@ -56,10 +66,10 @@ func setup(color: Color, geometry: Dictionary) -> void:
 		add_child(impact)
 		_impacts.append(impact)
 
-	# The real hit band on the floor: as wide as `widthM`. It takes the arena's shadows like the ground does.
+	# The real hit band on the floor, as wide as `widthM`: scorched earth. It takes the arena's shadows.
 	_floor_mat = StandardMaterial3D.new()
 	_floor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_floor_mat.albedo_color = Color(color.r, color.g, color.b, 0.22)
+	_floor_mat.albedo_color = Color(0.2, 0.15, 0.1, 0.3)
 	_floor_mat.roughness = 1.0
 	var quad: PlaneMesh = PlaneMesh.new()
 	quad.size = Vector2(1.0, _width_m)
@@ -106,13 +116,20 @@ func update_beam(origin: Vector3, end: Vector3, delta: float) -> void:
 		_emitters[i].scale = Vector3.ONE * (0.8 + 0.4 * pulse) * flicker
 		_impacts[i].position = tip
 		_impacts[i].scale = Vector3.ONE * (0.6 + 0.6 * pulse) * flicker * grow
-	_glow_mat.albedo_color.a = 0.35 + 0.25 * pulse
+	_glow_mat.albedo_color.a = 0.32 + 0.22 * pulse
+	_core_mat.albedo_color = _core_color * (1.0 + 0.25 * pulse)
+	_core_mat.albedo_color.a = 1.0
 
 	var yaw: float = atan2(forward.z, forward.x)
 	_floor.rotation.y = -yaw
 	_floor.position = forward * (length * 0.5) + Vector3.UP * 0.04
 	_floor.scale = Vector3(length, 1.0, 1.0)
-	_floor_mat.albedo_color.a = 0.12 + 0.12 * pulse
+	_floor_mat.albedo_color.a = (0.22 + 0.1 * pulse) * grow
+
+
+## `c` brighter than white (rgb x `k`, alpha kept): unshaded materials output it as HDR.
+static func _hdr(c: Color, k: float) -> Color:
+	return Color(c.r * k, c.g * k, c.b * k, c.a)
 
 
 ## Unshaded; `transparent` = alpha blended (still casts a shadow).

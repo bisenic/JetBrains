@@ -6,7 +6,7 @@ extends Node3D
 const POP_Y: float = 2.2
 const RISE_M: float = 1.1
 const LIFE_S: float = 0.9
-const MAX_ALIVE: int = 60
+const MAX_ALIVE: int = 180  ## dust puffs are children too
 
 const RED: Color = Color("#ff3355")
 const GREEN: Color = Color("#3dff8a")
@@ -30,22 +30,21 @@ func on_fx(d: Dictionary) -> void:
 		Protocol.FX_HIT when text != "":
 			# A bomb went off (Ferris's `&`): the ring shows how far the blast reaches.
 			_pop(text, pos, ORANGE, 170, true)
-			_ring(pos, ORANGE, maxf(Config.largest_blast(), 1.2))
-			_ring(pos, YELLOW, maxf(Config.largest_blast(), 1.2) * 0.6)
+			_dust(pos, maxf(Config.largest_blast(), 1.2), 14, true)
 		Protocol.FX_HIT:
 			_pop("-%d" % value if value > 0 else "hit", pos, WHITE, 120 + mini(value, 40) * 2, true)
-			_ring(pos, WHITE, 1.2)
+			_dust(pos, 0.7, 5, false)
 		Protocol.FX_KO when _is_enemy(d):
 			# A squashed bug: smaller than a player KO, there can be many at once.
 			_pop("squashed!", pos, YELLOW, 96, true)
 			if text != "":
 				_pop(text, pos + Vector3(0, -0.4, 0), WHITE, 56, false)
-			_ring(pos, YELLOW, 1.4)
+			_dust(pos, 1.0, 7, true)
 		Protocol.FX_KO:
 			_pop("KO!", pos + Vector3(0, 0.4, 0), RED, 200, true)
 			if text != "":
 				_pop("by " + text, pos + Vector3(0, -0.4, 0), WHITE, 72, false)
-			_ring(pos, RED, 2.6)
+			_dust(pos, 1.6, 10, true)
 		Protocol.FX_PERFECT:
 			_pop(text if text != "" else "0 warnings!", pos + Vector3(0, 0.6, 0), GREEN, 110, true)
 		Protocol.FX_FIZZLE:
@@ -75,7 +74,7 @@ func _pop(text: String, pos: Vector3, color: Color, font_size: int, punch: bool)
 	l.pixel_size = 0.006
 	l.outline_size = 22
 	l.outline_modulate = Color(0, 0, 0, 0.9)
-	l.modulate = Color(color.r * 1.6, color.g * 1.6, color.b * 1.6)
+	l.modulate = Color(color.r * 1.1, color.g * 1.1, color.b * 1.1)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.shaded = false
@@ -92,6 +91,60 @@ func _pop(text: String, pos: Vector3, color: Color, font_size: int, punch: bool)
 	tween.tween_property(l, "modulate:a", 0.0, LIFE_S * 0.4).set_delay(LIFE_S * 0.6)
 	tween.tween_property(l, "outline_modulate:a", 0.0, LIFE_S * 0.4).set_delay(LIFE_S * 0.6)
 	tween.chain().tween_callback(l.queue_free)
+
+
+## A puff of dust (and, for a blast or a KO, clods of dirt) where something hit: lit by the sun, no glow.
+func _dust(pos: Vector3, radius: float, puffs: int, clods: bool) -> void:
+	var ground: Vector3 = Vector3(pos.x, 0.0, pos.z)
+	for i: int in range(puffs):
+		var a: float = randf() * TAU
+		var mat: StandardMaterial3D = StandardMaterial3D.new()
+		mat.albedo_color = Color(0.72, 0.66, 0.55, 0.75).darkened(randf() * 0.2)
+		mat.roughness = 1.0
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var sphere: SphereMesh = SphereMesh.new()
+		sphere.radius = 0.5
+		sphere.height = 1.0
+		sphere.radial_segments = 10
+		sphere.rings = 5
+		var puff: MeshInstance3D = MeshInstance3D.new()
+		puff.mesh = sphere
+		puff.material_override = mat
+		puff.position = ground + Vector3(cos(a) * 0.2, 0.25, sin(a) * 0.2)
+		puff.scale = Vector3.ONE * 0.15
+		add_child(puff)
+		var target: Vector3 = ground + Vector3(cos(a) * radius, 0.35 + randf() * 0.6, sin(a) * radius)
+		var size: float = (0.35 + randf() * 0.3) * maxf(radius, 0.6)
+		var life: float = 0.55 + randf() * 0.3
+		var tween: Tween = puff.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(puff, "position", target, life).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tween.tween_property(puff, "scale", Vector3.ONE * size, life).set_ease(Tween.EASE_OUT)
+		tween.tween_property(mat, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
+		tween.chain().tween_callback(puff.queue_free)
+	if not clods:
+		return
+	for i: int in range(int(puffs / 2.0)):
+		var a: float = randf() * TAU
+		var mat: StandardMaterial3D = StandardMaterial3D.new()
+		mat.albedo_color = Color("#5b4630") if i % 2 == 0 else Color("#4f7a28")
+		mat.roughness = 1.0
+		var box: BoxMesh = BoxMesh.new()
+		box.size = Vector3.ONE * (0.08 + randf() * 0.06)
+		var clod: MeshInstance3D = MeshInstance3D.new()
+		clod.mesh = box
+		clod.material_override = mat
+		clod.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		clod.position = ground + Vector3(0.0, 0.2, 0.0)
+		add_child(clod)
+		var land: Vector3 = ground + Vector3(cos(a) * radius * 1.1, 0.05, sin(a) * radius * 1.1)
+		var peak: Vector3 = (clod.position + land) * 0.5 + Vector3(0.0, 0.8 + randf() * 0.6, 0.0)
+		var tween: Tween = clod.create_tween()
+		tween.tween_property(clod, "position", peak, 0.22).set_ease(Tween.EASE_OUT)
+		tween.tween_property(clod, "position", land, 0.25).set_ease(Tween.EASE_IN)
+		tween.tween_interval(0.4)
+		tween.tween_property(clod, "scale", Vector3.ZERO, 0.2)
+		tween.tween_callback(clod.queue_free)
 
 
 ## A flat expanding ring on the floor (impact).
