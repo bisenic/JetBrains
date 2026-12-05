@@ -4,6 +4,13 @@ import type { Client, Hub } from '../hub';
 import type { Scorer } from '../scorer';
 import { Game, TICK_MS } from './game';
 
+/**
+ * The clock is polled several times per tick; `Game.tick` itself steps the simulation only when a full
+ * 50 ms has passed. A plain `setInterval(50)` fires every ~62 ms on Windows (15.6 ms timer granularity),
+ * which made the booth laptop run at 16 Hz instead of 20.
+ */
+const CLOCK_POLLS_PER_TICK = 5;
+
 export interface BindOptions {
   data: GameData;
   joinUrl: () => string;
@@ -88,7 +95,7 @@ export function bindGame(hub: Hub, options: BindOptions): BoundGame {
       // A bug in one tick must not kill the booth: log it and keep ticking.
       console.error('[game] tick failed', error);
     }
-  }, TICK_MS);
+  }, TICK_MS / CLOCK_POLLS_PER_TICK);
 
   return { game, stop: () => clearInterval(timer) };
 }

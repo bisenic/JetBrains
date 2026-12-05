@@ -10,10 +10,14 @@ import type {
   ServerToScreen,
   ShapeId,
   Snapshot,
+  SnapshotEnemy,
 } from '@sb/shared';
 import { buildEffects } from '../effects';
 import { angleTo, clamp, lerp, rad, round2, segmentPointDistance, wrapAngle } from './math';
 import type { EffectContext, EffectHooks, Fighter, FireState, LoadedEntry, Projectile } from './types';
+
+/** Bugs walk in from the arena edge. */
+const NPC_SPAWN_RING = 0.95;
 
 export interface WorldEvents {
   fx(payload: FxPayload): void;
@@ -33,6 +37,14 @@ export interface NewFighter {
   name: string;
   color: string;
   character: Character;
+  /** Team modes. Default: free for all. */
+  team?: number | null;
+  /** Body size multiplier. Default 1. */
+  scale?: number;
+  /** Overrides `character.hp`. */
+  maxHp?: number;
+  /** A server-driven enemy: bites on contact, never respawns, is not a player. */
+  npc?: { contactDmg: number; hitMs: number };
 }
 
 /** A shove is applied in steps this long so it cannot jump through an obstacle. */
@@ -81,7 +93,7 @@ export class World implements EffectContext {
 
   // --- roster ---------------------------------------------------------------
 
-  addFighter({ id, name, color, character }: NewFighter): Fighter {
+  addFighter({ id, name, color, character, team = null, scale = 1, maxHp = character.hp, npc }: NewFighter): Fighter {
     const fighter: Fighter = {
       id,
       name,
@@ -90,8 +102,8 @@ export class World implements EffectContext {
       x: 0,
       z: 0,
       rot: 0,
-      hp: character.hp,
-      maxHp: character.hp,
+      hp: maxHp,
+      maxHp,
       alive: true,
       respawnAt: 0,
       shieldUntil: 0,
@@ -112,6 +124,9 @@ export class World implements EffectContext {
       deaths: 0,
       dmgDealt: 0,
       bestScore: 0,
+      team,
+      scale,
+      npc: npc ? { ...npc, nextHitAt: 0 } : null,
     };
     this.fighters.set(id, fighter);
     this.spawn(fighter);
@@ -129,11 +144,29 @@ export class World implements EffectContext {
     return this.fighters.get(id);
   }
 
-  /** Deathmatch: everyone else who is alive. T8 adds teams here. */
+  /** Everyone alive the owner can hurt: all others in a free for all, the other team in team modes. */
   enemiesOf(ownerId: string): Fighter[] {
+    const team = this.fighters.get(ownerId)?.team ?? null;
     const out: Fighter[] = [];
-    for (const fighter of this.fighters.values()) if (fighter.id !== ownerId && fighter.alive) out.push(fighter);
+    for (const fighter of this.fighters.values()) {
+      if (fighter.id === ownerId || !fighter.alive) continue;
+      if (team !== null && fighter.team === team) continue; // friendly fire is off
+      out.push(fighter);
+    }
     return out;
+  }
+
+  /** The people in the round (no server-driven enemies). */
+  players(): Fighter[] {
+    return [...this.fighters.values()].filter((fighter) => !fighter.npc);
+  }
+
+  npcs(): Fighter[] {
+    return [...this.fighters.values()].filter((fighter) => fighter.npc);
+  }
+
+  radiusOf(fighter: Fighter): number {
+    return this.data.event.arena.playerRadiusM * fighter.scale;
   }
 
   targetShape(fighter: Fighter): ShapeId {
@@ -234,19 +267,61 @@ export class World implements EffectContext {
     const dtS = dtMs / 1000;
     for (const fighter of this.fighters.values()) {
       if (!fighter.alive) {
-        if (this.now >= fighter.respawnAt) this.spawn(fighter);
+        if (fighter.npc) this.fighters.delete(fighter.id); // a squashed bug is gone for good
+        else if (this.now >= fighter.respawnAt) this.spawn(fighter);
         continue;
       }
       this.tickPoison(fighter);
       if (!fighter.alive) continue;
+      if (fighter.npc) this.steerNpc(fighter);
       this.move(fighter, dtS);
       this.autoFire(fighter);
     }
     this.stepProjectiles(dtS);
   }
 
+  /** A bug walks straight at the nearest enemy and bites when it touches. No pathfinding: obstacles just slide it. */
+  private steerNpc(fighter: Fighter): void {
+    const npc = fighter.npc;
+    if (!npc) return;
+    let target: Fighter | undefined;
+    let nearest = Infinity;
+    for (const enemy of this.enemiesOf(fighter.id)) {
+      const distance = Math.hypot(enemy.x - fighter.x, enemy.z - fighter.z);
+      if (distance < nearest) {
+        nearest = distance;
+        target = enemy;
+      }
+    }
+    if (!target) {
+      fighter.moveX = fighter.moveZ = 0;
+      return;
+    }
+    const reach = this.radiusOf(fighter) + this.radiusOf(target);
+    if (nearest <= reach * 1.1) {
+      fighter.moveX = fighter.moveZ = 0;
+      fighter.rot = angleTo(fighter.x, fighter.z, target.x, target.z);
+      if (this.now >= npc.nextHitAt && this.now >= fighter.stunUntil) {
+        npc.nextHitAt = this.now + npc.hitMs;
+        this.damage(target, npc.contactDmg, fighter.id);
+      }
+      return;
+    }
+    fighter.moveX = (target.x - fighter.x) / nearest;
+    fighter.moveZ = (target.z - fighter.z) / nearest;
+  }
+
   private spawn(fighter: Fighter): void {
     const { arena, timings } = this.data.event;
+    const radius = this.radiusOf(fighter);
+    if (fighter.npc) {
+      const angle = this.rng() * Math.PI * 2;
+      fighter.x = Math.cos(angle) * arena.radiusM * NPC_SPAWN_RING;
+      fighter.z = Math.sin(angle) * arena.radiusM * NPC_SPAWN_RING;
+      fighter.rot = angleTo(fighter.x, fighter.z, 0, 0);
+      this.resolve(fighter);
+      return;
+    }
     // Try a few spots on a ring and take the one farthest from everyone else.
     let best = { x: 0, z: 0, score: -1 };
     const base = this.rng() * Math.PI * 2;
@@ -254,11 +329,11 @@ export class World implements EffectContext {
       const angle = base + (i / SPAWN_CANDIDATES) * Math.PI * 2;
       const x = Math.cos(angle) * arena.radiusM * SPAWN_RING;
       const z = Math.sin(angle) * arena.radiusM * SPAWN_RING;
-      if (arena.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radiusM + arena.playerRadiusM)) continue;
+      if (arena.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radiusM + radius)) continue;
+      // Far from the people who can hurt you; teammates do not count.
       let nearest = Infinity;
-      for (const other of this.fighters.values()) {
-        if (other !== fighter && other.alive) nearest = Math.min(nearest, Math.hypot(other.x - x, other.z - z));
-      }
+      for (const other of this.enemiesOf(fighter.id)) nearest = Math.min(nearest, Math.hypot(other.x - x, other.z - z));
+      if (nearest === Infinity) nearest = 0;
       if (nearest > best.score) best = { x, z, score: nearest };
     }
     fighter.x = best.x;
@@ -293,12 +368,13 @@ export class World implements EffectContext {
   /** Keep a fighter inside the arena and out of obstacles. Returns true if it had to be moved. */
   private resolve(fighter: Fighter): boolean {
     const { arena } = this.data.event;
+    const radius = this.radiusOf(fighter);
     let blocked = false;
     for (const obstacle of arena.obstacles) {
       const dx = fighter.x - obstacle.x;
       const dz = fighter.z - obstacle.z;
       const distance = Math.hypot(dx, dz);
-      const min = obstacle.radiusM + arena.playerRadiusM;
+      const min = obstacle.radiusM + radius;
       if (distance >= min) continue;
       blocked = true;
       if (distance === 0) {
@@ -308,7 +384,7 @@ export class World implements EffectContext {
         fighter.z = obstacle.z + (dz / distance) * min;
       }
     }
-    const limit = arena.radiusM - arena.playerRadiusM;
+    const limit = arena.radiusM - radius;
     const fromCentre = Math.hypot(fighter.x, fighter.z);
     if (fromCentre > limit) {
       blocked = true;
@@ -409,7 +485,7 @@ export class World implements EffectContext {
         for (const target of this.enemiesOf(p.ownerId)) {
           if (p.hit.has(target.id)) continue;
           const gap = segmentPointDistance(fromX, fromZ, p.x, p.z, target.x, target.z);
-          if (gap > p.radius + arena.playerRadiusM) continue;
+          if (gap > p.radius + this.radiusOf(target)) continue;
           p.hit.add(target.id);
           const dealt = this.damage(target, p.dmg, p.ownerId);
           // A spawn-shielded target stops the shot but takes nothing: no bonus effect either.
@@ -523,7 +599,7 @@ export class World implements EffectContext {
     return {
       t: this.now,
       timeLeft: Math.max(0, Math.round(timeLeft)),
-      players: [...this.fighters.values()].map((f) => ({
+      players: this.players().map((f) => ({
         id: f.id,
         x: round2(f.x),
         z: round2(f.z),
@@ -535,6 +611,8 @@ export class World implements EffectContext {
         state: this.stateOf(f),
         ...(f.alive && f.fire.aiming ? { aim: round2(f.fire.aimAngle) } : {}),
         loaded: f.loaded.map((entry) => ({ glyphId: entry.shots[0]?.glyphId ?? '', charges: entry.shots.length })),
+        ...(f.team !== null ? { team: f.team } : {}),
+        ...(f.scale !== 1 ? { scale: f.scale } : {}),
       })),
       projectiles: this.projectiles.map((p) => ({
         id: p.id,
@@ -547,7 +625,15 @@ export class World implements EffectContext {
       })),
       pickups: [], // T7
       traps: [], // T6
+      ...(this.hasNpcs ? { enemies: this.npcs().map((f) => this.enemyView(f)) } : {}),
     };
+  }
+
+  /** Set by a mode that spawns enemies, so its snapshots always carry `enemies` (even when empty). */
+  hasNpcs = false;
+
+  private enemyView(f: Fighter): SnapshotEnemy {
+    return { id: f.id, x: round2(f.x), z: round2(f.z), rot: round2(f.rot), hp: Math.ceil(f.hp), maxHp: f.maxHp };
   }
 
   me(fighter: Fighter): MePayload {
@@ -570,13 +656,14 @@ export class World implements EffectContext {
 
   /** Most KOs first, then score. `koPoints` / `dmgPoints` come from the mode's params. */
   ranking(koPoints: number, dmgPoints: number): RankingEntry[] {
-    return [...this.fighters.values()]
+    return this.players()
       .map((f) => ({
         id: f.id,
         name: f.name,
         character: f.character.id,
         kos: f.kos,
         score: Math.round(f.kos * koPoints + f.dmgDealt * dmgPoints),
+        ...(f.team !== null ? { team: f.team } : {}),
       }))
       .sort((a, b) => b.kos - a.kos || b.score - a.score);
   }

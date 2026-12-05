@@ -2,10 +2,11 @@
   { "id": "deathmatch", "name": "Deathmatch", "description": "Free for all. Most KOs wins.",
     "minPlayers": 2, "maxPlayers": 6, "lateJoin": true, "teams": 0, "params": { "koPoints": 100, "dmgPoints": 1 } },
   { "id": "production_bug", "name": "Production Bug", "description": "Last winner is the Bug. Everyone else teams up to squash it.",
-    "minPlayers": 3, "maxPlayers": 6, "lateJoin": false, "teams": 2, "params": { "bugScale": 2, "bugHpBonus": 0.6, "maxReigns": 3 } },
+    "minPlayers": 3, "maxPlayers": 6, "lateJoin": false, "teams": 2, "params": { "bugScale": 2, "bugHpBonus": 0.6, "maxReigns": 3, "bugLives": 3, "koPoints": 100, "dmgPoints": 1 } },
   { "id": "merge_conflict", "name": "Merge Conflict", "description": "Two teams. The team with the most KOs wins.",
-    "minPlayers": 4, "maxPlayers": 6, "lateJoin": true, "teams": 2, "params": {} },
+    "minPlayers": 4, "maxPlayers": 6, "lateJoin": true, "teams": 2, "params": { "koPoints": 100, "dmgPoints": 1 } },
   { "id": "bug_swarm", "name": "Bug Swarm", "description": "Co-op. Survive the waves of bugs together.",
     "minPlayers": 1, "maxPlayers": 6, "lateJoin": true, "teams": 1,
-    "params": { "waveIntervalMs": 12000, "bugsFirstWave": 4, "bugsPerWave": 2, "bugHp": 20, "bugSpeed": 0.6, "bugDmg": 8 } }
+    "params": { "waveIntervalMs": 12000, "bugsFirstWave": 4, "bugsPerWave": 2, "bugHp": 20, "bugSpeed": 0.6, "bugDmg": 8,
+                "bugHitMs": 1000, "maxBugs": 24, "koPoints": 10, "dmgPoints": 0 } }
 ]

@@ -100,7 +100,7 @@ type LoadedAttack = { shape: ShapeId, kind: AttackKind, glyphId: string,
 | `glyph` | `{ id: string, playerId: PlayerId, glyph: Glyph, shape: ShapeId, color: string }`, sent **once** per drawing |
 | `snapshot` | 20/s, see below |
 | `fx` | `{ type: 'hit'|'ko'|'perfect'|'fizzle'|'pickup'|'reflect'|'heal'|'stun', x, z, playerId?, value?, text? }` |
-| `roundEnd` | `{ ranking: {id,name,character,kos,score}[] }` |
+| `roundEnd` | `{ ranking: {id,name,character,kos,score,team?}[], teams?: {team,kos,score}[] }`. `teams` (winner first) and `team` only in team modes |
 
 ```ts
 type Snapshot = {
@@ -108,10 +108,13 @@ type Snapshot = {
   timeLeft: number;
   players: { id, x, z, rot, hp, maxHp, character, color, state: 'alive'|'dead'|'shielded',
              aim?: number /* radians, present only while that player is dragging to aim */,
-             loaded: { glyphId: string, charges: number }[] }[];
+             loaded: { glyphId: string, charges: number }[],
+             team?: number  /* team modes only: 0 or 1 */,
+             scale?: number /* size multiplier, present only when not 1 (Production Bug) */ }[];
   projectiles: { id, glyphId, shape: ShapeId, x, z, rot, ownerId }[];
   pickups: { id, type: PickupId, x, z }[];
   traps: { id, type: TrapType, x, z, ownerId }[];
+  enemies?: { id, x, z, rot, hp, maxHp }[];   // Bug Swarm only: server-driven bugs, absent in other modes
 };
 ```
 

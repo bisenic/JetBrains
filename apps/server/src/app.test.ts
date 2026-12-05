@@ -4,7 +4,9 @@ import { decode, encode, type Envelope, type Role } from '@sb/shared';
 import { startApp, type App, type AppOptions } from './app';
 import { loadData } from './data';
 
-const data = loadData();
+// Deathmatch only: these tests are about sockets and the lobby, not the modes (see game.test.ts for those).
+const loaded = loadData();
+const data = { ...loaded, event: { ...loaded.event, enabledModes: ['deathmatch' as const] } };
 
 let app: App | undefined;
 const sockets: WebSocket[] = [];
