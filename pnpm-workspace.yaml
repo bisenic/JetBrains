@@ -1,0 +1,10 @@
+packages:
+  - packages/*
+  - apps/server
+  - apps/controller
+  - apps/admin
+
+# apps/screen is a Godot project, not a pnpm package.
+
+onlyBuiltDependencies:
+  - esbuild
