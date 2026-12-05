@@ -17,6 +17,7 @@ import {
 import { attackOf, characterOf, event, modeOf, symbolOf } from './data';
 import { DrawPad } from './drawpad';
 import { FireButton } from './firebutton';
+import { gestureConfig, type GestureConfig } from './fireGesture';
 import { Joystick } from './joystick';
 import { localScore } from './localScore';
 import { changeServer, isNative, nativeHaptic } from './native';
@@ -133,13 +134,16 @@ const fireEl = el<HTMLButtonElement>('fire');
 
 const joystick = new Joystick(el('joy-zone'), el('joy-base'), el('joy-knob'), (x, y) => send(Ev.input, { x, y }));
 
-const fire = new FireButton(fireEl, el('fire-nub'), event.fire.aimDeadZonePx, {
-  fireDown: () => {
-    send(Ev.fireDown, {});
-    buzz(15);
-  },
+/** The dead zone scales with the screen: the shorter side, because the phone is held in landscape. */
+const fireConfig = (): GestureConfig => gestureConfig(event.fire, Math.min(window.innerWidth, window.innerHeight));
+
+const fire = new FireButton(el('fire-zone'), fireEl, el('fire-nub'), fireConfig(), {
+  fireDown: () => send(Ev.fireDown, {}),
   aim: (angle) => send(Ev.aim, { angle }),
-  fireUp: (angle) => send(Ev.fireUp, angle === undefined ? {} : { angle }),
+  fireUp: (angle) => {
+    send(Ev.fireUp, angle === undefined ? {} : { angle });
+    if (canFire()) buzz(15); // the tick comes with the shot, not with the press
+  },
 }, () => me?.loaded[0]?.kind !== 'burst');
 
 const padEl = el<HTMLCanvasElement>('pad');
@@ -244,12 +248,17 @@ function updateHud(): void {
   updateFire();
 }
 
+/** Something is loaded and FIRE is not blinded, as far as this phone knows (`me` is up to 100 ms old). */
+function canFire(): boolean {
+  const blinded = me?.blindedUntil !== undefined && me.blindedUntil > serverNow();
+  return view === 'play' && Boolean(me?.loaded[0]) && !blinded;
+}
+
 function updateFire(): void {
   const front = me?.loaded[0];
-  const blinded = me?.blindedUntil !== undefined && me.blindedUntil > serverNow();
-  const ready = view === 'play' && Boolean(front) && !blinded;
-  fire.enabled = ready;
-  // Never set the disabled attribute: a disabled button can lose pointerup, leaving a press stuck.
+  const ready = canFire();
+  // Grey is only a look. The button always takes the press and the server decides: `me` lags the server by up
+  // to 100 ms, and a press right after a drawing must not be lost.
   fireEl.classList.toggle('off', !ready);
   fireEl.setAttribute('aria-disabled', String(!ready));
   el('fire-label').textContent = front && front.kind === 'stack' ? `x${front.charges}` : 'FIRE';
@@ -607,7 +616,10 @@ window.addEventListener('blur', () => {
 // A first touch is a user gesture: good moment to ask for the wake lock again.
 document.addEventListener('pointerdown', () => joined && !wakeLock && requestWakeLock(), { once: true });
 
-window.addEventListener('resize', () => joystick.rest());
+window.addEventListener('resize', () => {
+  joystick.rest();
+  fire.setConfig(fireConfig());
+});
 
 onStatus(socket.status);
 render();

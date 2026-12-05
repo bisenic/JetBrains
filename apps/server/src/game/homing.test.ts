@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLYPH, LANE_Z, aimed, data, makeWorld, place, run } from '../game/testkit';
 
-describe('effect: mini_gopher (Gopher go)', () => {
+describe('homing geometry (Gopher go)', () => {
   it('every gopher of the clip runs to an enemy off the firing line and bites', () => {
     const { world } = makeWorld();
     const gopher = place(world, 'gopher', 'gopher', -6);

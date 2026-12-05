@@ -49,6 +49,43 @@ export type Character = z.infer<typeof characterSchema>;
 export const ATTACK_SLOTS = ['base', 'boost'] as const;
 export type AttackSlot = (typeof ATTACK_SLOTS)[number];
 
+/**
+ * Where an attack reaches: the single source for the server's hit checks, the aim indicator on the big screen
+ * and the bots. Distances are metres from the shooter's centre.
+ * - `projectile`: flies `rangeM` at `speedMps`; its body is a circle of `radiusM`. `pellets` > 1 = a fan
+ *   `spreadDeg` wide. `returnSpeedMps` = it flies back to its owner from max range (boomerang).
+ *   `homing` = it turns toward the nearest enemy within `seekRangeM`, at most `turnRateDeg` per second.
+ * - `cone`: instant, hits everything within `rangeM` inside `coneDeg`.
+ * - `spot`: placed `rangeM` in front, triggers within `radiusM` (trap).
+ * - `wall`: placed `rangeM` in front, `lengthM` across the aim direction, `thicknessM` thick.
+ * - `self`: no reach (heal, reflect).
+ */
+export const attackGeometrySchema = z.discriminatedUnion('type', [
+  z
+    .strictObject({
+      type: z.literal('projectile'),
+      rangeM: z.number().positive(),
+      radiusM: z.number().positive(),
+      speedMps: z.number().positive(),
+      pellets: count.optional(),
+      spreadDeg: z.number().positive().max(360).optional(),
+      returnSpeedMps: z.number().positive().optional(),
+      homing: z.strictObject({ seekRangeM: z.number().positive(), turnRateDeg: z.number().positive() }).optional(),
+    })
+    .refine((g) => ((g.pellets ?? 1) > 1) === (g.spreadDeg !== undefined), 'pellets > 1 and spreadDeg go together'),
+  z.strictObject({ type: z.literal('cone'), rangeM: z.number().positive(), coneDeg: z.number().positive().max(360) }),
+  z.strictObject({ type: z.literal('spot'), rangeM: metres, radiusM: z.number().positive() }),
+  z.strictObject({
+    type: z.literal('wall'),
+    rangeM: metres,
+    lengthM: z.number().positive(),
+    thicknessM: z.number().positive(),
+  }),
+  z.strictObject({ type: z.literal('self') }),
+]);
+export type AttackGeometry = z.infer<typeof attackGeometrySchema>;
+export type ProjectileGeometry = Extract<AttackGeometry, { type: 'projectile' }>;
+
 export const attackSchema = z.strictObject({
   shape: z.enum(SHAPE_IDS),
   name: text,
@@ -68,12 +105,8 @@ export const attackSchema = z.strictObject({
   dmg: z
     .strictObject({ min: z.number().nonnegative(), max: z.number().nonnegative() })
     .refine((dmg) => dmg.min <= dmg.max, 'dmg.min must be <= dmg.max'),
-  /** Projectile speed in m/s. 0 = not a projectile (cone, trap, wall, self effect). */
-  speed: metres,
-  /** Max travel distance, or reach of a cone / placement distance, in metres. */
-  range: metres,
-  /** Projectile hit radius in metres. */
-  radius: metres,
+  /** The one description of where this attack reaches. The server simulation and every visual read it. */
+  geometry: attackGeometrySchema,
   /** Registered in `apps/server/src/effects/` by id. */
   effect: z.strictObject({ id: text, params }),
 });
@@ -187,21 +220,30 @@ export const eventSchema = z.strictObject({
   fire: z.strictObject({
     /** Finger down longer than this without dragging = hold (BURST auto-fire). */
     holdMs: ms,
+    /** Phone: a press shorter than this that barely moved is a tap, even if the thumb slid past the dead zone. */
+    tapMs: ms,
+    /** Phone: drag farther than this from where the thumb landed = aiming. The larger of the two is used: */
     aimDeadZonePx: z.number().nonnegative(),
+    /** ...this one is a share of the screen's shorter side, so the dead zone grows with the screen. */
+    aimDeadZonePct: z.number().min(0).max(0.5),
     /** No `aim` for this long = the aiming state ends. */
     aimTimeoutMs: ms,
+    /** A shot asked for while the attack is still cooling down (`intervalMs`) fires as soon as it can, if that is within this long. */
+    bufferMs: ms,
     /** Tap auto-aim: nearest enemy inside this cone around the facing direction. */
     autoAimConeDeg: z.number().positive().max(360),
   }),
   /** The big-screen aim indicator. Keep it subtle: everyone sees everyone's. */
   aim: z.strictObject({
-    lengthM: z.number().positive(),
-    widthM: z.number().positive(),
+    /** Opacity of the band that shows where the shot's body flies (real range, real hit width). */
     opacity: z.number().min(0).max(1),
     fadeMs: ms,
+    /** Thin centre line: dashes and gaps along the real range. */
     dashM: z.number().positive(),
     gapM: z.number().nonnegative(),
-    coneTickLengthM: z.number().positive(),
+    centreWidthM: z.number().positive(),
+    centreOpacity: z.number().min(0).max(1),
+    /** The two edge ticks of a cone or fan: as long as the real range, at the real angle. */
     coneTickOpacity: z.number().min(0).max(1),
   }),
   arena: z.strictObject({

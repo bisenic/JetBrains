@@ -235,6 +235,8 @@ func on_connection(up: bool) -> void:
 func _process(delta: float) -> void:
 	if Net.connected:
 		_status.text = "  ·  ".join(Config.warnings)  # data/config problems for the operator, normally empty
+	elif ServerHost.message != "":
+		_status.text = ServerHost.message  # "Starting server...", or why it could not be started
 	else:
 		_status.text = "Connecting to %s ...  (next try in %.0f s)" % [Net.url, ceilf(Net.retry_in_s)]
 

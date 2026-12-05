@@ -1,47 +1,57 @@
+import { FireGesture, type GestureCommand, type GestureConfig } from './fireGesture';
+
 /**
- * Right thumb: FIRE. Tap = fireDown + fireUp (auto-aim). Drag past the dead zone = aim { angle } while dragging
- * and fireUp { angle } on release. Dragging back into the dead zone cancels aiming. Only a small nub follows
- * the thumb; there is no aim indicator on the phone.
+ * Right thumb: FIRE. The whole right zone takes the touch (not just the round button), and the drag is measured
+ * from where the thumb landed. The gesture rules live in `FireGesture`; this class only wires pointer events to
+ * it, moves the nub and throttles `aim`. There is no aim indicator on the phone: the big screen shows it.
  */
 /** `aim` goes out at once when the angle changes (at most one per this gap), and as a keep-alive when still. */
 const SEND_EVERY_MS = 50; // 20 Hz
-/** How far the nub may travel from the centre of the button, in CSS px (UI size). */
-const NUB_TRAVEL_PX = 34;
+/** How far the nub may travel, as a share of the button's radius. */
+const NUB_TRAVEL = 0.55;
+/** How long the "shot sent" flash stays on the button. */
+const SHOT_FLASH_MS = 120;
 
 export interface FireCallbacks {
   fireDown(): void;
   aim(angle: number): void;
+  /** `angle` present = aimed shot, absent = tap. */
   fireUp(angle?: number): void;
 }
 
 export class FireButton {
+  private readonly gesture: FireGesture;
   private pointerId: number | null = null;
-  private startX = 0;
-  private startY = 0;
-  private aiming = false;
-  private angle = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
+  private trailing: ReturnType<typeof setTimeout> | undefined;
+  private flash: ReturnType<typeof setTimeout> | undefined;
   private lastSentAt = 0;
   private sentAngle = Number.NaN;
-  private trailing: ReturnType<typeof setTimeout> | undefined;
-  /** False = grey (nothing loaded or blinded). A disabled button ignores new touches. */
-  enabled = false;
   private silentCancel = false;
 
   constructor(
+    /** Takes the touches: the whole right zone. */
+    private readonly zone: HTMLElement,
     private readonly button: HTMLElement,
     private readonly nub: HTMLElement,
-    private readonly deadZonePx: number,
+    config: GestureConfig,
     private readonly callbacks: FireCallbacks,
     /** True when the front attack is STACK: an aborted press then sends nothing. */
     private readonly cancelIsSilent: () => boolean,
+    private readonly now: () => number = () => performance.now(),
   ) {
-    button.addEventListener('pointerdown', (event) => this.down(event));
-    button.addEventListener('pointermove', (event) => this.move(event));
-    button.addEventListener('pointerup', (event) => this.up(event, true));
-    button.addEventListener('pointercancel', (event) => {
-      if (event.pointerId === this.pointerId) this.cancel();
-    });
+    this.gesture = new FireGesture(config);
+    zone.addEventListener('pointerdown', (event) => this.down(event));
+    zone.addEventListener('pointermove', (event) => this.move(event));
+    zone.addEventListener('pointerup', (event) => this.up(event));
+    // A press the browser took away (system gesture, another app) must never stay stuck.
+    zone.addEventListener('pointercancel', (event) => event.pointerId === this.pointerId && this.cancel());
+    zone.addEventListener('lostpointercapture', (event) => event.pointerId === this.pointerId && this.cancel());
+  }
+
+  /** The screen size changed (rotation): the dead zone follows it. */
+  setConfig(config: GestureConfig): void {
+    this.gesture.config = config;
   }
 
   /**
@@ -53,58 +63,68 @@ export class FireButton {
   cancel(): void {
     if (this.pointerId === null) return;
     this.pointerId = null;
+    this.run(this.gesture.cancel(this.silentCancel));
     this.end();
-    if (!this.silentCancel) this.callbacks.fireUp();
   }
 
   private down(event: PointerEvent): void {
-    if (!this.enabled || this.pointerId !== null) return;
+    // The button is never disabled: a press just before `me` reports the new attack must not be lost.
+    // With nothing loaded the server simply fires nothing.
+    if (this.pointerId !== null) return;
     event.preventDefault();
     this.pointerId = event.pointerId;
     this.silentCancel = this.cancelIsSilent(); // decided now: `me` may be gone by the time the press is aborted
-    this.button.setPointerCapture(event.pointerId);
-    this.startX = event.clientX;
-    this.startY = event.clientY;
-    this.aiming = false;
+    this.zone.setPointerCapture(event.pointerId);
     this.button.classList.add('pressed');
     this.sentAngle = Number.NaN;
     this.lastSentAt = 0;
-    this.callbacks.fireDown();
-    this.timer = setInterval(() => this.flush(), SEND_EVERY_MS);
+    this.run(this.gesture.down(event.clientX, event.clientY, this.now()));
+    this.timer = setInterval(() => this.sendAim(true), SEND_EVERY_MS);
   }
 
   private move(event: PointerEvent): void {
     if (event.pointerId !== this.pointerId) return;
     event.preventDefault();
-    const dx = event.clientX - this.startX;
-    const dy = event.clientY - this.startY;
-    const length = Math.hypot(dx, dy);
-    const scale = length > NUB_TRAVEL_PX ? NUB_TRAVEL_PX / length : 1;
-    this.nub.style.transform = `translate(calc(-50% + ${dx * scale}px), calc(-50% + ${dy * scale}px))`;
-    this.aiming = length > this.deadZonePx;
-    // Drag vector (dx, dy), dy positive = down = +z on the big screen: angle = atan2(dy, dx).
-    if (this.aiming) {
-      this.angle = Math.atan2(dy, dx);
-      this.sendAim(false);
+    this.run(this.gesture.move(event.clientX, event.clientY, this.now()));
+    this.draw();
+  }
+
+  private up(event: PointerEvent): void {
+    if (event.pointerId !== this.pointerId) return;
+    this.pointerId = null;
+    // The shot leaves in this very event handler: nothing waits for a timer or a frame.
+    this.run(this.gesture.up(event.clientX, event.clientY, this.now()));
+    this.end();
+  }
+
+  private run(commands: GestureCommand[]): void {
+    for (const command of commands) {
+      if (command.type === 'fireDown') this.callbacks.fireDown();
+      else if (command.type === 'aim') this.sendAim(false);
+      else {
+        this.callbacks.fireUp(command.angle);
+        this.button.classList.add('shot');
+        clearTimeout(this.flash);
+        this.flash = setTimeout(() => this.button.classList.remove('shot'), SHOT_FLASH_MS);
+      }
     }
   }
 
-  private up(event: PointerEvent, fire: boolean): void {
-    if (event.pointerId !== this.pointerId) return;
-    this.pointerId = null;
-    const aimed = fire && this.aiming;
-    const angle = this.angle;
-    this.end();
-    if (aimed) this.callbacks.fireUp(angle);
-    else this.callbacks.fireUp();
+  /** The nub follows the thumb 1:1 until the edge of its travel, with no smoothing delay. */
+  private draw(): void {
+    const { dx, dy, state } = this.gesture;
+    const travel = (this.button.clientWidth / 2) * NUB_TRAVEL;
+    const length = Math.hypot(dx, dy);
+    const scale = length > travel ? travel / length : 1;
+    this.nub.style.transform = `translate(calc(-50% + ${dx * scale}px), calc(-50% + ${dy * scale}px))`;
+    this.button.classList.toggle('aiming', state === 'aiming');
   }
 
   private end(): void {
     clearInterval(this.timer);
     clearTimeout(this.trailing);
     this.trailing = undefined;
-    this.aiming = false;
-    this.button.classList.remove('pressed');
+    this.button.classList.remove('pressed', 'aiming');
     this.nub.style.transform = 'translate(-50%, -50%)';
   }
 
@@ -113,14 +133,11 @@ export class FireButton {
    * stops for `aimTimeoutMs`, so the stream doubles as a keep-alive. A moved thumb sends at once (leading
    * edge, at most one per 50 ms) with one trailing send, so the last angle is never lost.
    */
-  private flush(): void {
-    this.sendAim(true);
-  }
-
   private sendAim(keepAlive: boolean): void {
-    if (!this.aiming) return;
-    if (!keepAlive && this.angle === this.sentAngle) return;
-    const wait = this.lastSentAt + SEND_EVERY_MS - performance.now();
+    if (this.gesture.state !== 'aiming') return;
+    const { angle } = this.gesture;
+    if (!keepAlive && angle === this.sentAngle) return;
+    const wait = this.lastSentAt + SEND_EVERY_MS - this.now();
     if (wait > 0) {
       if (keepAlive) return; // a change just went out: it already keeps the aim alive
       this.trailing ??= setTimeout(() => {
@@ -129,8 +146,8 @@ export class FireButton {
       }, wait);
       return;
     }
-    this.sentAngle = this.angle;
-    this.lastSentAt = performance.now();
-    this.callbacks.aim(this.angle);
+    this.sentAngle = angle;
+    this.lastSentAt = this.now();
+    this.callbacks.aim(angle);
   }
 }

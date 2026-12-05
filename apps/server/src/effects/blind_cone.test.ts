@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GLYPH, LANE_Z, data, makeWorld, place, run, tap } from '../game/testkit';
+import { GLYPH, LANE_Z, aimed, data, geometryOf, makeWorld, place, run, tap } from '../game/testkit';
 
 describe('effect: blind_cone (Idea !)', () => {
   const { blindMs } = data.attacks.bang.effect.params;
@@ -10,10 +10,10 @@ describe('effect: blind_cone (Idea !)', () => {
     const inCone = place(world, 'inCone', 'kodee', -3);
     const alsoIn = place(world, 'alsoIn', 'py', -2, LANE_Z + 1);
     const wide = place(world, 'wide', 'leo', -3, LANE_Z + 3.5);
-    const far = place(world, 'far', 'ferris', 0);
+    const far = place(world, 'far', 'ferris', -6 + geometryOf('bang', 'cone').rangeM + 1.5);
     world.load('idea', GLYPH, 'bang', 80, false);
     const dmg = idea.loaded[0]?.shots[0]?.dmg ?? 0;
-    tap(world, 'idea');
+    aimed(world, 'idea', 0);
     expect(world.projectiles).toHaveLength(0);
     for (const hit of [inCone, alsoIn]) {
       expect(hit.hp).toBeCloseTo(hit.maxHp - dmg);

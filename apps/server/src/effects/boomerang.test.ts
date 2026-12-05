@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { GLYPH, LANE_Z, data, makeWorld, place, run, tap } from '../game/testkit';
+import { GLYPH, LANE_Z, data, geometryOf, makeWorld, place, run, tap } from '../game/testkit';
+
+const { rangeM, speedMps } = geometryOf('lambda', 'projectile');
+/** Ms until the boomerang reaches max range and turns. */
+const outMs = (rangeM / speedMps) * 1000;
 
 describe('effect: boomerang (Kodee lambda)', () => {
   it('hits on the way out and on the way back, pulls on the return, and is caught', () => {
@@ -27,7 +31,7 @@ describe('effect: boomerang (Kodee lambda)', () => {
     place(world, 'kodee', 'kodee', 2, -1.5); // facing the rock at (6, -1.5)
     world.load('kodee', GLYPH, 'lambda', 80, false);
     tap(world, 'kodee');
-    run(world, 300);
+    run(world, 250); // 3.5 m to the rock: it has turned, and is not home yet
     expect(world.projectiles[0]?.returning).toBe(true);
     run(world, 1000);
     expect(world.projectiles).toHaveLength(0);
@@ -38,7 +42,7 @@ describe('effect: boomerang (Kodee lambda)', () => {
     const kodee = place(world, 'kodee', 'kodee', -4);
     world.load('kodee', GLYPH, 'lambda', 80, false);
     tap(world, 'kodee');
-    run(world, 700);
+    run(world, outMs + 100);
     expect(world.projectiles[0]?.returning).toBe(true);
     kodee.alive = false;
     kodee.respawnAt = Infinity;

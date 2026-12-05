@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { reachOf } from '@sb/shared';
 import { touchesShape } from './math';
-import { GLYPH, LANE_Z, aimed, data, makeWorld, place, run, tap } from './testkit';
+import { GLYPH, LANE_Z, aimed, data, geometryOf, makeWorld, place, run, tap } from './testkit';
 
 const { attacks, event } = data;
 const normal = event.scoring.difficulties.normal;
@@ -83,8 +84,27 @@ describe('firing', () => {
     expect(world.projectiles[1]?.glyphId).toBe('g2');
   });
 
-  it('tap auto-aims at the nearest enemy inside the cone, else straight ahead', () => {
+  it('tap auto-aims at the nearest enemy the attack can reach, whichever way the fighter faces', () => {
+    expect(event.fire.autoAimConeDeg).toBe(360); // the booth setting: a tap never fires away from a reachable enemy
     const { world } = makeWorld();
+    place(world, 'k', 'kodee', -4, LANE_Z, 0);
+    place(world, 'ahead', 'leo', 0, LANE_Z + 1.5);
+    place(world, 'behind', 'py', -6, LANE_Z);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    tap(world, 'k');
+    expect(world.projectiles[0]?.angle).toBeCloseTo(Math.PI); // the one behind is nearer
+
+    const far = makeWorld();
+    const reach = reachOf(attacks.amp.geometry, event.arena.playerRadiusM);
+    place(far.world, 'f', 'ferris', -12, LANE_Z, 1);
+    place(far.world, 'outOfReach', 'leo', -12 + reach + 0.5, LANE_Z);
+    far.world.load('f', GLYPH, 'amp', 80, false);
+    tap(far.world, 'f');
+    expect(far.world.projectiles[0]?.angle).toBe(1); // nobody reachable: straight ahead, not at a hopeless target
+  });
+
+  it('with a narrower autoAimConeDeg, tap only picks enemies inside the cone, else straight ahead', () => {
+    const { world } = makeWorld(1, { ...data, event: { ...event, fire: { ...event.fire, autoAimConeDeg: 60 } } });
     place(world, 'k', 'kodee', -4, LANE_Z, 0);
     place(world, 'inCone', 'leo', 0, LANE_Z + 1.5);
     place(world, 'behind', 'py', -6, LANE_Z);
@@ -200,10 +220,11 @@ describe('firing', () => {
 describe('projectiles, damage and KO', () => {
   it('a projectile expires at max range and at obstacles', () => {
     const { world } = makeWorld();
+    const shr = geometryOf('shr', 'projectile');
     place(world, 'l', 'leo', -6);
     world.load('l', GLYPH, 'shr', 80, false);
     tap(world, 'l');
-    run(world, (attacks.shr.range / attacks.shr.speed) * 1000 - 100);
+    run(world, (shr.rangeM / shr.speedMps) * 1000 - 100);
     expect(world.projectiles).toHaveLength(1);
     run(world, 200);
     expect(world.projectiles).toHaveLength(0);
@@ -347,5 +368,91 @@ describe('arena shapes', () => {
     aimed(world, 'l', 0);
     run(world, 1000);
     expect(target.hp).toBeLessThan(data.characters.py.hp);
+  });
+});
+
+describe('firing rules: nothing the player asks for is swallowed', () => {
+  it('quick taps during the cooldown fire one after another, as soon as the attack allows', () => {
+    const { world } = makeWorld();
+    place(world, 'k', 'kodee', 0);
+    for (let i = 0; i < 3; i += 1) world.load('k', GLYPH, 'lambda', 80, false);
+    tap(world, 'k');
+    expect(world.projectiles).toHaveLength(1); // the first tap fires at once, not on the next tick
+    run(world, 150);
+    tap(world, 'k'); // 200 ms before the cooldown ends
+    expect(world.projectiles).toHaveLength(1);
+    run(world, attacks.lambda.intervalMs - 150);
+    expect(world.fighter('k')?.loaded[0]?.shots).toHaveLength(1); // fired the moment it could
+    tap(world, 'k');
+    run(world, attacks.lambda.intervalMs);
+    expect(world.fighter('k')?.loaded).toHaveLength(0); // three taps, three shots
+  });
+
+  it('a buffered aimed shot keeps its direction', () => {
+    const { world } = makeWorld();
+    place(world, 'k', 'kodee', 0);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    tap(world, 'k');
+    run(world, 100);
+    aimed(world, 'k', Math.PI / 2);
+    run(world, attacks.lambda.intervalMs);
+    const angles = world.projectiles.filter((p) => !p.returning).map((p) => p.angle);
+    expect(angles.some((a) => Math.abs(a - Math.PI / 2) < 1e-6)).toBe(true);
+  });
+
+  it('a buffered shot is dropped after bufferMs, and never survives a KO', () => {
+    const slow = makeWorld(1, { ...data, event: { ...event, fire: { ...event.fire, bufferMs: 100 } } });
+    place(slow.world, 'k', 'kodee', 0);
+    slow.world.load('k', GLYPH, 'lambda', 80, false);
+    slow.world.load('k', GLYPH, 'lambda', 80, false);
+    tap(slow.world, 'k');
+    tap(slow.world, 'k'); // the cooldown (350 ms) is longer than the buffer
+    run(slow.world, 1000);
+    expect(slow.world.fighter('k')?.loaded[0]?.shots).toHaveLength(1);
+
+    const { world } = makeWorld();
+    const kodee = place(world, 'k', 'kodee', 0);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    tap(world, 'k');
+    tap(world, 'k');
+    world.damage(kodee, 1000, 'k');
+    expect(kodee.queuedShot).toBeNull();
+  });
+
+  it('with nothing loaded, or while blinded, a tap is not kept for later', () => {
+    const { world } = makeWorld();
+    const kodee = place(world, 'k', 'kodee', 0);
+    tap(world, 'k');
+    expect(kodee.queuedShot).toBeNull();
+    world.load('k', GLYPH, 'lambda', 80, false);
+    kodee.blindedUntil = world.now + 200;
+    tap(world, 'k');
+    run(world, 400);
+    expect(world.projectiles).toHaveLength(0);
+  });
+
+  it('a press that came before the phone knew about the new attack still fires', () => {
+    const { world } = makeWorld();
+    place(world, 'k', 'kodee', 0);
+    world.fireDown('k'); // finger down with nothing loaded yet
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.fireUp('k');
+    expect(world.projectiles).toHaveLength(1);
+  });
+});
+
+describe('snapshot: the next attack', () => {
+  it('names the shape of every loaded entry, next shot first, so the screen can draw the real aim indicator', () => {
+    const { world } = makeWorld();
+    place(world, 'k', 'kodee', 0);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.load('k', GLYPH, 'lambda', 80, false);
+    world.load('k', GLYPH, 'safe_call', 80, false);
+    expect(world.snapshot(0).players[0]?.loaded).toEqual([
+      { glyphId: 'g1', shape: 'lambda', charges: 2 },
+      { glyphId: 'g3', shape: 'safe_call', charges: 1 },
+    ]);
   });
 });

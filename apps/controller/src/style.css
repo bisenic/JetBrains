@@ -384,6 +384,10 @@ input {
 .fire.pressed {
   filter: brightness(1.25);
 }
+/* A shot was sent: a short flash, so the thumb gets an answer before the big screen shows the shot. */
+.fire.shot {
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.55);
+}
 .fire-label {
   font-size: 1.9rem;
   pointer-events: none;
@@ -406,7 +410,13 @@ input {
   opacity: 0;
 }
 .fire.pressed .fire-nub {
+  opacity: 0.45;
+}
+/* Past the dead zone: the release will be an aimed shot. */
+.fire.aiming .fire-nub {
   opacity: 1;
+  width: 34px;
+  height: 34px;
 }
 
 /* rotate overlay: portrait only */

@@ -35,6 +35,36 @@ One line per significant agent task. This is the source for the Air walkthrough 
   Junie Lite (comparison); T5 Godot screen = Opus in Rider; T4 controller = Sonnet. Handoff notes for T2, T4 and T5
   are in `docs/TASKS.md` under each card.
 
+### Feel + one-click start (Dec 5, ~18:30)
+
+- **Built:** (1) one description of every attack's reach: a validated `geometry` block in `data/attacks.json`, typed
+  in `packages/shared` (`attackGeometry.ts`), read by the server simulation and by the Godot aim indicator, which now
+  draws the next attack at its real range, hit width and cone angle. (2) FIRE on the phone as an explicit state machine
+  (`fireGesture.ts`) and buffered shots on the server. (3) Longer, wider attacks (ranges 8-12 m → 12-16 m) and tap
+  auto-aim all around. (4) The Godot screen owns the server (`ServerHost` autoload, `--exit-with-screen`), plus
+  `start.bat` / `start.command`, the LAN address list and hotspot notes in the README.
+- **How:** one agent, Claude (Fable 5.2), no subagents (the human asked for that), branch `feat/attack-shape` in the
+  main checkout, four commits, one per step. The old FIRE code was first replayed with scripted thumb gestures to
+  write down what was wrong: a tap sliding 21 px fired an aimed shot in a random direction; a fast flick lost its aim;
+  the thumb rolling on lift bent the shot by ~30°; a press before `me` arrived was dropped; three quick taps fired one
+  shot. Each became a test.
+- **Key decisions:** fans, homing and the boomerang's return are flown by the world from the geometry, so an effect
+  can no longer disagree with the data (removed: `mini_gopher`, `steer`, the `onTick` / `onExpire` hooks); a shot now
+  stops exactly at its range (it overshot by up to one tick, 1 m at 20 m/s); two tests guard the drift: every attack
+  is fired at probes just inside and outside the drawn shape, and the real Godot `AimIndicator` is measured headless
+  against the same numbers; the server is bundled to one file with esbuild (already in the lockfile through tsx) so
+  Godot starts `node` directly and has one process to stop.
+- **Checked by the agent:** 324 tests; four rounds with the Godot screen, its own server and 8 bots + a probe phone
+  (all eight characters, 525 hits, tap → shot in the next snapshot: 32 ms median); the four start/stop cases on
+  Windows (start, quit, hard kill → server gone after 11 s, reuse of `pnpm dev`); `start.bat` end to end.
+- **Not checked:** FIRE with a real thumb (no Chrome on this machine for touch emulation, no phone); `start.command`
+  on a Mac; boost attacks in live play (nothing gives a boost until pickups, T7).
+- **Open:** Godot export presets are not done (no export templates installed). Persistence (T9) does not exist yet,
+  so "save state on exit" is only the shutdown path it will hook into.
+- **Human reviewed / changed:** approved two protocol changes after the READY message: `shape` on
+  `snapshot.players[].loaded[]` (a screen that connects mid-round now knows the next attack) and the new wording of
+  the firing rules in PROTOCOL.md. Then asked for the merge into `main` and the push. _(add: phone test notes)_
+
 ## Agent comparison: T2 recognizer
 
 | | Claude | Junie Lite / Codex |

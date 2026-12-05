@@ -1,4 +1,4 @@
-import type { CharacterId, FxPayload, GameData, Glyph, ServerToScreen } from '@sb/shared';
+import type { AttackGeometry, CharacterId, FxPayload, GameData, Glyph, ServerToScreen, ShapeId } from '@sb/shared';
 import { loadData } from '../data';
 import { mulberry32 } from './math';
 import type { Fighter } from './types';
@@ -12,11 +12,18 @@ export const STEP_MS = 50;
 /** A line across the arena that is clear of every obstacle in data/event.json. */
 export const LANE_Z = -9;
 
-export function makeWorld(seed = 1) {
+/** An attack's geometry, checked to be of the expected type (tests read the same numbers the server does). */
+export function geometryOf<T extends AttackGeometry['type']>(shape: ShapeId, type: T): Extract<AttackGeometry, { type: T }> {
+  const { geometry } = data.attacks[shape];
+  if (geometry.type !== type) throw new Error(`${shape} is "${geometry.type}", not "${type}"`);
+  return geometry as Extract<AttackGeometry, { type: T }>;
+}
+
+export function makeWorld(seed = 1, gameData: GameData = data) {
   const fx: FxPayload[] = [];
   const glyphs: ServerToScreen['glyph'][] = [];
   const world = new World({
-    data,
+    data: gameData,
     now: 1000,
     rng: mulberry32(seed),
     events: { fx: (payload) => fx.push(payload), glyph: (payload) => glyphs.push(payload) },

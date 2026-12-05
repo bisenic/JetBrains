@@ -197,10 +197,11 @@ func _render_players(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: floa
 				var glyph_id: String = str((entry as Dictionary).get("glyphId", ""))
 				var g: Dictionary = _glyphs.get(glyph_id, {})
 				if loaded.is_empty():
-					next_shape = str(g.get("shape", ""))
+					# The snapshot names the next attack; the glyph is only its drawing.
+					next_shape = str((entry as Dictionary).get("shape", g.get("shape", "")))
 				loaded.append({
 					"mesh": g.get("mesh"),
-					"symbol": Config.attack_symbol(str(g.get("shape", ""))) if not g.is_empty() else "•",
+					"symbol": Config.attack_symbol(str((entry as Dictionary).get("shape", g.get("shape", "")))),
 					"charges": int((entry as Dictionary).get("charges", 0)),
 				})
 		view.apply(pos, rot, hp, float(a.get("maxHp", 100.0)), str(a.get("state", Protocol.STATE_ALIVE)), loaded, delta)
@@ -211,8 +212,9 @@ func _render_players(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: floa
 			aim_angle = float(a["aim"])
 			if b.has("aim") and b.get("aim") != null:
 				aim_angle = lerp_angle(aim_angle, float(b["aim"]), alpha)
-		var cone: float = Config.cone_half_angle(next_shape) if next_shape != "" else 0.0
-		view.update_aim(has_aim and str(a.get("state", "")) != Protocol.STATE_DEAD, aim_angle, cone, delta)
+		# The indicator is the next attack's real geometry. Unknown next attack = nothing to draw.
+		var aim_shape: Dictionary = Config.aim_shape(next_shape) if next_shape != "" else {}
+		view.update_aim(has_aim and str(a.get("state", "")) != Protocol.STATE_DEAD, aim_angle, aim_shape, delta)
 
 
 ## Bug Swarm bugs: interpolated exactly like the fighters, removed when they leave the snapshot.

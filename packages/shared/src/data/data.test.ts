@@ -105,11 +105,31 @@ describe('bad data fails loudly', () => {
   });
 
   it('catches inverted damage and a missing tip, and lists all problems at once', () => {
-    const dir = broken('attacks.json', (s) => s.replace('"min": 12, "max": 20 }, "speed": 14', '"min": 30, "max": 20 }, "speed": 14'));
+    const dir = broken('attacks.json', (s) => s.replace('"dmg": { "min": 12, "max": 20 }', '"dmg": { "min": 30, "max": 20 }'));
     expect(problemsOf(dir)).toMatch(/attacks\.json: 0\.dmg: dmg\.min must be <= dmg\.max/);
 
     const noTip = broken('tips.json', (s) => s.replace('"ref": "debugger"', '"ref": "ctrl_z"'));
     expect(problemsOf(noTip)).toMatch(/tips\.json: no tip for pickup "debugger"/);
+  });
+});
+
+describe('attack geometry', () => {
+  it('is the only place an attack keeps its reach: no loose range, radius or speed, and none in effect params', () => {
+    const data = loadGameData(DATA_DIR);
+    const shapeKeys = /range|radius|speed|pellets|spread|cone|length|thickness|seek|turnRate/i;
+    for (const attack of Object.values(data.attacks)) {
+      expect(Object.keys(attack).filter((key) => shapeKeys.test(key))).toEqual([]);
+      expect(Object.keys(attack.effect.params).filter((key) => shapeKeys.test(key) && key !== 'teamRadiusM')).toEqual([]);
+    }
+  });
+
+  it('rejects a fan without a spread, an unknown type and a misspelled field', () => {
+    const fan = broken('attacks.json', (s) => s.replace(/"pellets": (\d+), "spreadDeg": \d+/, '"pellets": $1'));
+    expect(problemsOf(fan)).toMatch(/attacks\.json: \d+\.geometry: pellets > 1 and spreadDeg go together/);
+    const type = broken('attacks.json', (s) => s.replace('"type": "cone"', '"type": "beam"'));
+    expect(problemsOf(type)).toMatch(/attacks\.json: \d+\.geometry/);
+    const key = broken('attacks.json', (s) => s.replace('"returnSpeedMps"', '"returnSpeed"'));
+    expect(problemsOf(key)).toMatch(/attacks\.json: 0\.geometry/);
   });
 });
 

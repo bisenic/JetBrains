@@ -15,18 +15,21 @@ function score(name: string, address: string): number {
 }
 
 /**
- * The IPv4 address phones on the same Wi-Fi should use. `SB_HOST` overrides the guess
- * (T11 adds proper hotspot detection).
+ * The IPv4 address phones on the same Wi-Fi should use. `SB_HOST` overrides the guess.
  */
 export function lanAddress(env: NodeJS.ProcessEnv = process.env, interfaces = networkInterfaces()): string {
   if (env.SB_HOST) return env.SB_HOST;
-  let best: { address: string; points: number } | undefined;
+  return lanCandidates(interfaces)[0] ?? '127.0.0.1';
+}
+
+/** Every usable IPv4 address of this machine, best guess first (hotspot, then real Wi-Fi/Ethernet, then virtual). */
+export function lanCandidates(interfaces = networkInterfaces()): string[] {
+  const found: { address: string; points: number }[] = [];
   for (const [name, list] of Object.entries(interfaces)) {
     for (const item of list ?? []) {
       if (item.family !== 'IPv4' || item.internal) continue;
-      const points = score(name, item.address);
-      if (!best || points > best.points) best = { address: item.address, points };
+      found.push({ address: item.address, points: score(name, item.address) });
     }
   }
-  return best?.address ?? '127.0.0.1';
+  return found.sort((a, b) => b.points - a.points).map((item) => item.address);
 }

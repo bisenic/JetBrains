@@ -3,7 +3,7 @@ import type { CharacterId, Mode, ModeId } from '@sb/shared';
 import { TEAM_COLORS } from './colors';
 import { mulberry32 } from './math';
 import { createMode } from './modes';
-import { GLYPH, LANE_Z, STEP_MS, data, makeWorld, place, run, tap } from './testkit';
+import { GLYPH, LANE_Z, STEP_MS, data, geometryOf, makeWorld, place, run, tap } from './testkit';
 import type { World } from './world';
 
 const CHARACTERS: CharacterId[] = ['kodee', 'leo', 'py', 'ferris'];
@@ -55,7 +55,7 @@ describe('teams in the world', () => {
     for (const [scale, hit] of [[1, false], [2, true]] as const) {
       const { world } = makeWorld();
       place(world, 'a', 'leo', -4);
-      const target = place(world, 'b', 'kodee', 0, LANE_Z + offset + data.attacks.shr.radius);
+      const target = place(world, 'b', 'kodee', 0, LANE_Z + offset + geometryOf('shr', 'projectile').radiusM);
       target.scale = scale;
       world.load('a', GLYPH, 'shr', 90, false);
       world.fireDown('a');

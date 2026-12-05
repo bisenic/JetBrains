@@ -49,18 +49,28 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
     - The drag direction is relative to the **big screen**: drag up = the top of the screen. The phone is
       landscape and the camera is fixed, so no rotation maths is needed.
     - Drag distance does not change range (one number less to think about). Only direction counts.
+    - **Feel rules** (numbers in `data/event.json` `fire`): the whole right side of the screen is the FIRE area
+      and the drag is measured from where the thumb landed. The dead zone grows with the screen
+      (`aimDeadZonePct` of the shorter side, at least `aimDeadZonePx`). A quick tap that slides a little is still
+      a tap (`tapMs`). The shot leaves on release with no added delay, in the direction of the drag at its fullest
+      (a thumb rolling as it lifts does not bend it). A shot asked for while the attack is cooling down is kept
+      for `bufferMs` and fires as soon as it can, so quick taps are never swallowed. The button flashes and the
+      phone ticks when a shot is sent.
   - On the phone the FIRE button stays plain: while dragging, a small nub follows the thumb inside the button.
     Nothing big. Players are looking at the TV.
-- **Auto-aim (tap):** the shot goes to the nearest enemy inside a 60° cone in the facing direction,
+- **Auto-aim (tap):** the shot goes to the nearest enemy the attack can reach inside `autoAimConeDeg` (360 = all around) around the facing direction,
   and straight ahead if there is none. Players look at the phone while drawing, so this must be forgiving.
 - **Aim indicator (on the big screen):** everyone sees everyone's indicator, so it must be **subtle**:
   - Only while a player is dragging. It never shows for tap shots.
-  - One thin dashed line from the character's feet in the player's colour, about 3 m long (not the full range),
-    ~30% opacity, fading in/out in 100 ms. No filled cone, no big arrow.
-  - Cone attacks (Grip, Idea) show two very faint edge ticks instead of one line.
+  - It shows the attack that fires next (the head of the loaded queue) at its **real size**: a faint band in the
+    player's colour as long as the attack's real range and as wide as its real hit width, with a thin dashed
+    centre line, fading in/out in 100 ms. It is never longer, shorter or narrower than the real shot.
+  - Fan and cone attacks (Grip, Idea) also show two faint edge ticks at the real angle, as long as the range.
+  - Attacks that do not travel (heal, reflect, trap, wall) show nothing.
   - A thin line also tells opponents which way you will shoot. That is accepted: it is a skill trade-off.
   - If the server stops getting `aim` updates for `aimTimeoutMs`, the indicator disappears.
-  - All sizes, opacity and timings live in `data/event.json` (`aim` block), never hard-coded.
+  - The sizes come from the attack's `geometry` in `data/attacks.json`, the same numbers the server simulates
+    with. Only opacity, dashes and the fade time are style and live in `data/event.json` (`aim` block).
 - **iOS:** can't lock orientation from a web page, so show a "rotate your phone" overlay. Can't vibrate.
   Audio starts only after a tap. Disable pinch-zoom and pull-to-refresh.
 

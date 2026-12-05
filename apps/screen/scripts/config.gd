@@ -2,7 +2,12 @@ extends Node
 ## Autoload `Config`: local screen settings + the shared game data files.
 ##
 ## 1. `screen_config.json` (optional) gives the server host and a few screen options:
-##      { "host": "192.168.1.20:3000", "fullscreen": true, "dataDir": "../../data" }
+##      { "host": "127.0.0.1:3000", "fullscreen": true, "dataDir": "../../data",
+##        "repoRoot": "../..", "startServer": true, "node": "node", "lanHost": "" }
+##    `repoRoot` is where ServerHost finds the built server (apps/server/dist/server.mjs). Default: the repo
+##    this project sits in (running from the editor), or the first parent folder of the executable that has it.
+##    `startServer: false` = never start a server. `lanHost` = the address phones use (the server's SB_HOST),
+##    for when the automatic pick is wrong. Relative paths are relative to screen_config.json.
 ##    It is looked up next to the executable first, then (when run from the source project) in apps/screen.
 ##    `--host=<host:port>` after `--` on the command line overrides it.
 ## 2. The arena, the aim indicator, modes, characters, attacks and tips come from the repo's `data/*.json`,
@@ -16,6 +21,11 @@ const DATA_FILES: Array[String] = ["event.json", "modes.json", "characters.json"
 
 var host: String = Protocol.DEFAULT_HOST
 var fullscreen: bool = true
+## Absolute repo folder that holds apps/server/dist/server.mjs ("" = not found). See ServerHost.
+var repo_root: String = ""
+var start_server: bool = true
+var node_path: String = "node"
+var lan_host: String = ""
 ## Where screen_config.json was found ("" = defaults).
 var config_path: String = ""
 ## Absolute folder the data files were read from ("" = not found, fallback in use).
@@ -32,8 +42,8 @@ var tips: Array = []
 ## The real numbers live in data/event.json.
 const FALLBACK_EVENT: Dictionary = {
 	"eventName": "Syntax Brawl",
-	"aim": { "lengthM": 3.0, "widthM": 0.05, "opacity": 0.3, "fadeMs": 100.0, "dashM": 0.25, "gapM": 0.2,
-		"coneTickLengthM": 1.2, "coneTickOpacity": 0.2 },
+	"aim": { "opacity": 0.12, "fadeMs": 100.0, "dashM": 0.25, "gapM": 0.2, "centreWidthM": 0.05,
+		"centreOpacity": 0.3, "coneTickOpacity": 0.2 },
 	"arena": { "halfWidthM": 15.0, "halfDepthM": 12.5, "playerRadiusM": 0.5, "obstacles": [], "water": [] },
 }
 
@@ -41,10 +51,11 @@ const FALLBACK_EVENT: Dictionary = {
 func _init() -> void:
 	_load_screen_config()
 	_load_data()
+	_find_repo_root()
 	for w: String in warnings:
 		push_warning("[Config] " + w)
-	print("[Config] host=%s data=%s config=%s" % [host, data_dir if data_dir != "" else "<fallback>",
-		config_path if config_path != "" else "<defaults>"])
+	print("[Config] host=%s data=%s config=%s repo=%s" % [host, data_dir if data_dir != "" else "<fallback>",
+		config_path if config_path != "" else "<defaults>", repo_root if repo_root != "" else "<not found>"])
 
 
 # --- screen_config.json ---------------------------------------------------------
@@ -73,6 +84,12 @@ func _load_screen_config() -> void:
 			config_path = path
 			host = str(cfg.get("host", host)).strip_edges().trim_prefix("ws://").trim_prefix("http://").trim_suffix("/")
 			fullscreen = bool(cfg.get("fullscreen", fullscreen))
+			start_server = bool(cfg.get("startServer", start_server))
+			node_path = str(cfg.get("node", node_path))
+			lan_host = str(cfg.get("lanHost", lan_host)).strip_edges()
+			var root: String = str(cfg.get("repoRoot", ""))
+			if root != "":
+				_repo_root_override = root if root.is_absolute_path() else path.get_base_dir().path_join(root).simplify_path()
 			var dir: String = str(cfg.get("dataDir", ""))
 			if dir != "":
 				_data_dir_override = dir if dir.is_absolute_path() else path.get_base_dir().path_join(dir).simplify_path()
@@ -84,11 +101,37 @@ func _load_screen_config() -> void:
 			host = arg.trim_prefix("--host=")
 		elif arg == "--windowed":
 			fullscreen = false
+		elif arg == "--no-server":
+			start_server = false
+	if DisplayServer.get_name() == "headless":
+		start_server = false  # tests and tools never start a server
 	if host == "":
 		host = Protocol.DEFAULT_HOST
 
 
 var _data_dir_override: String = ""
+var _repo_root_override: String = ""
+
+
+## The repo root is the folder with the server in it: `repoRoot` from screen_config.json, else the repo this
+## project sits in (editor), else the nearest parent of the executable (an exported build in dist/screen).
+func _find_repo_root() -> void:
+	var candidates: Array[String] = []
+	if _repo_root_override != "":
+		candidates.append(_repo_root_override)
+	if _project_dir() != "":
+		candidates.append(_project_dir().path_join("../..").simplify_path())
+	var dir: String = _executable_dir()
+	for i: int in range(5):
+		candidates.append(dir)
+		var parent: String = dir.get_base_dir()
+		if parent == dir or parent == "":
+			break
+		dir = parent
+	for candidate: String in candidates:
+		if FileAccess.file_exists(candidate.path_join("apps/server/package.json")):
+			repo_root = candidate
+			return
 
 
 # --- data/*.json ----------------------------------------------------------------------
@@ -211,20 +254,33 @@ func attack_symbol(shape: String) -> String:
 	return str((a as Dictionary).get("symbol", "?")) if a is Dictionary else "?"
 
 
-## Half-angle in radians of the attack's cone (shotgun spread or blind cone), 0 when it is not a cone.
-func cone_half_angle(shape: String) -> float:
+## What the aim indicator draws for an attack: { length, width, cone_half } in metres / radians, or {} when
+## the attack does not travel (heal, reflect, trap, wall) or is unknown. Read straight from the attack's
+## `geometry` in data/attacks.json, the same numbers the server simulates with.
+## Mirror of `aimShapeOf` in packages/shared/src/attackGeometry.ts (kept equal by apps/screen/tests/aim_dump.gd).
+func aim_shape(shape: String) -> Dictionary:
 	var a: Variant = attacks.get(shape)
 	if not a is Dictionary:
-		return 0.0
-	var effect: Variant = (a as Dictionary).get("effect", {})
-	if not effect is Dictionary:
-		return 0.0
-	var params: Variant = (effect as Dictionary).get("params", {})
-	if not params is Dictionary:
-		return 0.0
-	var p: Dictionary = params
-	var deg: float = float(p.get("coneDeg", p.get("spreadDeg", 0.0)))
-	return deg_to_rad(deg) * 0.5
+		return {}
+	var geometry: Variant = (a as Dictionary).get("geometry")
+	if not geometry is Dictionary:
+		return {}
+	var g: Dictionary = geometry
+	match str(g.get("type", "")):
+		"projectile":
+			var fan: bool = int(g.get("pellets", 1)) > 1
+			return {
+				"length": float(g.get("rangeM", 0.0)),
+				"width": float(g.get("radiusM", 0.0)) * 2.0,
+				"cone_half": deg_to_rad(float(g.get("spreadDeg", 0.0))) * 0.5 if fan else 0.0,
+			}
+		"cone":
+			return {
+				"length": float(g.get("rangeM", 0.0)),
+				"width": 0.0,
+				"cone_half": deg_to_rad(float(g.get("coneDeg", 0.0))) * 0.5,
+			}
+	return {}
 
 
 ## A tip for this character (or any tip), as one display line. "" when there are none.
