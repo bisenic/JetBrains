@@ -18,6 +18,10 @@ export interface Client {
   readonly role: Role;
   readonly ws: WebSocket;
   lastSeen: number;
+  /** When the last heartbeat ping left, 0 = answered. */
+  pingAt: number;
+  /** Round trip of the last answered heartbeat in ms (network + the client's event loop), -1 = none yet. */
+  rttMs: number;
 }
 
 export interface HubOptions {
@@ -84,6 +88,11 @@ export class Hub {
     return n;
   }
 
+  /** Heartbeat round trips per connection: the quick way to tell a slow network from a slow game. */
+  netStats(): { id: number; role: Role; rttMs: number }[] {
+    return [...this.clients].map(({ id, role, rttMs }) => ({ id, role, rttMs }));
+  }
+
   close(): void {
     clearInterval(this.heartbeat);
     for (const client of this.clients) client.ws.terminate();
@@ -105,13 +114,17 @@ export class Hub {
   }
 
   private accept(ws: WebSocket, role: Role): void {
-    const client: Client = { id: this.nextId++, role, ws, lastSeen: Date.now() };
+    const client: Client = { id: this.nextId++, role, ws, lastSeen: Date.now(), pingAt: 0, rttMs: -1 };
     this.clients.add(client);
 
     ws.on('message', (raw, isBinary) => {
       client.lastSeen = Date.now();
       if (isBinary) return;
       const envelope = decode(raw.toString());
+      if (envelope?.t === PONG && client.pingAt > 0) {
+        client.rttMs = client.lastSeen - client.pingAt;
+        client.pingAt = 0;
+      }
       if (!envelope || envelope.t === PONG) return;
       const handler = this.handlers.get(`${role}:${envelope.t}`);
       if (!handler) return;
@@ -135,7 +148,10 @@ export class Hub {
     const now = Date.now();
     for (const client of this.clients) {
       if (now - client.lastSeen > this.timeoutMs) client.ws.terminate();
-      else this.send(client, PING);
+      else {
+        if (client.pingAt === 0) client.pingAt = now;
+        this.send(client, PING);
+      }
     }
   }
 }

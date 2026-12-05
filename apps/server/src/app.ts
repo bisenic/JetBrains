@@ -59,6 +59,10 @@ export async function startApp(options: AppOptions): Promise<App> {
   web.get('/healthz', (_req, res) => {
     res.json({ ok: true, phones: hub.count('phone'), screens: hub.count('screen') });
   });
+  // Heartbeat round trip per connection: tells a slow Wi-Fi from a slow game. No names, no tokens.
+  web.get('/api/net', (_req, res) => {
+    res.set('Cache-Control', 'no-store').json(hub.netStats());
+  });
   web.get('/qr.png', (_req, res, next) => {
     QRCode.toBuffer(joinUrl(), { width: 512, margin: 2 })
       .then((png) => res.type('png').set('Cache-Control', 'no-store').send(png))
