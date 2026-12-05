@@ -42,6 +42,8 @@ type ModeId = 'deathmatch'|'production_bug'|'merge_conflict'|'bug_swarm';
 type ShapeId = 'lambda'|'safe_call'|'chan'|'go'|'amp'|'try'|'shr'|'ushr'
              |'tilde'|'at'|'braces'|'dollar'|'sigma'|'empty_set'|'bang'|'check';
 type AttackKind = 'stack'|'burst';
+type PickupId = 'refactor'|'code_completion'|'multi_cursor'|'ctrl_z'|'debugger';
+type TrapType = 'snake_trap'|'wall';   // Py's @ trap, Grip's wall
 
 /** Strokes normalized to 0..1 inside the drawing's own bounding box,
  *  ~32 points per stroke, each coordinate quantized to 0..255. Max 3 strokes. */
@@ -108,8 +110,8 @@ type Snapshot = {
              aim?: number /* radians, present only while that player is dragging to aim */,
              loaded: { glyphId: string, charges: number }[] }[];
   projectiles: { id, glyphId, shape: ShapeId, x, z, rot, ownerId }[];
-  pickups: { id, type, x, z }[];
-  traps: { id, type, x, z, ownerId }[];   // Py's @, Grip's wall
+  pickups: { id, type: PickupId, x, z }[];
+  traps: { id, type: TrapType, x, z, ownerId }[];
 };
 ```
 
@@ -117,7 +119,8 @@ The screen interpolates between the last two snapshots (render ~100 ms behind) f
 
 ## Admin (HTTP, PIN in header `x-admin-pin`)
 
-- `GET /api/admin/stats` → `{ playersToday, rounds, avgAccuracy, top: [...] }`
+- `GET /api/admin/stats` → `{ playersToday, rounds, avgAccuracy, top: LeaderboardEntry[] }`,
+  where `LeaderboardEntry = { name: string, bestScore: number, kos: number, wins: number }` and `avgAccuracy` is 0–100
 - `GET/PUT /api/admin/config` → the `event.json` contents
 - `POST /api/admin/reset` with `{ hard: boolean }`
 - `GET /api/admin/export.csv`

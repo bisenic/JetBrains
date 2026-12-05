@@ -96,11 +96,11 @@ export type AttackKind = (typeof ATTACK_KINDS)[number];
 export const PHASES = ['attract', 'vote', 'pick', 'playing', 'results', 'tip'] as const;
 export type Phase = (typeof PHASES)[number];
 
-/** Not named in PROTOCOL.md (`pickups[].type` is untyped there): ids from GAME_DESIGN §7. */
+/** Pickup ids, GAME_DESIGN §7. */
 export const PICKUP_IDS = ['refactor', 'code_completion', 'multi_cursor', 'ctrl_z', 'debugger'] as const;
 export type PickupId = (typeof PICKUP_IDS)[number];
 
-/** Not named in PROTOCOL.md (`traps[].type` is untyped there): Py's `@` trap and Grip's wall. */
+/** Py's `@` trap and Grip's wall. */
 export const TRAP_TYPES = ['snake_trap', 'wall'] as const;
 export type TrapType = (typeof TRAP_TYPES)[number];
 
@@ -345,7 +345,7 @@ export const AdminRoutes = {
   exportCsv: '/api/admin/export.csv',
 } as const;
 
-/** PROTOCOL.md leaves `top: [...]` open: this is the proposed row. */
+/** One row of `AdminStats.top`. */
 export interface LeaderboardEntry {
   name: string;
   bestScore: number;
