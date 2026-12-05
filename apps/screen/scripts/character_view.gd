@@ -3,6 +3,8 @@ extends Node3D
 ## Placeholder fighter: capsule body + sphere head in the player colour, a glowing ring under the feet,
 ## a name tag, an HP bar, the loaded glyphs floating above the head (first one = next shot, with xN),
 ## a shield bubble and the aim indicator. Pure view: WorldView feeds it interpolated snapshot values.
+## `set_size` follows the snapshot's `scale` (the Production Bug is bigger): body, ring and shield grow by the
+## full factor, the overhead tag moves up with the head and grows a little less so it stays readable.
 
 const BODY_RADIUS: float = 0.34
 const BODY_HEIGHT: float = 1.1
@@ -13,10 +15,14 @@ const HP_H: float = 0.11
 const GLYPH_SIZE: float = 0.85
 const SMALL_GLYPH_SIZE: float = 0.45
 const MAX_SHOWN_LOADED: int = 3
+## Share of the size factor applied to the overhead tag (name, HP bar, loaded glyphs): 0 = never grows.
+const OVERHEAD_GROWTH: float = 0.5
 
 var player_id: String = ""
 var color: Color = Color.WHITE
+var size_factor: float = 1.0
 
+var _sized: Node3D       ## body, ring and shield: scaled by `scale`
 var _body: Node3D        ## rotates with `rot`
 var _body_mat: StandardMaterial3D
 var _ring_mat: StandardMaterial3D
@@ -38,9 +44,12 @@ var _bob: float = 0.0
 func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	player_id = id
 	name = "Player_" + id
+	_sized = Node3D.new()
+	_sized.name = "Sized"
+	add_child(_sized)
 	_body = Node3D.new()
 	_body.name = "Body"
-	add_child(_body)
+	_sized.add_child(_body)
 
 	_body_mat = StandardMaterial3D.new()
 	_body_mat.roughness = 0.45
@@ -89,7 +98,7 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	_ring.material_override = _ring_mat
 	_ring.scale = Vector3(1.0, 0.25, 1.0)
 	_ring.position.y = 0.03
-	add_child(_ring)
+	_sized.add_child(_ring)
 
 	var bubble: SphereMesh = SphereMesh.new()
 	bubble.radius = 0.95
@@ -103,7 +112,7 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	_shield.material_override = _shield_mat
 	_shield.position.y = 0.95
 	_shield.visible = false
-	add_child(_shield)
+	_sized.add_child(_shield)
 
 	aim = AimIndicator.new()
 	aim.name = "Aim"
@@ -165,6 +174,17 @@ func set_color(c: Color) -> void:
 	_shield_mat.albedo_color = Color(c.r, c.g, c.b, 0.22)
 	_name.modulate = c.lerp(Color.WHITE, 0.55)
 	aim.set_color(c)
+
+
+## Size multiplier from the snapshot (`scale`, 1 when absent).
+func set_size(factor: float) -> void:
+	factor = maxf(factor, 0.1)
+	if is_equal_approx(factor, size_factor):
+		return
+	size_factor = factor
+	_sized.scale = Vector3.ONE * factor
+	_overhead.position.y = OVERHEAD_Y * factor
+	_overhead.basis = _overhead.basis.orthonormalized().scaled(Vector3.ONE * (1.0 + (factor - 1.0) * OVERHEAD_GROWTH))
 
 
 func set_display_name(text: String) -> void:
