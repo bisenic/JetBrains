@@ -9,7 +9,11 @@ export interface DrawPadOptions {
 
 /** A stroke shorter than this is an accidental tap, not drawing. UI constant, not a game number. */
 const MIN_STROKE_PX = 8;
-const LINE_WIDTH = 7;
+/**
+ * Brush width as a share of the pad's shorter side. The hint symbol is bold monospace at 0.55 of the pad
+ * (style.css `.hint`), whose stems measure ~0.04 of the pad (screenshot of the built page); 0.045 is the same weight, a touch bolder.
+ */
+const BRUSH_RATIO = 0.045;
 
 /** The centre drawing square: pointer events, up to `maxStrokes`, auto-submit after the last stroke. */
 export class DrawPad {
@@ -102,7 +106,7 @@ export class DrawPad {
   private redraw(): void {
     const { ctx } = this;
     ctx.clearRect(0, 0, this.width, this.height);
-    ctx.lineWidth = LINE_WIDTH;
+    ctx.lineWidth = Math.max(4, Math.min(this.width, this.height) * BRUSH_RATIO);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#ff7bb5';
