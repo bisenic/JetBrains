@@ -13,7 +13,7 @@
     "typecheck": "pnpm -r run typecheck && tsc -p scripts --noEmit",
     "test": "vitest run",
     "screen:echo": "tsx scripts/ws-echo-screen.ts",
-    "bots": "node scripts/dev-bots.mjs"
+    "bots": "tsx scripts/bots.ts"
   },
   "devDependencies": {
     "@sb/shared": "workspace:*",
