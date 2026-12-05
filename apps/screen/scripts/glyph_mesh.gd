@@ -9,8 +9,8 @@ extends RefCounted
 
 const WIDTH: float = 0.09        ## glow ribbon width, metres per 1 m glyph
 const CORE_WIDTH: float = 0.035
-const GLOW_ENERGY: float = 2.6
-const CORE_ENERGY: float = 3.2
+const GLOW_ENERGY: float = 1.7
+const CORE_ENERGY: float = 2.1
 
 static var _materials: Dictionary = {}  ## "rgb|core" -> StandardMaterial3D
 

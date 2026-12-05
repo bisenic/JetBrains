@@ -1,7 +1,7 @@
 // What an attack's `geometry` (data/attacks.json) means in the arena plane. The server simulation, the bots
 // and the tests use these helpers; the Godot screen mirrors `aimShapeOf` in `config.gd` (`aim_shape`), and
 // `pnpm test` compares the two when Godot is installed. No zod and no Node APIs: safe for the phone bundle.
-import type { Attack, AttackGeometry, ProjectileGeometry } from './data/schema';
+import type { Attack, AttackGeometry, ChannelGeometry, ProjectileGeometry } from './data/schema';
 
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
@@ -19,7 +19,7 @@ export interface AimShape {
   coneHalfRad: number;
 }
 
-/** Null = the attack does not travel (heal, reflect, trap, wall): no indicator. */
+/** Null = the attack does not travel (heal, reflect, trap, wall, tornado): no indicator. */
 export function aimShapeOf(attack: Pick<Attack, 'geometry'>): AimShape | null {
   const g = attack.geometry;
   switch (g.type) {
@@ -27,9 +27,17 @@ export function aimShapeOf(attack: Pick<Attack, 'geometry'>): AimShape | null {
       return { lengthM: g.rangeM, widthM: g.radiusM * 2, coneHalfRad: pelletsOf(g) > 1 ? rad(g.spreadDeg ?? 0) / 2 : 0 };
     case 'cone':
       return { lengthM: g.rangeM, widthM: 0, coneHalfRad: rad(g.coneDeg) / 2 };
+    case 'beam':
+      // The laser's hit area is a band with round ends, exactly like a projectile's path.
+      return { lengthM: g.rangeM, widthM: g.widthM, coneHalfRad: 0 };
     default:
-      return null;
+      return null; // spin is all around the shooter: no direction to show
   }
+}
+
+/** How long a laser or tornado stays on the field (ms). The shooter cannot fire again before it ends. */
+export function channelMs(geometry: ChannelGeometry): number {
+  return geometry.ticks * geometry.tickMs;
 }
 
 export function pelletsOf(geometry: ProjectileGeometry): number {
@@ -55,6 +63,10 @@ export function reachOf(geometry: AttackGeometry, targetRadiusM: number): number
       return geometry.rangeM + geometry.radiusM + targetRadiusM;
     case 'cone':
       return geometry.rangeM + targetRadiusM;
+    case 'beam':
+      return geometry.rangeM + geometry.widthM / 2 + targetRadiusM;
+    case 'spin':
+      return geometry.radiusM + targetRadiusM;
     case 'wall':
       return geometry.rangeM + geometry.thicknessM / 2 + targetRadiusM;
     case 'self':

@@ -47,6 +47,21 @@ const questionHook = (): Stroke => join(arc(0.35, 0.25, 0.2, 0.2, 180, 450), lin
 const chevron = (x: number, width: number, height: number): Stroke =>
   line([x, 0], [x + width, height / 2], [x, height]);
 
+/** A coiled `@`: small inner ring, a tail, then the big outer loop. */
+const atSign = (): Stroke =>
+  join(arc(0.5, 0.5, 0.15, 0.15, 0, -360), line([0.65, 0.5], [0.66, 0.66], [0.8, 0.66]), arc(0.5, 0.5, 0.38, 0.38, 25, -290));
+
+/** `∞` in one stroke: a lemniscate, `width` wide and `height` tall, centred in the unit box. */
+function infinity(width: number, height: number): Stroke {
+  const out: Stroke = [];
+  for (let i = 0; i <= 48; i += 1) {
+    const t = (i / 48) * Math.PI * 2;
+    const d = 1 + Math.sin(t) ** 2;
+    out.push(p(0.5 + ((width / 2) * Math.cos(t)) / d, 0.5 + (height * 1.4 * Math.sin(t) * Math.cos(t)) / d));
+  }
+  return out;
+}
+
 export const SYNTHETIC_SHAPES: Readonly<Record<ShapeId, Stroke[]>> = {
   lambda: [line([0.2, 0], [0.8, 1]), line([0.5, 0.5], [0.2, 1])],
   safe_call: [questionHook(), dot(0.75, 0.92)],
@@ -75,13 +90,7 @@ export const SYNTHETIC_SHAPES: Readonly<Record<ShapeId, Stroke[]>> = {
   shr: [chevron(0, 0.4, 1), chevron(0.5, 0.4, 1)],
   ushr: [chevron(0, 0.28, 0.6), chevron(0.36, 0.28, 0.6), chevron(0.72, 0.28, 0.6)],
   tilde: [Array.from({ length: 33 }, (_, i) => p(i / 32, 0.5 - 0.12 * Math.sin((2 * Math.PI * i) / 32)))],
-  at: [
-    join(
-      arc(0.5, 0.5, 0.15, 0.15, 0, -360),
-      line([0.65, 0.5], [0.66, 0.66], [0.8, 0.66]),
-      arc(0.5, 0.5, 0.38, 0.38, 25, -290),
-    ),
-  ],
+  at: [atSign()],
   braces: [
     line([0.3, 0], [0.2, 0.05], [0.18, 0.4], [0.05, 0.5], [0.18, 0.6], [0.2, 0.95], [0.3, 1]),
     line([0.7, 0], [0.8, 0.05], [0.82, 0.4], [0.95, 0.5], [0.82, 0.6], [0.8, 0.95], [0.7, 1]),
@@ -91,7 +100,50 @@ export const SYNTHETIC_SHAPES: Readonly<Record<ShapeId, Stroke[]>> = {
   empty_set: [arc(0.5, 0.5, 0.35, 0.35, 0, 360), line([0.1, 0.95], [0.9, 0.05])],
   bang: [line([0.5, 0], [0.5, 0.7]), dot(0.5, 0.95)],
   check: [line([0, 0.55], [0.35, 1], [1, 0])],
+  // Air's tornado is drawn as an `@` too (another character, so it never competes with Py's `@`).
+  whirl: [atSign()],
+  loop: [infinity(1, 0.5)],
 };
+
+/**
+ * Other ways people really draw the same shape (proportions, how the strokes meet, one stroke instead of two).
+ * The recognizer only knows what its templates show, so each of these becomes templates as well.
+ */
+export const SYNTHETIC_VARIANTS: Readonly<Partial<Record<ShapeId, Stroke[][]>>> = {
+  lambda: [
+    [line([0.15, 0.05], [0.3, 0], [0.85, 1]), line([0.52, 0.45], [0.15, 1])], // hooked top
+    [line([0.25, 0], [0.75, 1]), line([0.45, 0.38], [0.25, 1])], // short leg joins high
+  ],
+  chan: [
+    [line([0.45, 0.15], [0, 0.5], [0.45, 0.85]), line([0.45, 0.5], [1, 0.5])], // typed like code: `<` then `-`
+    [line([0.2, 0.33], [0, 0.5], [0.2, 0.67]), line([0.02, 0.5], [1, 0.5])], // small head, long shaft
+    [line([0.5, 0.05], [0, 0.5], [0.5, 0.95]), line([0.05, 0.5], [0.9, 0.5])], // big head
+    [line([1, 0.5], [0, 0.5], [0.32, 0.22], [0, 0.5], [0.32, 0.78])], // one stroke: shaft, then both barbs
+  ],
+  shr: [
+    [chevron(0, 0.45, 0.6), chevron(0.55, 0.45, 0.6)], // flat chevrons
+    [chevron(0, 0.4, 1), chevron(0.3, 0.4, 1)], // drawn close together
+    [chevron(0, 0.3, 1), chevron(0.6, 0.3, 1)], // narrow and apart
+  ],
+  tilde: [
+    [Array.from({ length: 33 }, (_, i) => p(i / 32, 0.5 - 0.22 * Math.sin((2 * Math.PI * i) / 32)))], // big waves
+  ],
+  braces: [
+    [arc(0.35, 0.5, 0.2, 0.5, 270, 90), arc(0.65, 0.5, 0.2, 0.5, -90, 90)], // rounded, like ( )
+  ],
+  sigma: [
+    [line([0.85, 0.08], [0.1, 0], [0.55, 0.5], [0.1, 1], [0.9, 0.92])], // slanted bars
+  ],
+  whirl: [
+    [join(arc(0.5, 0.5, 0.2, 0.2, 0, -360), arc(0.5, 0.5, 0.42, 0.42, 0, -300))], // a plain spiral, no tail
+  ],
+  loop: [[infinity(1, 0.75)]], // rounder loops
+};
+
+/** The base drawing first, then every variant. */
+export function synthetics(shape: ShapeId): Stroke[][] {
+  return [SYNTHETIC_SHAPES[shape], ...(SYNTHETIC_VARIANTS[shape] ?? [])];
+}
 
 /** Small seeded PRNG (mulberry32): deterministic templates and tests. */
 export function seededRandom(seed: number): () => number {
@@ -159,14 +211,19 @@ export function place(strokes: readonly Stroke[], size: number, x: number, y: nu
   return strokes.map((stroke) => stroke.map((pt) => p(pt.x * size + x, pt.y * size + y)));
 }
 
-/** `samples` hand-drawn variants per shape, encoded like the phone sends them. */
+/**
+ * `samples` hand-drawn copies per shape, encoded like the phone sends them. They take turns over the base
+ * drawing and its variants (`synthetics`), so with enough samples every way of drawing a shape is in there.
+ */
 export function syntheticTemplates(seed: number, samples: number, v: Variation = HAND_DRAWN): Record<ShapeId, Glyph[]> {
-  const random = seededRandom(seed);
   const out = {} as Record<ShapeId, Glyph[]>;
-  for (const shape of SHAPE_IDS) {
-    out[shape] = Array.from({ length: samples }, () =>
-      encodeGlyph(place(vary(SYNTHETIC_SHAPES[shape], random, v), 300, 40, 20)),
+  SHAPE_IDS.forEach((shape, index) => {
+    // One stream per shape: adding a shape or a variant does not reshuffle every other shape's samples.
+    const random = seededRandom(seed * 1009 + index * 7919);
+    const forms = synthetics(shape);
+    out[shape] = Array.from({ length: samples }, (_, i) =>
+      encodeGlyph(place(vary(forms[i % forms.length] as Stroke[], random, v), 300, 40, 20)),
     );
-  }
+  });
   return out satisfies TemplateSet;
 }

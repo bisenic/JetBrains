@@ -315,7 +315,27 @@ func aim_shape(shape: String) -> Dictionary:
 				"width": 0.0,
 				"cone_half": deg_to_rad(float(g.get("coneDeg", 0.0))) * 0.5,
 			}
+		"beam":
+			return {
+				"length": float(g.get("rangeM", 0.0)),
+				"width": float(g.get("widthM", 0.0)),
+				"cone_half": 0.0,
+			}
 	return {}
+
+
+## An attack's `geometry` from data/attacks.json ({} when unknown).
+func geometry(shape: String) -> Dictionary:
+	var a: Variant = attacks.get(shape)
+	if not a is Dictionary:
+		return {}
+	var g: Variant = (a as Dictionary).get("geometry")
+	return g if g is Dictionary else {}
+
+
+## "projectile", "cone", "beam", "spin", "spot", "wall", "self", or "" when unknown.
+func geometry_type(shape: String) -> String:
+	return str(geometry(shape).get("type", ""))
 
 
 ## A tip for this character (or any tip), as one display line. "" when there are none.

@@ -60,7 +60,14 @@ export type AttackSlot = (typeof ATTACK_SLOTS)[number];
  *   `fovDeg` it only sees enemies inside that cone around its own heading. It never sees through obstacles.
  *   `turnMinSpeedPct` (boomerang): flies out fast and brakes toward max range, `speed * sqrt(1 - travelled/range)`,
  *   never below this share; on the way back it speeds up the same way to `returnSpeedMps`.
- * - `cone`: instant, hits everything within `rangeM` inside `coneDeg`.
+ * - `cone`: instant, hits everything within `rangeM` inside `coneDeg` (Gopher's short slash).
+ * - `beam`: a laser held for `ticks` x `tickMs` from the shooter's centre along the aim direction, `rangeM` long
+ *   (or up to the first obstacle) and `widthM` wide. Every tick (the first one at once) hits every enemy whose
+ *   body touches it. The beam follows the shooter, its direction stays locked, and the shooter cannot fire
+ *   again until it is over.
+ * - `spin`: a tornado around the shooter, `radiusM` around its centre, for `ticks` x `tickMs`. Every tick (the
+ *   first one at once) hits every enemy whose body touches it. It moves with the shooter, who cannot fire again
+ *   until it is over.
  * - `spot`: placed `rangeM` in front, triggers within `radiusM` (trap).
  * - `wall`: placed `rangeM` in front, `lengthM` across the aim direction, `thicknessM` thick.
  * - `self`: no reach (heal, reflect).
@@ -86,6 +93,14 @@ export const attackGeometrySchema = z.discriminatedUnion('type', [
     })
     .refine((g) => ((g.pellets ?? 1) > 1) === (g.spreadDeg !== undefined), 'pellets > 1 and spreadDeg go together'),
   z.strictObject({ type: z.literal('cone'), rangeM: z.number().positive(), coneDeg: z.number().positive().max(360) }),
+  z.strictObject({
+    type: z.literal('beam'),
+    rangeM: z.number().positive(),
+    widthM: z.number().positive(),
+    ticks: count,
+    tickMs: ms,
+  }),
+  z.strictObject({ type: z.literal('spin'), radiusM: z.number().positive(), ticks: count, tickMs: ms }),
   z.strictObject({ type: z.literal('spot'), rangeM: metres, radiusM: z.number().positive() }),
   z.strictObject({
     type: z.literal('wall'),
@@ -97,6 +112,8 @@ export const attackGeometrySchema = z.discriminatedUnion('type', [
 ]);
 export type AttackGeometry = z.infer<typeof attackGeometrySchema>;
 export type ProjectileGeometry = Extract<AttackGeometry, { type: 'projectile' }>;
+/** Attacks that stay on the field for a while and hit on every tick (laser, tornado). */
+export type ChannelGeometry = Extract<AttackGeometry, { type: 'beam' | 'spin' }>;
 
 export const attackSchema = z.strictObject({
   shape: z.enum(SHAPE_IDS),

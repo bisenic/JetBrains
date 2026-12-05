@@ -8,7 +8,7 @@ import { decodeGlyph, encodeGlyph, type Stroke } from '../glyph';
 import { SHAPE_IDS, type Glyph, type ShapeId } from '../protocol';
 import { checkDrawing, createRecognizer, distanceToScore, easeScore, isTooSmall, type ScoreOptions } from './index';
 import { cloudMatch, makeCloud } from './qpoint';
-import { HAND_DRAWN, place, seededRandom, SYNTHETIC_SHAPES, syntheticTemplates, vary } from './synthetic';
+import { HAND_DRAWN, place, seededRandom, SYNTHETIC_SHAPES, SYNTHETIC_VARIANTS, synthetics, syntheticTemplates, vary } from './synthetic';
 
 const DATA_DIR = fileURLToPath(new URL('../../../../data', import.meta.url));
 const event = loadGameData(DATA_DIR).event;
@@ -88,11 +88,25 @@ describe('recognizer: synthetic templates', () => {
   // Shapes that are almost the same drawing: `?.` vs `?` (only the dot moves), `$` vs `!` (a bar and a
   // small mark) and `!` vs `?` (a stroke above a dot). They belong to different characters, so a player is never asked to tell them apart; the
   // recognizer only has to keep them clearly below the real shape.
-  const LOOK_ALIKES = new Set(['safe_call:try', 'try:safe_call', 'dollar:bang', 'bang:dollar', 'bang:try', 'try:bang']);
+  // `∞` and `@` are both loops (Air and Py).
+  const LOOK_ALIKES = new Set([
+    'safe_call:try',
+    'try:safe_call',
+    'dollar:bang',
+    'bang:dollar',
+    'bang:try',
+    'try:bang',
+    'loop:at',
+    'at:loop',
+    'loop:whirl',
+    'whirl:loop',
+  ]);
+  // The very same drawing for two characters: Air's tornado and Py's trap are both an `@`.
+  const SAME_DRAWING = new Set(['at:whirl', 'whirl:at']);
 
   it.each(SHAPE_IDS)('%s: drawings of every other shape score < 50 (look-alikes < 75)', (shape) => {
     for (const other of SHAPE_IDS) {
-      if (other === shape) continue;
+      if (other === shape || SAME_DRAWING.has(`${other}:${shape}`)) continue;
       const limit = LOOK_ALIKES.has(`${other}:${shape}`) ? 75 : 50;
       for (const glyph of candidates[other]) expect(scoreAlone(glyph, shape), `${other} as ${shape}`).toBeLessThan(limit);
     }
@@ -102,7 +116,8 @@ describe('recognizer: synthetic templates', () => {
     for (const glyph of candidates[shape]) {
       const own = scoreAlone(glyph, shape);
       for (const other of SHAPE_IDS) {
-        if (other !== shape) expect(scoreAlone(glyph, other), `${shape} as ${other}`).toBeLessThan(own);
+        if (other === shape || SAME_DRAWING.has(`${shape}:${other}`)) continue;
+        expect(scoreAlone(glyph, other), `${shape} as ${other}`).toBeLessThan(own);
       }
     }
   });
@@ -122,6 +137,21 @@ describe('recognizer: synthetic templates', () => {
     expect(mean).toBeGreaterThan(75);
     expect(scores.filter((score) => score >= normal.fizzleBelow).length).toBeGreaterThanOrEqual(scores.length - 1);
   });
+
+  it.each(SHAPE_IDS.filter((shape) => (SYNTHETIC_VARIANTS[shape]?.length ?? 0) > 0))(
+    '%s: every way people draw it is recognized against the committed templates',
+    (shape) => {
+      const fromFiles = createRecognizer(loadTemplates(DATA_DIR));
+      const random = seededRandom(31);
+      for (const form of synthetics(shape)) {
+        const scores = Array.from({ length: 8 }, () =>
+          fromFiles.score(encodeGlyph(vary(form, random, HAND_DRAWN)), shape, [shape], normal).score,
+        );
+        expect(Math.min(...scores), `${shape}: ${JSON.stringify(form[0]?.slice(0, 2))}`).toBeGreaterThanOrEqual(normal.fizzleBelow);
+        expect(scores.reduce((a, b) => a + b, 0) / scores.length).toBeGreaterThan(80);
+      }
+    },
+  );
 
   it('is not rotation invariant: `<-` drawn backwards (`->`) does not count', () => {
     const arrowRight = SYNTHETIC_SHAPES.chan.map((stroke) => stroke.map(({ x, y }) => ({ x: 1 - x, y })));

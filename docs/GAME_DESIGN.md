@@ -65,7 +65,8 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
   - It shows the attack that fires next (the head of the loaded queue) at its **real size**: a faint band in the
     player's colour as long as the attack's real range and as wide as its real hit width, with a thin dashed
     centre line, fading in/out in 100 ms. It is never longer, shorter or narrower than the real shot.
-  - Fan and cone attacks (Grip, Idea) also show two faint edge ticks at the real angle, as long as the range.
+  - Fan and cone attacks (Grip, Gopher) also show two faint edge ticks at the real angle, as long as the range.
+  - Idea's lasers show their real band (9 m x 0.9 m). Air's tornado is all around Air, so it shows no line.
   - Attacks that do not travel (heal, reflect, trap, wall) show nothing.
   - A thin line also tells opponents which way you will shoot. That is accepted: it is a skill trade-off.
   - If the server stops getting `aim` updates for `aimTimeoutMs`, the indicator disappears.
@@ -83,7 +84,7 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
 | Tier | What | Damage range (per hit, before accuracy) |
 |------|------|------------------------------------------|
 | T1 | 1 simple stroke (`~`, `Σ`, `✓`) | 8 – 14 |
-| T2 | 1 complex stroke or 2 simple ones (`λ`, `<-`, `&`, `{}`, `!`) | 12 – 20 |
+| T2 | 1 complex stroke or 2 simple ones (`λ`, `<-`, `&`, `{}`, `!`, `@`) | 12 – 20 (lasers and tornadoes: per tick, less) |
 | T3 | 2 complex strokes (boost shapes: `?.`, `go`, `$`, `∅`, `@`...) | 16 – 28 |
 
 - **Accuracy 0–100** comes from the shape recognizer (see §8).
@@ -132,15 +133,15 @@ HP 100 · speed 1.0 · maxLoaded 3
 3D morph: purple `λ` spinning flat like a boomerang, with a trail.
 Tip card: *"Kotlin lambdas: IntelliJ IDEA can convert anonymous classes to lambdas with Alt+Enter."*
 
-### 6.2 Gopher: Go / GoLand (grabber)
-HP 110 · speed 0.95 · maxLoaded 2
+### 6.2 Gopher: Go / GoLand (slasher)
+HP 110 · speed 1.05 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `<-` **Channel Pull** | 2 / T2 | STACK ×2 | 12–20 | Hook: the hit enemy is **pulled right next to Gopher**. |
+| Base | `<-` **Channel Slash** | 2 / T2 | STACK ×2 | 15–23 | **Short melee slash**: a quick blade swing across a 120° cone 3.2 m in front of Gopher. Every enemy in it is hit and shoved 1 m away. |
 | Boost | `go` **Goroutines** | 2 / T3 | BURST ×3 | 6–10 each | Each shot releases a **mini gopher** that runs to the nearest enemy and bites. |
 
-3D morph: blue `<-` turns into a stretching cable or pipe with a grabber.
+3D morph: a bright blade sweeping across the cone, leaving an arc of light (the real reach shows on the floor).
 Tip: *"GoLand: Ctrl+Alt+B jumps to an interface's implementations."*
 
 ### 6.3 Ferris: Rust / RustRover (tank)
@@ -204,20 +205,32 @@ HP 95 · speed 1.0 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `!` **Inspection Flash** | 2 / T2 | STACK ×2 | 10–15 | Cone flash. Hit enemies are **blinded** for 1.5 s: **their FIRE button greys out on their phone**. |
+| Base | `!` **Inspection Laser** | 2 / T2 | STACK ×2 | 6–9 per tick, 3 ticks | Idea **holds two eye lasers** side by side for 0.9 s: 9 m long, together 0.9 m wide, stopping at the first obstacle. It hits everyone on the line 3 times (at once, then every 0.3 s). The beam follows Idea but keeps its direction, and Idea cannot fire again until it is over. |
 | Boost | `✓` **Quick-Fix** | 1 / T3* | STACK ×1 | 0 | **Heals 25 HP** to Idea (and to teammates within 3 m in team modes). |
 
 \* treated as T3 for its effect value.
-3D morph: a lightbulb flash wave, and a green checkmark burst for the heal.
+3D morph: two thin eye lasers in Idea's colour that pulse on every tick and cast shadows, and a green checkmark burst for the heal.
 Tip: *"Alt+Enter is the most useful shortcut in every JetBrains IDE: it shows quick-fixes."*
+
+### 6.9 Air: AI agents / JetBrains Air (tornado)
+HP 105 · speed 1.05 · maxLoaded 2
+
+| | Shape | Strokes / tier | Type | Damage | Effect |
+|-|-------|----------------|------|--------|--------|
+| Base | `@` **Agent Whirlwind** | 1 / T2 | STACK ×2 | 6–10 per tick, 3 ticks | Air spins into a **tornado** 2.6 m around itself for 0.75 s. It hits everyone inside at once and then every 0.25 s, shoving them 0.4 m out each time. It moves with Air; no other shot until it ends. |
+| Boost | `∞` **Agent Loop** | 1 / T3 | STACK ×1 | 7–11 per tick, 4 ticks | A bigger tornado (3.4 m, 1 s) that **pulls** enemies 0.5 m in on every tick instead. |
+
+3D morph: a spinning funnel of wind rings, streaks and debris; the real radius glows on the floor.
+Air's `@` is the same drawing as Py's `@`: they belong to different characters, so it never matters.
+Tip: *"Search Everywhere (Shift Shift) finds any file, symbol, action or setting."*
 
 ---
 
-**Optional 9th, if time allows:** *Rider* (C#/.NET, game-dev knight). Base `C` sword-arc melee with
+**Optional 10th, if time allows:** *Rider* (C#/.NET, game-dev knight). Base `C` sword-arc melee with
 knockback, boost `[]` "Attribute" shield wall.
 
 ### Character selection
-- With 8 characters and at most 6 players per match, each new player is offered **3 random characters
+- With 9 characters and at most 6 players per match, each new player is offered **3 random characters
   not taken yet** in that match. Pick within 10 s or one is auto-picked.
 - A late joiner gets 3 from the remaining pool. If fewer than 3 are free, show what is left.
 

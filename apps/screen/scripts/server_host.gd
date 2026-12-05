@@ -193,8 +193,13 @@ func _build() -> void:
 	var script_path: String = root.path_join("data/runtime/build." + ("cmd" if windows else "sh"))
 	var script: String
 	if windows:
-		script = "@echo off\r\ncd /d \"%s\"\r\ncall \"%s\" build > \"%s\" 2>&1\r\nexit /b %%ERRORLEVEL%%\r\n" % [
-			root.replace("/", "\\"), Config.pnpm_path, log_path.replace("/", "\\")]
+		# Quote pnpm only when its path has a space: `call "pnpm"` fails with pnpm's own Windows shim
+		# (AppData\Local\pnpm\pnpm.CMD: "The system cannot find the path specified"), `call pnpm` works.
+		var pnpm: String = Config.pnpm_path.replace("/", "\\")
+		if pnpm.contains(" "):
+			pnpm = "\"%s\"" % pnpm
+		script = "@echo off\r\ncd /d \"%s\"\r\ncall %s build > \"%s\" 2>&1\r\nexit /b %%ERRORLEVEL%%\r\n" % [
+			root.replace("/", "\\"), pnpm, log_path.replace("/", "\\")]
 	else:
 		script = "#!/bin/sh\ncd \"%s\" || exit 1\n\"%s\" build > \"%s\" 2>&1\n" % [root, Config.pnpm_path, log_path]
 	var f: FileAccess = FileAccess.open(script_path, FileAccess.WRITE)

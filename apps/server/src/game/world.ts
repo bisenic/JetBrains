@@ -1,5 +1,6 @@
 import type {
   Attack,
+  ChannelGeometry,
   Character,
   FxPayload,
   GameData,
@@ -14,8 +15,7 @@ import type {
   Snapshot,
   SnapshotEnemy,
 } from '@sb/shared';
-import { fanAngles, reachOf } from '@sb/shared';
-import { HEAL_ORB } from '@sb/shared';
+import { HEAL_ORB, channelMs, fanAngles, reachOf } from '@sb/shared';
 import { buildEffects } from '../effects';
 import { NO_ITEMS, itemStats, orbHeal, rollItem, rollKillsToItem } from './items';
 import {
@@ -44,6 +44,7 @@ import type {
   Projectile,
   Trap,
   Volley,
+  Zone,
 } from './types';
 
 /** Bugs walk in from the arena edge: this share of the way from the centre to the edge. */
@@ -82,6 +83,10 @@ const PUSH_STEP_M = 0.25;
 /** Float slack when comparing travelled distance with the range. */
 const RANGE_EPSILON_M = 1e-9;
 const SPAWN_RING = 0.65;
+/** How long the screen shows an instant cone (Gopher's slash). Picture only: the damage was dealt on fire. */
+const CONE_FX_MS = 250;
+/** A laser is traced in steps this long to find the first obstacle that stops it. */
+const BEAM_STEP_M = 0.05;
 const SPAWN_CANDIDATES = 8;
 
 const idleFire = (): FireState => ({
@@ -113,6 +118,8 @@ export class World implements EffectContext {
   spawnScale = 1;
   /** How long a knocked-out player waits, set by the mode. Undefined = `event.timings.respawnMs`. */
   respawnMs: number | undefined;
+  /** Lasers, tornadoes and slash pictures on the field right now. */
+  readonly zones: Zone[] = [];
   now: number;
 
   private readonly data: GameData;
@@ -123,6 +130,7 @@ export class World implements EffectContext {
   private nextProjectile = 1;
   private nextTrap = 1;
   private nextDrop = 1;
+  private nextZone = 1;
 
   constructor(options: WorldOptions) {
     this.data = options.data;
@@ -199,6 +207,9 @@ export class World implements EffectContext {
     }
     for (let i = this.drops.length - 1; i >= 0; i -= 1) {
       if (this.drops[i]?.ownerId === id) this.drops.splice(i, 1);
+    }
+    for (let i = this.zones.length - 1; i >= 0; i -= 1) {
+      if (this.zones[i]?.ownerId === id) this.zones.splice(i, 1);
     }
   }
 
@@ -362,6 +373,7 @@ export class World implements EffectContext {
     }
     this.stepDrops(dtS);
     this.stepTraps();
+    this.stepZones();
     this.stepProjectiles(dtS);
   }
 
@@ -555,8 +567,114 @@ export class World implements EffectContext {
     if (geometry.type === 'projectile') {
       const volley: Volley = { angle: direction, shoved: new Set() };
       for (const pellet of fanAngles(geometry, direction)) this.spawnProjectile(fire, geometry, pellet, volley);
+    } else if (geometry.type === 'beam' || geometry.type === 'spin') {
+      // Held: no other shot until the laser or tornado is over.
+      fighter.nextShotAt = Math.max(fighter.nextShotAt, this.now + channelMs(geometry));
+      this.spawnZone(fire, geometry);
+    } else if (geometry.type === 'cone') {
+      this.spawnZone(fire, null); // the slash already hit in onFire; this is only its picture
     }
     return 'fired';
+  }
+
+  /**
+   * A laser, a tornado, or (geometry null) the short picture of a cone. A laser or tornado hits at once,
+   * then every `tickMs` until its ticks run out.
+   */
+  private spawnZone(fire: FireInfo, geometry: ChannelGeometry | null): Zone {
+    const { owner } = fire;
+    const zone: Zone = {
+      id: `z${this.nextZone++}`,
+      glyphId: fire.glyphId,
+      shape: fire.shape,
+      ownerId: owner.id,
+      geometry,
+      angle: fire.angle,
+      x: owner.x,
+      z: owner.z,
+      until: this.now + (geometry ? channelMs(geometry) : CONE_FX_MS),
+      nextTickAt: this.now,
+      ticksLeft: geometry ? geometry.ticks : 0,
+      dmg: fire.dmg,
+      hooks: this.hooksOf(fire.shape),
+    };
+    this.zones.push(zone);
+    this.placeZone(zone, owner);
+    this.tickZone(zone, owner);
+    return zone;
+  }
+
+  /** Lasers and tornadoes follow their owner and hit on every tick. They stop when the owner dies or is stunned. */
+  private stepZones(): void {
+    for (let i = this.zones.length - 1; i >= 0; i -= 1) {
+      const zone = this.zones[i] as Zone;
+      const owner = this.fighters.get(zone.ownerId);
+      const broken = !owner || !owner.alive || (zone.geometry !== null && this.now < owner.stunUntil);
+      if (!owner || broken) {
+        this.zones.splice(i, 1);
+        continue;
+      }
+      this.placeZone(zone, owner);
+      this.tickZone(zone, owner);
+      if (this.now >= zone.until && zone.ticksLeft === 0) this.zones.splice(i, 1);
+    }
+  }
+
+  /** Every tick that is due. */
+  private tickZone(zone: Zone, owner: Fighter): void {
+    const g = zone.geometry;
+    if (!g) return;
+    while (zone.ticksLeft > 0 && this.now >= zone.nextTickAt) {
+      zone.ticksLeft -= 1;
+      zone.nextTickAt += g.tickMs;
+      for (const target of this.enemiesOf(owner.id)) {
+        if (!this.zoneTouches(zone, owner, target)) continue;
+        const dealt = this.damage(target, zone.dmg, owner.id);
+        if (dealt > 0 || !target.alive) zone.hooks.onZoneHit?.(this, zone, target);
+      }
+    }
+  }
+
+  /** Where the screen draws the zone: the owner's centre, or the far end of a laser. */
+  private placeZone(zone: Zone, owner: Fighter): void {
+    if (zone.geometry?.type === 'beam') {
+      const end = this.beamEnd(owner.x, owner.z, zone.angle, zone.geometry.rangeM);
+      zone.x = end.x;
+      zone.z = end.z;
+    } else {
+      zone.x = owner.x;
+      zone.z = owner.z;
+    }
+  }
+
+  private zoneTouches(zone: Zone, owner: Fighter, target: Fighter): boolean {
+    const g = zone.geometry;
+    const body = this.radiusOf(target);
+    if (g?.type === 'beam') {
+      return segmentPointDistance(owner.x, owner.z, zone.x, zone.z, target.x, target.z) <= g.widthM / 2 + body;
+    }
+    if (g?.type === 'spin') return Math.hypot(target.x - owner.x, target.z - owner.z) <= g.radiusM + body;
+    return false;
+  }
+
+  /** A laser from (x, z) along `angle`: it stops at `rangeM`, the first obstacle, a placed wall or the arena edge. */
+  beamEnd(x: number, z: number, angle: number, rangeM: number): { x: number; z: number } {
+    const { arena } = this.data.event;
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    let reached = 0;
+    for (let d = BEAM_STEP_M; d <= rangeM + 1e-9; d += BEAM_STEP_M) {
+      const px = x + dx * d;
+      const pz = z + dz * d;
+      const blocked =
+        Math.abs(px) > arena.halfWidthM ||
+        Math.abs(pz) > arena.halfDepthM ||
+        arena.obstacles.some((shape) => touchesShape(shape, px, pz, 0)) ||
+        this.traps.some(({ wall }) => wall !== null && segmentPointDistance(wall.ax, wall.az, wall.bx, wall.bz, px, pz) < wall.halfThickness);
+      if (blocked) return { x: x + dx * reached, z: z + dz * reached };
+      reached = d;
+    }
+    return { x: x + dx * rangeM, z: z + dz * rangeM };
   }
 
   private hooksOf(shape: ShapeId): EffectHooks {
@@ -1072,16 +1190,27 @@ export class World implements EffectContext {
         ...(f.team !== null ? { team: f.team } : {}),
         ...(f.scale !== 1 ? { scale: f.scale } : {}),
       })),
-      projectiles: this.projectiles.map((p) => ({
-        id: p.id,
-        glyphId: p.glyphId,
-        shape: p.shape,
-        x: round2(p.x),
-        z: round2(p.z),
-        rot: round2(p.angle),
-        ownerId: p.ownerId,
-        ...(p.kind ? { kind: p.kind } : {}),
-      })),
+      projectiles: [
+        ...this.projectiles.map((p) => ({
+          id: p.id,
+          glyphId: p.glyphId,
+          shape: p.shape,
+          x: round2(p.x),
+          z: round2(p.z),
+          rot: round2(p.angle),
+          ownerId: p.ownerId,
+          ...(p.kind ? { kind: p.kind } : {}),
+        })),
+        ...this.zones.map((zone) => ({
+          id: zone.id,
+          glyphId: zone.glyphId,
+          shape: zone.shape,
+          x: round2(zone.x),
+          z: round2(zone.z),
+          rot: round2(zone.angle),
+          ownerId: zone.ownerId,
+        })),
+      ],
       pickups: [], // T7
       traps: this.traps.map((t) => ({ id: t.id, type: t.type, x: round2(t.x), z: round2(t.z), ownerId: t.ownerId })),
       ...(this.hasNpcs
