@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import type { GameData } from '@sb/shared';
 import { Hub, type HubOptions } from './hub';
 import { lanAddress } from './lan';
+import { registerApk } from './apk';
 import { registerCalibrate } from './calibrate';
 import { bindGame } from './game/bind';
 import type { Game } from './game/game';
@@ -68,6 +69,8 @@ export async function startApp(options: AppOptions): Promise<App> {
       .then((png) => res.type('png').set('Cache-Control', 'no-store').send(png))
       .catch(next);
   });
+
+  registerApk(web); // /app.apk (T16)
 
   if (dev) {
     registerCalibrate(web, options.data); // /calibrate page API (T2): writes data/templates, dev only

@@ -452,3 +452,31 @@ input {
     display: flex;
   }
 }
+
+/* name-screen extras (app link, home-screen hint) and the app's server picker */
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-decoration: underline;
+}
+.small-hint {
+  font-size: 0.8rem;
+}
+.server-pick {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--bg);
+  color: var(--text);
+}
+.server-pick h1 {
+  margin: 0;
+}
