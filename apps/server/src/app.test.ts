@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { decode, encode, type Envelope, type Role } from '@sb/shared';
 import { startApp, type App, type AppOptions } from './app';
+import { loadData } from './data';
+
+const data = loadData();
 
 let app: App | undefined;
 const sockets: WebSocket[] = [];
@@ -13,7 +16,7 @@ afterEach(async () => {
 });
 
 async function start(options: Partial<AppOptions> = {}): Promise<App> {
-  app = await startApp({ port: 0, dev: true, host: '127.0.0.1', ...options });
+  app = await startApp({ port: 0, dev: true, host: '127.0.0.1', data, ...options });
   return app;
 }
 
@@ -108,7 +111,8 @@ describe('server skeleton', () => {
     phone.ws.send('not json');
     phone.ws.send(Buffer.from([1, 2, 3]));
     phone.send('nonexistent', { a: 1 });
-    phone.send('join', 42);
+    phone.send('join', 42); // ignored
+    phone.send('join', { name: '   ' });
     expect(await phone.next()).toMatchObject({ t: 'welcome', d: { id: 'p1' } });
   });
 

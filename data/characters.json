@@ -1,0 +1,10 @@
+[
+  { "id": "kodee", "name": "Kodee", "language": "Kotlin", "ide": "IntelliJ IDEA", "role": "all-rounder", "color": "#7f52ff", "hp": 100, "speed": 1.0, "maxLoaded": 3, "base": "lambda", "boost": "safe_call" },
+  { "id": "gopher", "name": "Gopher", "language": "Go", "ide": "GoLand", "role": "grabber", "color": "#00add8", "hp": 110, "speed": 0.95, "maxLoaded": 2, "base": "chan", "boost": "go" },
+  { "id": "ferris", "name": "Ferris", "language": "Rust", "ide": "RustRover", "role": "tank", "color": "#f46623", "hp": 150, "speed": 0.8, "maxLoaded": 2, "base": "amp", "boost": "try" },
+  { "id": "leo", "name": "Leo", "language": "C/C++", "ide": "CLion", "role": "pusher", "color": "#21d789", "hp": 100, "speed": 1.0, "maxLoaded": 2, "base": "shr", "boost": "ushr" },
+  { "id": "py", "name": "Py", "language": "Python", "ide": "PyCharm", "role": "homing", "color": "#fcf84a", "hp": 90, "speed": 1.05, "maxLoaded": 3, "base": "tilde", "boost": "at" },
+  { "id": "storm", "name": "Storm", "language": "JS/TS", "ide": "WebStorm", "role": "rapid fire", "color": "#07c3f2", "hp": 85, "speed": 1.15, "maxLoaded": 1, "base": "braces", "boost": "dollar" },
+  { "id": "grip", "name": "Grip", "language": "SQL", "ide": "DataGrip", "role": "shotgun + walls", "color": "#9775f8", "hp": 110, "speed": 0.95, "maxLoaded": 2, "base": "sigma", "boost": "empty_set" },
+  { "id": "idea", "name": "Idea", "language": "Java", "ide": "IntelliJ IDEA", "role": "support", "color": "#fe2857", "hp": 95, "speed": 1.0, "maxLoaded": 2, "base": "bang", "boost": "check" }
+]

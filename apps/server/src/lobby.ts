@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { LobbyPlayer, ServerToPhone, ServerToScreen } from '@sb/shared';
+import { parsePhone } from '@sb/shared/validate';
 import type { Client, Hub } from './hub';
 
 /**
@@ -23,16 +24,6 @@ interface Player {
 
 // Placeholder palette: T3 hands out unique colours from data.
 const COLORS = ['#ff318c', '#fc801d', '#7f52ff', '#21d789', '#07c3f2', '#fcf84a', '#ff5b5b', '#b74af7'];
-const MAX_NAME_LENGTH = 16;
-
-function readJoin(data: unknown): { name: string; token?: string } {
-  const { name, token } = (typeof data === 'object' && data !== null ? data : {}) as {
-    name?: unknown;
-    token?: unknown;
-  };
-  const clean = typeof name === 'string' ? name.trim().slice(0, MAX_NAME_LENGTH) : '';
-  return { name: clean || 'Player', token: typeof token === 'string' ? token : undefined };
-}
 
 export function registerLobby(hub: Hub, config: LobbyConfig): void {
   const byToken = new Map<string, Player>();
@@ -54,7 +45,10 @@ export function registerLobby(hub: Hub, config: LobbyConfig): void {
   });
 
   hub.on('phone', 'join', (client, data) => {
-    const { name, token } = readJoin(data);
+    const join = parsePhone('join', data);
+    if (!join) return;
+    const name = join.name || 'Player';
+    const { token } = join;
     let player = token ? byToken.get(token) : undefined;
     if (player) {
       player.name = name;

@@ -1,11 +1,14 @@
 import QRCode from 'qrcode';
 import { startApp } from './app';
+import { loadData } from './data';
 
 const dev = process.argv.includes('--dev');
 const port = Number(process.env.PORT ?? 3000);
 
 try {
-  const app = await startApp({ port, dev });
+  // Bad data must stop the server here, not break a round later.
+  const data = loadData();
+  const app = await startApp({ port, dev, data });
   const qr = await QRCode.toString(app.joinUrl, { type: 'terminal', small: true });
   console.log(
     [

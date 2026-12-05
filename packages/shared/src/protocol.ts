@@ -1,10 +1,11 @@
 /**
  * Network contract. Mirrors docs/PROTOCOL.md, which is the source of truth.
- *
- * T0 holds only the transport (envelope, roles, heartbeat) and the few events the
- * end-to-end skeleton needs. T1 completes the event maps. Do not change shapes here
- * without the lead's approval.
+ * Do not change message shapes here without the lead's approval.
  */
+
+// ---------------------------------------------------------------------------
+// Transport
+// ---------------------------------------------------------------------------
 
 export const ROLES = ['phone', 'screen', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
@@ -25,6 +26,12 @@ export const HEARTBEAT_INTERVAL_MS = 5000;
 export const HEARTBEAT_TIMEOUT_MS = 15000;
 /** Client reconnect delays: 1 s, 2 s, 4 s, then 5 s forever. */
 export const RECONNECT_BACKOFF_MS: readonly number[] = [1000, 2000, 4000, 5000];
+/** A dropped player stays in the game as "disconnected" this long before being removed. */
+export const DISCONNECT_GRACE_MS = 30000;
+/** The server simulates and sends `snapshot` at this rate. Phones send `input` / `aim` at most this often. */
+export const TICK_RATE_HZ = 20;
+/** `me` is sent on change, at most this often. */
+export const ME_MAX_RATE_HZ = 10;
 
 /** Wire format, both directions: `{ "t": "<event>", "d": { ...payload } }`. */
 export interface Envelope {
@@ -51,32 +58,310 @@ export function decode(raw: string): Envelope | null {
 }
 
 // ---------------------------------------------------------------------------
-// Event maps (T0 subset, T1 completes them per docs/PROTOCOL.md)
+// Shared types
 // ---------------------------------------------------------------------------
 
+/** Short id, e.g. "p7". */
 export type PlayerId = string;
+
+export const CHARACTER_IDS = ['kodee', 'gopher', 'ferris', 'leo', 'py', 'storm', 'grip', 'idea'] as const;
+export type CharacterId = (typeof CHARACTER_IDS)[number];
+
+export const MODE_IDS = ['deathmatch', 'production_bug', 'merge_conflict', 'bug_swarm'] as const;
+export type ModeId = (typeof MODE_IDS)[number];
+
+export const SHAPE_IDS = [
+  'lambda',
+  'safe_call',
+  'chan',
+  'go',
+  'amp',
+  'try',
+  'shr',
+  'ushr',
+  'tilde',
+  'at',
+  'braces',
+  'dollar',
+  'sigma',
+  'empty_set',
+  'bang',
+  'check',
+] as const;
+export type ShapeId = (typeof SHAPE_IDS)[number];
+
+export const ATTACK_KINDS = ['stack', 'burst'] as const;
+export type AttackKind = (typeof ATTACK_KINDS)[number];
+
+export const PHASES = ['attract', 'vote', 'pick', 'playing', 'results', 'tip'] as const;
+export type Phase = (typeof PHASES)[number];
+
+/** Not named in PROTOCOL.md (`pickups[].type` is untyped there): ids from GAME_DESIGN §7. */
+export const PICKUP_IDS = ['refactor', 'code_completion', 'multi_cursor', 'ctrl_z', 'debugger'] as const;
+export type PickupId = (typeof PICKUP_IDS)[number];
+
+/** Not named in PROTOCOL.md (`traps[].type` is untyped there): Py's `@` trap and Grip's wall. */
+export const TRAP_TYPES = ['snake_trap', 'wall'] as const;
+export type TrapType = (typeof TRAP_TYPES)[number];
+
+export const PLAYER_STATES = ['alive', 'dead', 'shielded'] as const;
+export type PlayerState = (typeof PLAYER_STATES)[number];
+
+export const FX_TYPES = ['hit', 'ko', 'perfect', 'fizzle', 'pickup', 'reflect', 'heal', 'stun'] as const;
+export type FxType = (typeof FX_TYPES)[number];
+
+export const GLYPH_MAX_STROKES = 3;
+/** Strokes are resampled to about this many points before they are sent. */
+export const GLYPH_POINTS_PER_STROKE = 32;
+
+/**
+ * Strokes normalized to 0..1 inside the drawing's own bounding box, ~32 points per stroke,
+ * each coordinate quantized to 0..255. Max 3 strokes.
+ * Each stroke = [x0, y0, x1, y1, ...] (uint8 values).
+ */
+export interface Glyph {
+  strokes: number[][];
+}
+
+export interface LoadedAttack {
+  shape: ShapeId;
+  kind: AttackKind;
+  glyphId: string;
+  /** STACK: xN, BURST: shots left. */
+  charges: number;
+  maxCharges: number;
+}
+
+export interface PhasePayload {
+  phase: Phase;
+  /** Server ms. */
+  endsAt: number;
+  mode?: ModeId;
+}
+
+// ---------------------------------------------------------------------------
+// Phone -> server
+// ---------------------------------------------------------------------------
+
+export interface PhoneToServer {
+  /** `token` from localStorage resumes the same player. */
+  join: { name: string; token?: string };
+  /** Must be one of the offered characters. */
+  pickCharacter: { id: CharacterId };
+  vote: { mode: ModeId };
+  /** Joystick -1..1, sent <= 20/s, fire-and-forget (the server keeps only the latest). */
+  input: { x: number; y: number };
+  /** The server re-scores; the server score is authoritative. */
+  draw: { glyph: Glyph; localScore: number };
+  /** Finger went down on FIRE. The server does not fire yet (it waits for `aim`, `fireUp` or `holdMs`). */
+  fireDown: Record<never, never>;
+  /** Only while dragging past the dead zone. Radians in the arena plane (0 = +x, PI/2 = +z), <= 20/s. */
+  aim: { angle: number };
+  /** `angle` present = aimed release. Absent = tap or hold release: auto-aim. */
+  fireUp: { angle?: number };
+  /** Queue / practice mode, answered with `practiceResult`. */
+  practiceDraw: { glyph: Glyph };
+}
+
+// ---------------------------------------------------------------------------
+// Server -> phone
+// ---------------------------------------------------------------------------
+
+export interface MePayload {
+  hp: number;
+  maxHp: number;
+  character: CharacterId;
+  targetShape: ShapeId;
+  loaded: LoadedAttack[];
+  /** Server ms. FIRE is greyed out until then. */
+  blindedUntil?: number;
+  /** Server ms. The target shape is the boost shape until then. */
+  boostUntil?: number;
+}
+
+export interface ServerToPhone {
+  welcome: { id: PlayerId; token: string; color: string; serverTime: number };
+  phase: PhasePayload;
+  /** 1-3 characters. */
+  offer: { characters: CharacterId[] };
+  voteStart: { modes: ModeId[]; endsAt: number };
+  queue: { position: number; startsAt: number };
+  /** Sent on change, <= 10/s. */
+  me: MePayload;
+  drawResult: { shape: ShapeId; score: number; fizzle: boolean };
+  practiceResult: { shape: ShapeId; score: number };
+  roundEnd: { rank: number; kos: number; bestScore: number; tip: string };
+}
+
+// ---------------------------------------------------------------------------
+// Server -> screen
+// ---------------------------------------------------------------------------
 
 export interface LobbyPlayer {
   id: PlayerId;
   name: string;
   color: string;
-  character?: string;
+  character?: CharacterId;
 }
 
-export interface PhoneToServer {
-  join: { name: string; token?: string };
+export interface SnapshotPlayer {
+  id: PlayerId;
+  x: number;
+  z: number;
+  rot: number;
+  hp: number;
+  maxHp: number;
+  character: CharacterId;
+  color: string;
+  state: PlayerState;
+  /** Radians, present only while that player is dragging to aim. */
+  aim?: number;
+  loaded: { glyphId: string; charges: number }[];
 }
 
-export interface ServerToPhone {
-  welcome: { id: PlayerId; token: string; color: string; serverTime: number };
+export interface SnapshotProjectile {
+  id: string;
+  glyphId: string;
+  shape: ShapeId;
+  x: number;
+  z: number;
+  rot: number;
+  ownerId: PlayerId;
+}
+
+export interface SnapshotPickup {
+  id: string;
+  type: PickupId;
+  x: number;
+  z: number;
+}
+
+export interface SnapshotTrap {
+  id: string;
+  type: TrapType;
+  x: number;
+  z: number;
+  ownerId: PlayerId;
+}
+
+/** Arena plane x/z in metres, origin at the centre. Sent 20/s. */
+export interface Snapshot {
+  /** Server ms. */
+  t: number;
+  /** Ms left in the round. */
+  timeLeft: number;
+  players: SnapshotPlayer[];
+  projectiles: SnapshotProjectile[];
+  pickups: SnapshotPickup[];
+  traps: SnapshotTrap[];
+}
+
+export interface FxPayload {
+  type: FxType;
+  x: number;
+  z: number;
+  playerId?: PlayerId;
+  value?: number;
+  text?: string;
+}
+
+export interface RankingEntry {
+  id: PlayerId;
+  name: string;
+  character: CharacterId;
+  kos: number;
+  score: number;
 }
 
 export interface ServerToScreen {
   config: { eventName: string; joinUrl: string; arena: string };
-  lobby: { players: LobbyPlayer[]; votes?: Record<string, number> };
+  phase: PhasePayload;
+  lobby: { players: LobbyPlayer[]; votes?: Record<ModeId, number> };
+  /** Sent once per drawing. Snapshots only reference its `id`. */
+  glyph: { id: string; playerId: PlayerId; glyph: Glyph; shape: ShapeId; color: string };
+  snapshot: Snapshot;
+  fx: FxPayload;
+  roundEnd: { ranking: RankingEntry[] };
 }
 
-/** The screen and the admin page send nothing over WebSocket yet. */
+/** The screen and the admin page send nothing over WebSocket: admin uses HTTP. */
 export type ScreenToServer = Record<never, never>;
 export type AdminToServer = Record<never, never>;
 export type ServerToAdmin = Record<never, never>;
+
+// ---------------------------------------------------------------------------
+// Event names: one place, so no app spells an event by hand.
+// `apps/screen/protocol.gd` mirrors this list.
+// ---------------------------------------------------------------------------
+
+export type EventName = typeof PING | typeof PONG | keyof PhoneToServer | keyof ServerToPhone | keyof ServerToScreen;
+
+/** `Ev.join === 'join'`. The type forces this list to cover every event in the maps above. */
+export const Ev: { readonly [K in EventName]: K } = {
+  ping: 'ping',
+  pong: 'pong',
+  // phone -> server
+  join: 'join',
+  pickCharacter: 'pickCharacter',
+  vote: 'vote',
+  input: 'input',
+  draw: 'draw',
+  fireDown: 'fireDown',
+  aim: 'aim',
+  fireUp: 'fireUp',
+  practiceDraw: 'practiceDraw',
+  // server -> phone
+  welcome: 'welcome',
+  phase: 'phase',
+  offer: 'offer',
+  voteStart: 'voteStart',
+  queue: 'queue',
+  me: 'me',
+  drawResult: 'drawResult',
+  practiceResult: 'practiceResult',
+  roundEnd: 'roundEnd',
+  // server -> screen
+  config: 'config',
+  lobby: 'lobby',
+  glyph: 'glyph',
+  snapshot: 'snapshot',
+  fx: 'fx',
+};
+
+// ---------------------------------------------------------------------------
+// Admin (HTTP, PIN in the `x-admin-pin` header)
+// ---------------------------------------------------------------------------
+
+export const ADMIN_PIN_HEADER = 'x-admin-pin';
+
+export const AdminRoutes = {
+  /** GET -> AdminStats */
+  stats: '/api/admin/stats',
+  /** GET -> EventConfig, PUT EventConfig */
+  config: '/api/admin/config',
+  /** POST AdminResetRequest */
+  reset: '/api/admin/reset',
+  /** GET -> text/csv */
+  exportCsv: '/api/admin/export.csv',
+} as const;
+
+/** PROTOCOL.md leaves `top: [...]` open: this is the proposed row. */
+export interface LeaderboardEntry {
+  name: string;
+  bestScore: number;
+  kos: number;
+  wins: number;
+}
+
+export interface AdminStats {
+  playersToday: number;
+  rounds: number;
+  /** 0-100. */
+  avgAccuracy: number;
+  top: LeaderboardEntry[];
+}
+
+export interface AdminResetRequest {
+  /** false = end the round, true = also wipe the leaderboard. */
+  hard: boolean;
+}
