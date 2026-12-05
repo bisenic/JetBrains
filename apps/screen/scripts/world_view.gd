@@ -5,7 +5,9 @@ extends Node3D
 ## between the two snapshots around that time. Nothing here decides anything about the game: positions,
 ## hp, states, loaded attacks and aim all come from the server.
 
-const INTERP_DELAY_MS: float = 2000.0 / float(Protocol.TICK_RATE_HZ)  ## two ticks = 100 ms
+## 1.3 ticks = 65 ms: just over one snapshot interval, so there is normally a pair to interpolate between.
+## Lower = less input lag on the big screen; a late snapshot then holds the last pose for a moment.
+const INTERP_DELAY_MS: float = 1300.0 / float(Protocol.TICK_RATE_HZ)
 const MAX_BUFFER: int = 30
 const TELEPORT_M: float = 3.0
 const PROJECTILE_Y: float = 1.0

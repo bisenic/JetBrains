@@ -115,7 +115,7 @@ type Snapshot = {
 };
 ```
 
-The screen interpolates between the last two snapshots (render ~100 ms behind) for smooth motion.
+The screen interpolates between the last two snapshots (render ~65 ms behind, 1.3 ticks) for smooth motion.
 
 ## Admin (HTTP, PIN in header `x-admin-pin`)
 
