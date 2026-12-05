@@ -21,6 +21,16 @@ One Node server (HTTP on the same port) serves:
 
 The big screen is a separate Godot desktop build that connects as `role=screen`.
 Coordinates: arena plane **x/z in metres**, origin at the centre, y is up.
+
+**Axes and the fixed screen mapping** (phone, server and screen must all agree):
+- On the big screen **+x is right** and **+z is down** (towards the viewer). The top of the screen is **−z**.
+  The Godot camera therefore sits on the +z side and looks towards −z, with +x on its right.
+- `input { x, y }` uses phone screen directions in landscape: `x` = right (+x), `y` = **down** (+z).
+  Joystick pushed up sends `y = -1` and the character moves towards the top of the big screen.
+- Angles (`aim.angle`, `fireUp.angle`, snapshot `rot` and `aim`) are radians, `angle = atan2(z, x)`:
+  0 = right, π/2 = down the screen, −π/2 = up the screen, ±π = left.
+  A FIRE drag of `(dx, dy)` pixels on the phone (dy positive = down) is `atan2(dy, dx)`.
+- Glyph strokes are in drawing space with **y down**, like the phone canvas.
 Time: server ms (`Date.now()`). The server sends `serverTime` so clients can compute an offset.
 
 ## Shared types

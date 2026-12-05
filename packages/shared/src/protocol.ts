@@ -149,13 +149,13 @@ export interface PhoneToServer {
   /** Must be one of the offered characters. */
   pickCharacter: { id: CharacterId };
   vote: { mode: ModeId };
-  /** Joystick -1..1, sent <= 20/s, fire-and-forget (the server keeps only the latest). */
+  /** Joystick -1..1, x = screen right (+x), y = screen DOWN (+z). Sent <= 20/s, fire-and-forget (latest wins). */
   input: { x: number; y: number };
   /** The server re-scores; the server score is authoritative. */
   draw: { glyph: Glyph; localScore: number };
   /** Finger went down on FIRE. The server does not fire yet (it waits for `aim`, `fireUp` or `holdMs`). */
   fireDown: Record<never, never>;
-  /** Only while dragging past the dead zone. Radians in the arena plane (0 = +x, PI/2 = +z), <= 20/s. */
+  /** Only while dragging past the dead zone. Radians, atan2(z, x): 0 = right, PI/2 = down the screen. <= 20/s. */
   aim: { angle: number };
   /** `angle` present = aimed release. Absent = tap or hold release: auto-aim. */
   fireUp: { angle?: number };

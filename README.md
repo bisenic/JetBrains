@@ -20,6 +20,7 @@ Needs Node 22+ and pnpm (`npm i -g pnpm`).
 pnpm i
 pnpm dev           # server :3000 + controller :5173 + admin :5174/admin/ with hot reload; prints the LAN URL + QR
 pnpm screen:echo   # fake big screen: logs every message the server sends (until the Godot screen is ready)
+pnpm bots          # two throwaway bots that play a round, to test without phones
 pnpm start         # build + serve everything on :3000; then start the Godot screen (apps/screen) on the big display
 pnpm typecheck && pnpm test
 ```

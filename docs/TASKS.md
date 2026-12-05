@@ -56,6 +56,27 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 
 **Done when:** tests pass, and the human picks the better of the two implementations and writes why in AIR_LOG.
 
+**Notes from the lead (Dec 5, after T0/T1/T3 merged):**
+- Export exactly this from `packages/shared/src/recognizer/index.ts` (the server and the controller code against it):
+  ```ts
+  export type TemplateSet = Partial<Record<ShapeId, Glyph[]>>;
+  export interface ScoreOptions { fizzleBelow: number; otherShapeCap: number }
+  export interface ScoreResult { score: number; fizzle: boolean }   // score 0..100
+  export interface Recognizer {
+    score(glyph: Glyph, targetShape: ShapeId, characterShapes: readonly ShapeId[], options: ScoreOptions): ScoreResult;
+  }
+  export function createRecognizer(templates: TemplateSet): Recognizer;
+  ```
+- The wire glyph is already normalized, so "bounding box < 15% of the canvas" is a separate exported helper the
+  phone calls on raw strokes before `encodeGlyph`. Numbers come from `data/event.json` (`scoring`, `drawing`).
+- Templates: `data/templates/<shape>.json` = `{ "shape": ShapeId, "samples": Glyph[] }`, zod schema in
+  `@sb/shared/data`, Node loader in `@sb/shared/node`. Commit a few starter samples per shape.
+- `/calibrate` is a **separate Vite entry** (`apps/controller/calibrate.html` + `src/calibrate.ts`); the save endpoint is
+  a **new file** `apps/server/src/calibrate.ts` registered with one line in `app.ts`. Touch nothing else in
+  `apps/server` or `apps/controller`. The Junie/Codex run does the recognizer + tests only (no page, no endpoint).
+- **After the merge the lead swaps the scorer:** `apps/server/src/scorer.ts` currently trusts the phone's `localScore`
+  (`trustPhoneScorer`). Replace it in `app.ts` with the real recognizer + loaded templates. Not booth-safe until then.
+
 ### T3: Server core · Owner A · Model Fable 5.2
 **Prompt:**
 > Implement the authoritative game server in `apps/server` per `docs/PROTOCOL.md` and `docs/GAME_DESIGN.md`.
@@ -87,6 +108,28 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 
 **Done when:** tested on a real iPhone and a real Android phone. The token survives a locked screen and a reload.
 
+**Notes from the lead (Dec 5, after T0/T1/T3 merged):**
+- Branch `feat/T4-phone-controller`, worktree `../sb-T4`. The current `apps/controller` is only a hello page: replace it.
+  Do not touch `calibrate.html` / `src/calibrate.ts` if T2 has added them.
+- Use `connect<ServerToPhone, PhoneToServer>('phone')` from `@sb/shared` (reconnect, ping/pong built in), the `Ev`
+  constants for event names, and `encodeGlyph(strokes)` from `@sb/shared` to build the `draw` payload. After every
+  `connected` status, resend `join { name, token }` (token in localStorage key `sb.token`).
+- **Axes are in PROTOCOL.md ("Axes and the fixed screen mapping"):** `input.y` is positive **down**; a FIRE drag
+  `(dx, dy)` is `angle = atan2(dy, dx)`.
+- The server is real (T3). Flow a phone sees: `welcome` → `phase` → (`voteStart`) → `offer` → send `pickCharacter` →
+  `phase: playing` → `me` on change → `drawResult` after each `draw` → `roundEnd` → `phase: results` → `tip` → loop.
+  A player who cannot get in receives `queue`. `fireDown` / `fireUp` may be sent with `{}`.
+- Game data for the UI (character names and colours, each shape's `symbol` for the hint, `fire.aimDeadZonePx`,
+  `fire.holdMs`, `drawing.autoSubmitMs`, `drawing.maxStrokes`): import the JSON from `data/` through Vite and type
+  it with the types from `@sb/shared` (`Character`, `Attack`, `EventConfig`). Do not import `@sb/shared/data` or
+  `@sb/shared/node` in the phone bundle (zod, Node APIs).
+- **Recognizer:** if `packages/shared/src/recognizer` exists (T2 merged), use `createRecognizer(templates).score(...)`
+  for the instant local score. If not, send a placeholder `localScore` and leave one clearly marked function to swap:
+  the server currently trusts `localScore`, so the game is playable either way.
+- Testing: `pnpm dev`, phone on the same Wi-Fi at the printed URL. Only Kodee, Leo, Py and Ferris are enabled, and
+  Deathmatch needs 2 players: for a one-phone test set `minPlayers` to 1 in `data/modes.json` (do not commit that).
+  `pnpm screen:echo` shows what the big screen receives, and `pnpm bots` adds two bot opponents.
+
 ### T5: Big screen MVP (Godot 4) · Owner B · Model Opus/Sonnet
 **Prompt:**
 > Implement the Godot 4 project in `apps/screen` (GDScript) per `docs/GAME_DESIGN.md` §9–§11 and `docs/PROTOCOL.md`.
@@ -107,6 +150,21 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 > `/qr.png`). Lobby / vote / pick / results screens readable from 10 m (huge text). Fullscreen by default, F11 toggles.
 
 **Done when:** it runs at 60 fps on the booth laptop with 6 players + 30 projectiles, and it reconnects by itself after a server restart.
+
+**Notes from the lead (Dec 5, after T0/T1/T3 merged):**
+- Branch `feat/T5-godot-screen`, worktree `../sb-T5`, Godot 4.7, stay inside `apps/screen`.
+- Exact payload shapes: `packages/shared/src/protocol.ts` (`ServerToScreen`, `Snapshot`, `FxPayload`); event names:
+  its `Ev` constant. Mirror them in `apps/screen/protocol.gd`, the only place event names live.
+- **Axes are in PROTOCOL.md ("Axes and the fixed screen mapping"):** camera on the +z side looking towards −z, +x on
+  the right, so the top of the screen is −z. `rot` and `aim` are `atan2(z, x)`.
+- Glyph strokes are uint8 pairs `[x0, y0, x1, y1, ...]` in 0..255, y pointing **down**, already scaled uniformly into
+  their bounding square (`decodeGlyph` in `packages/shared/src/glyph.ts`).
+- The real server now sends everything (T3): on connect `config`, `phase`, `lobby`; during a round `snapshot` 20/s,
+  `glyph` once per drawing, `fx` (`hit` with `value`, `ko`, `perfect` and `fizzle` with `text`, `stun`); then
+  `roundEnd`. `pickups` and `traps` are always empty until T6/T7. A loaded entry's `glyphId` is its next shot.
+- Arena radius, obstacles and the `aim` indicator numbers are in `data/event.json`: read that file, do not hard-code.
+- To get a live round without phones: `pnpm dev`, then `pnpm bots` in a second terminal (two throwaway bots that
+  pick, move, draw and fire; T12 replaces them with the real `scripts/bots.ts`).
 
 ---
 

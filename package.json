@@ -12,7 +12,8 @@
     "start": "pnpm build && pnpm --filter @sb/server run start",
     "typecheck": "pnpm -r run typecheck && tsc -p scripts --noEmit",
     "test": "vitest run",
-    "screen:echo": "tsx scripts/ws-echo-screen.ts"
+    "screen:echo": "tsx scripts/ws-echo-screen.ts",
+    "bots": "node scripts/dev-bots.mjs"
   },
   "devDependencies": {
     "@sb/shared": "workspace:*",
