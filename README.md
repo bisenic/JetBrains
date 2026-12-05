@@ -31,6 +31,32 @@ set `SB_HOST=<laptop ip>` before starting. The first run may show a firewall pro
 
 Booth staff: double-click `start.command` (macOS) or `start.bat` (Windows). The operator panel is at `/admin`.
 
+## Phones: Android app and iPhone home screen
+
+- **Android app** (Capacitor; the controller is bundled in the APK and runs in the system WebView). It is landscape,
+  immersive fullscreen, keeps the screen awake, gives light haptics, and starts with a screen that scans the booth QR
+  (ML Kit) or takes a typed IP. The last server is remembered (`Change server` on the name screen). The app talks
+  `ws://` to the LAN server: cleartext is allowed by `network_security_config.xml`, and the WebView page is served as
+  `http://localhost`, so it is not mixed content.
+- **Build the APK**: needs JDK 21 (`JAVA_HOME`) and the Android SDK with platform 36 and build-tools (`ANDROID_HOME`).
+  Gradle downloads itself on the first run (a few minutes).
+
+  ```bash
+  pnpm android:build             # builds the controller, cap sync, gradle assemble
+  pnpm android:build -- --debug  # force the debug-signed APK
+  ```
+
+  Output: `apps/controller/android/syntax-brawl.apk` (gitignored, this is the file the server serves).
+  It is debug-signed unless `apps/controller/android/keystore.properties` exists (keys `storeFile`, `storePassword`,
+  `keyAlias`, `keyPassword`); then the release variant is built and signed. Create a keystore once, and never commit it
+  (`*.jks`, `*.keystore` and `keystore.properties` are gitignored):
+  `keytool -genkeypair -keystore apps/controller/android/sb-release.jks -alias sb -keyalg RSA -keysize 2048 -validity 10000`
+- **Install**: the server serves the APK at `http://<laptop-ip>:3000/app.apk` (404 until it is built). Open that on the
+  phone in Chrome and allow "install unknown apps", or run `adb install -r apps/controller/android/syntax-brawl.apk`.
+  Android browsers also show a small "Get the Android app" link on the name screen.
+- **iPhone**: no app. Open the join URL in Safari, then Share > Add to Home Screen (a hint shows on the name screen) for
+  the fullscreen PWA. The icons are placeholders made by `pnpm tsx scripts/make-icons.ts`.
+
 ## Credits
 
 - Go gopher by Renee French, CC BY 4.0.

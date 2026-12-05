@@ -19,6 +19,8 @@ import { DrawPad } from './drawpad';
 import { FireButton } from './firebutton';
 import { Joystick } from './joystick';
 import { localScore } from './localScore';
+import { changeServer, isNative, nativeHaptic } from './native';
+import { serverOrigin } from './server';
 
 // ---------------------------------------------------------------------------
 // Browser hygiene: no zoom, no pull-to-refresh, no double-tap zoom
@@ -92,7 +94,7 @@ function h(tag: string, className?: string, text?: string): HTMLElement {
 // State
 // ---------------------------------------------------------------------------
 
-const socket = connect<ServerToPhone, PhoneToServer>('phone');
+const socket = connect<ServerToPhone, PhoneToServer>('phone', { origin: serverOrigin() });
 
 let name = readStored(NAME_KEY) ?? '';
 /** True once the player has entered a name (or we resumed with a stored name + token). */
@@ -132,7 +134,10 @@ const fireEl = el<HTMLButtonElement>('fire');
 const joystick = new Joystick(el('joy-zone'), el('joy-base'), el('joy-knob'), (x, y) => send(Ev.input, { x, y }));
 
 const fire = new FireButton(fireEl, el('fire-nub'), event.fire.aimDeadZonePx, {
-  fireDown: () => send(Ev.fireDown, {}),
+  fireDown: () => {
+    send(Ev.fireDown, {});
+    buzz(15);
+  },
   aim: (angle) => send(Ev.aim, { angle }),
   fireUp: (angle) => send(Ev.fireUp, angle === undefined ? {} : { angle }),
 }, () => me?.loaded[0]?.kind !== 'burst');
@@ -186,7 +191,8 @@ function isPerfect(score: number): boolean {
 
 function buzz(ms: number): void {
   // Optional: Android only, iOS has no vibration API.
-  if ('vibrate' in navigator) navigator.vibrate(ms);
+  if (isNative()) nativeHaptic(ms >= 40);
+  else if ('vibrate' in navigator) navigator.vibrate(ms);
 }
 
 socket.on(Ev.drawResult, ({ score, fizzle }) => {
@@ -211,6 +217,8 @@ function formatClock(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
+let lastHp = Infinity;
+
 function updateHud(): void {
   const hpFill = el('hp-fill');
   if (!me) {
@@ -221,6 +229,8 @@ function updateHud(): void {
     updateFire();
     return;
   }
+  if (me.hp < lastHp) buzz(50); // got hit
+  lastHp = me.hp;
   hpFill.style.width = `${Math.max(0, Math.min(100, (me.hp / me.maxHp) * 100))}%`;
   const character = characterOf(me.character);
   el('hud-name').textContent = character?.name ?? me.character;
@@ -391,7 +401,31 @@ function nameScreen(): HTMLElement[] {
     requestWakeLock();
     render();
   });
-  return [h('h1', undefined, event.eventName), h('p', 'muted', 'Draw the code. Win the brawl.'), form];
+  const nodes = [h('h1', undefined, event.eventName), h('p', 'muted', 'Draw the code. Win the brawl.'), form];
+  const extra = nameScreenExtra();
+  if (extra) nodes.push(extra);
+  return nodes;
+}
+
+/** One small line under the form: app link (Android browser), Add to Home Screen (iOS Safari) or Change server (app). */
+function nameScreenExtra(): HTMLElement | undefined {
+  if (isNative()) {
+    const change = h('button', 'link-btn', 'Change server') as HTMLButtonElement;
+    change.type = 'button';
+    change.addEventListener('click', changeServer);
+    return change;
+  }
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) {
+    const link = h('a', 'link-btn', 'Get the Android app') as HTMLAnchorElement;
+    link.href = '/app.apk';
+    link.setAttribute('download', 'syntax-brawl.apk');
+    return link;
+  }
+  const iOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  if (iOS && !standalone) return h('p', 'muted small-hint', 'Tip: Share > Add to Home Screen for fullscreen play');
+  return undefined;
 }
 
 function voteScreen(): HTMLElement[] {

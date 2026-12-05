@@ -13,6 +13,7 @@ export default defineConfig({
       '/ws': { target: server, ws: true },
       '/api': server,
       '/qr.png': server,
+      '/app.apk': server,
     },
   },
   build: { target: 'es2020' },

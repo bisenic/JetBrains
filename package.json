@@ -13,7 +13,8 @@
     "typecheck": "pnpm -r run typecheck && tsc -p scripts --noEmit",
     "test": "vitest run",
     "screen:echo": "tsx scripts/ws-echo-screen.ts",
-    "bots": "tsx scripts/bots.ts"
+    "bots": "tsx scripts/bots.ts",
+    "android:build": "tsx scripts/android-build.ts"
   },
   "devDependencies": {
     "@sb/shared": "workspace:*",

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- The game server is a laptop on the booth LAN (http:// and ws:// to a private IP, no TLS).
+         Android cannot whitelist IP ranges here, so cleartext is allowed for every host. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
