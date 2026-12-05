@@ -1,11 +1,54 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { format } from 'node:util';
 import QRCode from 'qrcode';
-import { startApp } from './app';
+import { startApp, type App } from './app';
 import { loadTemplates } from '@sb/shared/node';
+import { parseServerArgs } from './args';
 import { dataDir, loadData } from './data';
+import { lanCandidates } from './lan';
 import { recognizerScorer } from './scorer';
+import { ScreenWatch } from './screenWatch';
 
-const dev = process.argv.includes('--dev');
-const port = Number(process.env.PORT ?? 3000);
+/** `--exit-with-screen`: stop when no screen has been connected for this long. */
+const SCREEN_GONE_MS = 10_000;
+const SCREEN_CHECK_MS = 500;
+
+const args = parseServerArgs(process.argv.slice(2));
+
+if (args.logFile) {
+  // Started by the Godot screen there is no console: keep a log the operator can open.
+  const file = args.logFile;
+  mkdirSync(dirname(file), { recursive: true });
+  for (const level of ['log', 'warn', 'error'] as const) {
+    const original = console[level].bind(console);
+    console[level] = (...parts: unknown[]) => {
+      original(...parts);
+      try {
+        appendFileSync(file, `${new Date().toISOString()} ${format(...parts)}\n`);
+      } catch {
+        // a full disk must not stop the game
+      }
+    };
+  }
+}
+
+let app: App | undefined;
+let stopping = false;
+
+/** The one way out: close sockets and the port, then exit. T9 (persistence) saves state here too. */
+async function shutdown(reason: string, code = 0): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  console.log(`Stopping: ${reason}`);
+  const force = setTimeout(() => process.exit(code), 2000); // never hang on a stuck socket
+  force.unref();
+  await app?.close();
+  process.exit(code);
+}
+
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
 try {
   // Bad data must stop the server here, not break a round later.
@@ -18,20 +61,38 @@ try {
   if (missing.length > 0) {
     throw new Error(`No templates in data/templates for: ${missing.join(', ')}. Record them at /calibrate (pnpm dev).`);
   }
-  const app = await startApp({ port, dev, data, scorer: recognizerScorer(templates) });
+  app = await startApp({
+    port: args.port,
+    dev: args.dev,
+    data,
+    scorer: recognizerScorer(templates),
+    exitWithScreen: args.exitWithScreen,
+  });
   const qr = await QRCode.toString(app.joinUrl, { type: 'terminal', small: true });
+  const others = lanCandidates().filter((address) => !app?.joinUrl.includes(`//${address}:`));
   console.log(
     [
       '',
-      `  Syntax Brawl server${dev ? ' (dev)' : ''}`,
+      `  Syntax Brawl server${args.dev ? ' (dev)' : ''}${args.exitWithScreen ? ' (started by the screen)' : ''}`,
       '',
       `  Phones  ${app.joinUrl}`,
       `  Admin   ${app.adminUrl}`,
       `  Screen  ${app.screenUrl}`,
+      ...(others.length > 0 ? ['', `  Wrong address? Other adapters: ${others.join(', ')}  (set SB_HOST=<ip>)`] : []),
       '',
       qr,
     ].join('\n'),
   );
+
+  if (args.exitWithScreen) {
+    const hub = app.hub;
+    const watch = new ScreenWatch({
+      screens: () => hub.count('screen'),
+      goneMs: SCREEN_GONE_MS,
+      onGone: () => void shutdown(`no screen connected for ${SCREEN_GONE_MS / 1000} s`),
+    });
+    setInterval(() => watch.check(), SCREEN_CHECK_MS);
+  }
 } catch (error) {
   // Fail loudly: a half-started booth server is worse than none.
   console.error(error instanceof Error ? error.message : error);

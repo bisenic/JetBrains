@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts --dev",
-    "start": "tsx src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --external:express --external:ws --external:qrcode --outfile=dist/server.mjs --log-level=warning",
+    "start": "node dist/server.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "@types/node": "^22.20.7",
     "@types/qrcode": "^1.5.6",
     "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }
 }

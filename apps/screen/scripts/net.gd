@@ -1,7 +1,7 @@
 extends Node
 ## Autoload `Net`: the screen's only WebSocket connection (`ws://<host>/ws?role=screen`).
 ##
-## - Connects on start, auto-reconnects with 1/2/4/5 s backoff, answers `ping` with `pong`.
+## - Connects as soon as ServerHost says a server is there (it starts one if needed), auto-reconnects with 1/2/4/5 s backoff, answers `ping` with `pong`.
 ## - Treats a connection that stays silent past the heartbeat timeout as dead and reconnects.
 ## - Emits one signal per server -> screen event (see Protocol.SCREEN_EVENT_SIGNALS), payload = the `d` object.
 ## - Keeps a server clock estimate from snapshot timestamps (`server_now_ms`).
@@ -45,7 +45,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_verbose = OS.get_cmdline_user_args().has("--verbose")
 	url = Protocol.screen_url(Config.host)
-	_connect()
+	# ServerHost first finds or starts the server; connecting earlier would only burn reconnect backoff.
+	if ServerHost.can_connect:
+		_connect()
+	else:
+		ServerHost.ready_to_connect.connect(_connect)
 
 
 func _exit_tree() -> void:
@@ -98,6 +102,8 @@ func _set_connected(value: bool) -> void:
 
 func _process(_delta: float) -> void:
 	var now: int = Time.get_ticks_msec()
+	if not ServerHost.can_connect:
+		return
 	if _peer == null:
 		retry_in_s = maxf(0.0, float(_retry_at_ms - now) / 1000.0)
 		if now >= _retry_at_ms:

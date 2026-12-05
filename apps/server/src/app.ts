@@ -29,6 +29,8 @@ export interface AppOptions extends HubOptions {
   dev?: boolean;
   /** Address phones use to reach this machine. Default: the LAN IPv4 guess. */
   host?: string;
+  /** Reported by `/healthz`: the Godot screen started this server and it stops when the screen is gone. */
+  exitWithScreen?: boolean;
 }
 
 export interface App {
@@ -58,7 +60,14 @@ export async function startApp(options: AppOptions): Promise<App> {
 
   web.disable('x-powered-by');
   web.get('/healthz', (_req, res) => {
-    res.json({ ok: true, phones: hub.count('phone'), screens: hub.count('screen') });
+    // `pid` + `exitWithScreen` let a restarted screen adopt (and later stop) a server an earlier screen started.
+    res.json({
+      ok: true,
+      phones: hub.count('phone'),
+      screens: hub.count('screen'),
+      pid: process.pid,
+      exitWithScreen: options.exitWithScreen ?? false,
+    });
   });
   // Heartbeat round trip per connection: tells a slow Wi-Fi from a slow game. No names, no tokens.
   web.get('/api/net', (_req, res) => {

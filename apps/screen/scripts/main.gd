@@ -7,6 +7,7 @@ extends Node3D
 ##   --windowed               start windowed
 ##   --host=192.168.1.20:3000 override screen_config.json
 ##   --verbose                log connection details and message counts on exit
+##   --no-server              never start a game server (ServerHost), only connect
 ##   --screenshot=<file.png>  save one frame after --screenshot-delay=<s> (default 3) and quit
 
 ## Camera tilt below the horizon (Brawl Stars style). Fixed: the camera only moves and zooms, never rotates.

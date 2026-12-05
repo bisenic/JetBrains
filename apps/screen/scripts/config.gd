@@ -2,7 +2,12 @@ extends Node
 ## Autoload `Config`: local screen settings + the shared game data files.
 ##
 ## 1. `screen_config.json` (optional) gives the server host and a few screen options:
-##      { "host": "192.168.1.20:3000", "fullscreen": true, "dataDir": "../../data" }
+##      { "host": "127.0.0.1:3000", "fullscreen": true, "dataDir": "../../data",
+##        "repoRoot": "../..", "startServer": true, "node": "node", "lanHost": "" }
+##    `repoRoot` is where ServerHost finds the built server (apps/server/dist/server.mjs). Default: the repo
+##    this project sits in (running from the editor), or the first parent folder of the executable that has it.
+##    `startServer: false` = never start a server. `lanHost` = the address phones use (the server's SB_HOST),
+##    for when the automatic pick is wrong. Relative paths are relative to screen_config.json.
 ##    It is looked up next to the executable first, then (when run from the source project) in apps/screen.
 ##    `--host=<host:port>` after `--` on the command line overrides it.
 ## 2. The arena, the aim indicator, modes, characters, attacks and tips come from the repo's `data/*.json`,
@@ -16,6 +21,11 @@ const DATA_FILES: Array[String] = ["event.json", "modes.json", "characters.json"
 
 var host: String = Protocol.DEFAULT_HOST
 var fullscreen: bool = true
+## Absolute repo folder that holds apps/server/dist/server.mjs ("" = not found). See ServerHost.
+var repo_root: String = ""
+var start_server: bool = true
+var node_path: String = "node"
+var lan_host: String = ""
 ## Where screen_config.json was found ("" = defaults).
 var config_path: String = ""
 ## Absolute folder the data files were read from ("" = not found, fallback in use).
@@ -41,10 +51,11 @@ const FALLBACK_EVENT: Dictionary = {
 func _init() -> void:
 	_load_screen_config()
 	_load_data()
+	_find_repo_root()
 	for w: String in warnings:
 		push_warning("[Config] " + w)
-	print("[Config] host=%s data=%s config=%s" % [host, data_dir if data_dir != "" else "<fallback>",
-		config_path if config_path != "" else "<defaults>"])
+	print("[Config] host=%s data=%s config=%s repo=%s" % [host, data_dir if data_dir != "" else "<fallback>",
+		config_path if config_path != "" else "<defaults>", repo_root if repo_root != "" else "<not found>"])
 
 
 # --- screen_config.json ---------------------------------------------------------
@@ -73,6 +84,12 @@ func _load_screen_config() -> void:
 			config_path = path
 			host = str(cfg.get("host", host)).strip_edges().trim_prefix("ws://").trim_prefix("http://").trim_suffix("/")
 			fullscreen = bool(cfg.get("fullscreen", fullscreen))
+			start_server = bool(cfg.get("startServer", start_server))
+			node_path = str(cfg.get("node", node_path))
+			lan_host = str(cfg.get("lanHost", lan_host)).strip_edges()
+			var root: String = str(cfg.get("repoRoot", ""))
+			if root != "":
+				_repo_root_override = root if root.is_absolute_path() else path.get_base_dir().path_join(root).simplify_path()
 			var dir: String = str(cfg.get("dataDir", ""))
 			if dir != "":
 				_data_dir_override = dir if dir.is_absolute_path() else path.get_base_dir().path_join(dir).simplify_path()
@@ -84,11 +101,37 @@ func _load_screen_config() -> void:
 			host = arg.trim_prefix("--host=")
 		elif arg == "--windowed":
 			fullscreen = false
+		elif arg == "--no-server":
+			start_server = false
+	if DisplayServer.get_name() == "headless":
+		start_server = false  # tests and tools never start a server
 	if host == "":
 		host = Protocol.DEFAULT_HOST
 
 
 var _data_dir_override: String = ""
+var _repo_root_override: String = ""
+
+
+## The repo root is the folder with the server in it: `repoRoot` from screen_config.json, else the repo this
+## project sits in (editor), else the nearest parent of the executable (an exported build in dist/screen).
+func _find_repo_root() -> void:
+	var candidates: Array[String] = []
+	if _repo_root_override != "":
+		candidates.append(_repo_root_override)
+	if _project_dir() != "":
+		candidates.append(_project_dir().path_join("../..").simplify_path())
+	var dir: String = _executable_dir()
+	for i: int in range(5):
+		candidates.append(dir)
+		var parent: String = dir.get_base_dir()
+		if parent == dir or parent == "":
+			break
+		dir = parent
+	for candidate: String in candidates:
+		if FileAccess.file_exists(candidate.path_join("apps/server/package.json")):
+			repo_root = candidate
+			return
 
 
 # --- data/*.json ----------------------------------------------------------------------
