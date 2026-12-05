@@ -16,7 +16,7 @@ const HEARTBEAT_INTERVAL_MS: int = 5000
 const HEARTBEAT_TIMEOUT_MS: int = 15000
 ## Reconnect delays: 1 s, 2 s, 4 s, then 5 s forever.
 const RECONNECT_BACKOFF_MS: Array[int] = [1000, 2000, 4000, 5000]
-## Snapshot rate. The screen renders two ticks (100 ms) behind the newest snapshot.
+## Snapshot rate. The screen renders 1.3 ticks (65 ms) behind the newest snapshot (see world_view.gd).
 const TICK_RATE_HZ: int = 20
 
 # --- event names (`Ev` in protocol.ts) ---------------------------------------------
