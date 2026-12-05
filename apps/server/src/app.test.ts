@@ -54,12 +54,19 @@ describe('server skeleton', () => {
   it('serves health and the join QR as a PNG', async () => {
     const { port } = await start();
     const health = await fetch(`http://127.0.0.1:${port}/healthz`);
-    expect(await health.json()).toEqual({ ok: true, phones: 0, screens: 0 });
+    // A plain server is never marked as owned by the screen (the Godot screen must not adopt or stop it).
+    expect(await health.json()).toEqual({ ok: true, phones: 0, screens: 0, pid: process.pid, exitWithScreen: false });
 
     const qr = await fetch(`http://127.0.0.1:${port}/qr.png`);
     expect(qr.headers.get('content-type')).toBe('image/png');
     const bytes = new Uint8Array(await qr.arrayBuffer());
     expect([...bytes.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]); // "PNG"
+  });
+
+  it('health tells the Godot screen when the server was started for it', async () => {
+    const { port } = await start({ exitWithScreen: true });
+    const health = await fetch(`http://127.0.0.1:${port}/healthz`);
+    expect(await health.json()).toMatchObject({ exitWithScreen: true, pid: process.pid });
   });
 
   it('rejects an unknown role and a wrong path', async () => {

@@ -49,9 +49,16 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
     - The drag direction is relative to the **big screen**: drag up = the top of the screen. The phone is
       landscape and the camera is fixed, so no rotation maths is needed.
     - Drag distance does not change range (one number less to think about). Only direction counts.
+    - **Feel rules** (numbers in `data/event.json` `fire`): the whole right side of the screen is the FIRE area
+      and the drag is measured from where the thumb landed. The dead zone grows with the screen
+      (`aimDeadZonePct` of the shorter side, at least `aimDeadZonePx`). A quick tap that slides a little is still
+      a tap (`tapMs`). The shot leaves on release with no added delay, in the direction of the drag at its fullest
+      (a thumb rolling as it lifts does not bend it). A shot asked for while the attack is cooling down is kept
+      for `bufferMs` and fires as soon as it can, so quick taps are never swallowed. The button flashes and the
+      phone ticks when a shot is sent.
   - On the phone the FIRE button stays plain: while dragging, a small nub follows the thumb inside the button.
     Nothing big. Players are looking at the TV.
-- **Auto-aim (tap):** the shot goes to the nearest enemy inside a 60° cone in the facing direction,
+- **Auto-aim (tap):** the shot goes to the nearest enemy the attack can reach inside `autoAimConeDeg` (360 = all around) around the facing direction,
   and straight ahead if there is none. Players look at the phone while drawing, so this must be forgiving.
 - **Aim indicator (on the big screen):** everyone sees everyone's indicator, so it must be **subtle**:
   - Only while a player is dragging. It never shows for tap shots.

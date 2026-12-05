@@ -22,14 +22,45 @@ pnpm dev           # server :3000 + controller :5173 + admin :5174/admin/ with h
 pnpm screen:echo   # fake big screen: logs every message the server sends (until the Godot screen is ready)
 pnpm bots -- --count 4   # headless bots (6 by default): test without phones, and the attract-mode demo
 pnpm bots -- --count 30 --seconds 60   # load test: snapshots/s, snapshot size, tick jitter every 5 s (more flags: --url --seed --fire-ms --draw-ms)
-pnpm start         # build + serve everything on :3000; then start the Godot screen (apps/screen) on the big display
+pnpm start         # build + serve everything on :3000 (the Godot screen then just connects to it)
 pnpm typecheck && pnpm test
 ```
 
 Phones must be on the same Wi-Fi as the laptop. If the printed address is wrong (VPN, several adapters),
 set `SB_HOST=<laptop ip>` before starting. The first run may show a firewall prompt for Node: allow it.
 
-Booth staff: double-click `start.command` (macOS) or `start.bat` (Windows). The operator panel is at `/admin`.
+## One-click start (booth)
+
+Double-click **`start.bat`** (Windows) or **`start.command`** (macOS). It installs dependencies on the first run,
+builds, and opens the big screen. Nothing else to start: **the Godot screen owns the game server.**
+
+- Starting the game starts the server (`node apps/server/dist/server.mjs --exit-with-screen`, one process), shows
+  "Starting server..." and connects when it is up. Running the project from the Godot editor (F5) does the same,
+  after one `pnpm build`.
+- Closing the game stops that server and frees port 3000. If the game crashes or is killed, the server stops on
+  its own about 10 s later. Its log is `data/runtime/server.log`.
+- If a server is already running (`pnpm dev`, `pnpm start`), the screen just connects to it and never stops it.
+- The operator panel is at `http://localhost:3000/admin`.
+- Settings: copy `apps/screen/screen_config.example.json` to `apps/screen/screen_config.json` (or next to the
+  exported executable). `repoRoot` = where this repo is, `startServer: false` = only connect, `node` = path to
+  Node if it is not on the PATH, `lanHost` = the address phones should use.
+- Godot is found as `godot` on the PATH or through `GODOT_BIN`. An exported screen build (`dist/screen/`) is used
+  when present; the export presets are not in the repo yet.
+
+### Network: which address, and the laptop hotspot
+
+The QR code on the screen points at the laptop's LAN address. The server picks it: the laptop's own hotspot first,
+then real Wi-Fi/Ethernet, never VPN or virtual adapters. The start log lists the other addresses it found. If the
+pick is wrong, set `lanHost` in `screen_config.json` (or `SB_HOST=<ip>` for `pnpm start`).
+
+Venue Wi-Fi often blocks phone-to-laptop traffic. Then use the laptop's hotspot. No internet is needed to play.
+
+- **Windows:** Settings > Network & internet > Mobile hotspot > On (band 5 GHz if the phones support it). Phones
+  join that network; the laptop is `192.168.137.1` and the server picks it by itself. Allow Node through the
+  firewall for **private** networks when Windows asks (first start).
+- **macOS:** System Settings > General > Sharing > Internet Sharing, share to Wi-Fi. The laptop is `192.168.2.1`.
+- Start the hotspot **before** the game, so the QR code gets the hotspot address. If you turn it on later,
+  restart the game.
 
 ## Phones: Android app and iPhone home screen
 
