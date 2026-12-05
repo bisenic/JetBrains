@@ -114,6 +114,13 @@ Log only after a **major milestone** (base structure, M1, M2, feature freeze, de
 task. Write how it was done: key decisions, and which agents and models did what. Fill the row in `docs/AIR_LOG.md`: what the agent did, what we reviewed or changed (quote the line comments),
 and a reminder for the human to add a screenshot. Then show the updated status table.
 
+## 7. Milestone ready → notify the team
+
+When a merge completes a milestone that actually runs (base structure, M1, M2, feature freeze, demo-ready),
+run `pnpm typecheck && pnpm test` on `main`, start the app yourself, and only then post the
+`✅ READY TO TEST: <milestone>` message described in AGENTS.md (commands, URLs/QR, devices, checklist, known issues).
+Wait for the humans' feedback before starting the next milestone.
+
 ## Rules
 
 - `docs/PROTOCOL.md` and `packages/shared/src/protocol.ts` change only with role A's explicit approval.

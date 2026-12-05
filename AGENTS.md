@@ -49,6 +49,14 @@ scripts/          bots, start helpers
 4. **Fable logs how it worked, but only after a major milestone** (base structure done, M1, M2, feature freeze,
    demo-ready). It does not log every small step. Add a short entry to `docs/AIR_LOG.md`: what was built, how (key
    decisions, which agents and models did what), what the human reviewed or changed, and what is next.
+5. **Tell the humans as soon as a milestone works and can be tested.** Stop and post one clear message that starts
+   with `✅ READY TO TEST: <milestone>`. Do not bury it inside a long summary. It must contain:
+   - the exact commands to run (`git pull`, `pnpm i`, `pnpm dev` or `pnpm start`, and how to open the Godot screen);
+   - the URLs (LAN URL / QR for phones, `/admin`) and the devices to try (iPhone Safari, Android Chrome, the APK);
+   - a short checklist of what to test and what "working" looks like;
+   - known issues and anything not finished yet.
+   Only announce it when `pnpm typecheck && pnpm test` pass on `main` and you have run the app yourself. Then wait for
+   the humans' feedback before starting the next milestone.
 
 ## Commands
 
