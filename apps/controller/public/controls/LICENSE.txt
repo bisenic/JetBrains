@@ -1,0 +1,3 @@
+Mobile Controls by Kenney (www.kenney.nl), Style A, Large (2x). License: CC0 1.0 (public domain).
+pad-arrows.png = joystick_circle_pad_a, pad-empty.png = joystick_circle_pad_d, nub.png = joystick_circle_nub_a,
+draw-pad.png = joystick_square_pad_d. nub-ready.png is nub.png recoloured red.

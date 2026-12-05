@@ -292,7 +292,7 @@ function updateFire(): void {
   // to 100 ms, and a press right after a drawing must not be lost.
   fireEl.classList.toggle('off', !ready);
   fireEl.setAttribute('aria-disabled', String(!ready));
-  el('fire-label').textContent = front && front.kind === 'stack' ? `x${front.charges}` : 'FIRE';
+  el('fire-label').textContent = front && front.kind === 'stack' ? `x${front.charges}` : '';
   el('fire-ammo').textContent = front && front.kind === 'burst' ? ammoStrip(front.charges, front.maxCharges) : '';
 }
 
