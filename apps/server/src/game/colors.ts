@@ -13,3 +13,6 @@ export const PLAYER_COLORS: readonly string[] = [
   '#c8ff4d',
   '#ffffff',
 ];
+
+/** Merge Conflict: one colour per team, replacing the personal colour for the round. */
+export const TEAM_COLORS: readonly [string, string] = ['#07c3f2', '#fc801d'];

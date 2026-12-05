@@ -217,6 +217,10 @@ export interface SnapshotPlayer {
   /** Radians, present only while that player is dragging to aim. */
   aim?: number;
   loaded: { glyphId: string; charges: number }[];
+  /** Team modes only: 0 or 1. Absent = free for all. */
+  team?: number;
+  /** Size multiplier, present only when it is not 1 (the Production Bug is 2). */
+  scale?: number;
 }
 
 export interface SnapshotProjectile {
@@ -234,6 +238,16 @@ export interface SnapshotPickup {
   type: PickupId;
   x: number;
   z: number;
+}
+
+/** A server-driven enemy (Bug Swarm). Not a player: no name, no loaded attacks. */
+export interface SnapshotEnemy {
+  id: string;
+  x: number;
+  z: number;
+  rot: number;
+  hp: number;
+  maxHp: number;
 }
 
 export interface SnapshotTrap {
@@ -254,6 +268,8 @@ export interface Snapshot {
   projectiles: SnapshotProjectile[];
   pickups: SnapshotPickup[];
   traps: SnapshotTrap[];
+  /** Bug Swarm only; absent in the other modes. */
+  enemies?: SnapshotEnemy[];
 }
 
 export interface FxPayload {
@@ -271,6 +287,15 @@ export interface RankingEntry {
   character: CharacterId;
   kos: number;
   score: number;
+  /** Team modes only. */
+  team?: number;
+}
+
+/** One row per team, the winner first. Team modes only. */
+export interface TeamResult {
+  team: number;
+  kos: number;
+  score: number;
 }
 
 export interface ServerToScreen {
@@ -281,7 +306,7 @@ export interface ServerToScreen {
   glyph: { id: string; playerId: PlayerId; glyph: Glyph; shape: ShapeId; color: string };
   snapshot: Snapshot;
   fx: FxPayload;
-  roundEnd: { ranking: RankingEntry[] };
+  roundEnd: { ranking: RankingEntry[]; teams?: TeamResult[] };
 }
 
 /** The screen and the admin page send nothing over WebSocket: admin uses HTTP. */

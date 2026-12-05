@@ -18,10 +18,11 @@ import {
 import { trustPhoneScorer, type Scorer } from '../scorer';
 import { PLAYER_COLORS } from './colors';
 import { pick, shuffle } from './math';
+import { createMode, type ModeRules } from './modes';
 import { World } from './world';
 
-/** Modes this server can run. T8 adds the rest. */
-export const IMPLEMENTED_MODES: readonly ModeId[] = ['deathmatch'];
+/** Modes this server can run. */
+export const IMPLEMENTED_MODES: readonly ModeId[] = ['deathmatch', 'production_bug', 'merge_conflict', 'bug_swarm'];
 
 export const TICK_MS = 1000 / TICK_RATE_HZ;
 /** After a stall (laptop lid, debugger) skip ahead instead of simulating the whole gap. */
@@ -58,8 +59,18 @@ export interface Member {
   offer?: CharacterId[];
   offerEndsAt: number;
   vote?: ModeId;
+  /** Server ms since this member has been waiting for a place (0 = not waiting). Longest wait plays first. */
+  queuedSince: number;
   /** Last `me` sent, to send only on change. */
   lastMe: string;
+}
+
+/** Last round's winner. Production Bug makes them the Bug, at most `maxReigns` rounds in a row. */
+export interface Champion {
+  memberId: string;
+  name: string;
+  /** Rounds won as the Bug. */
+  reigns: number;
 }
 
 type PhoneHandlers = { [K in keyof PhoneToServer]: (member: Member, data: PhoneToServer[K]) => void };
@@ -75,6 +86,9 @@ export class Game {
   mode: ModeId | undefined;
   world: World | null = null;
   readonly members = new Map<string, Member>();
+  champion: Champion | undefined;
+  /** Bugs that reigned the maximum number of rounds, oldest first (T15 shows the wall, T9 persists it). */
+  readonly hallOfFame: { name: string; reigns: number }[] = [];
 
   private readonly data: GameData;
   private readonly out: Outbox;
@@ -87,6 +101,7 @@ export class Game {
   private nextMember = 1;
   private voteOptions: ModeId[] = [];
   private meTurn = false;
+  private rules: ModeRules | null = null;
 
   private readonly handlers: PhoneHandlers = {
     join: () => undefined, // handled by join()
@@ -130,6 +145,7 @@ export class Game {
         disconnectedAt: 0,
         playing: false,
         offerEndsAt: 0,
+        queuedSince: 0,
         lastMe: '',
       };
       this.nextMember += 1;
@@ -204,9 +220,12 @@ export class Game {
       this.members.delete(member.id);
       this.byToken.delete(member.token);
       this.world?.removeFighter(member.id);
+      if (this.champion?.memberId === member.id) this.champion = undefined;
       changed = true;
     }
-    if (changed) this.sendLobby();
+    if (!changed) return;
+    this.sendLobby();
+    this.admitWaiting(); // a place may have opened
   }
 
   // --- phases ---------------------------------------------------------------
@@ -248,12 +267,21 @@ export class Game {
     this.out.toScreens('phase', payload);
   }
 
-  /** Enabled modes this server implements and that have enough players right now. */
+  /** Enabled modes this server implements and that can start with the people here right now. */
   private availableModes(): ModeId[] {
     const count = this.ready().length;
     return this.data.event.enabledModes.filter(
-      (id) => IMPLEMENTED_MODES.includes(id) && count >= this.data.modes[id].minPlayers,
+      (id) =>
+        IMPLEMENTED_MODES.includes(id) &&
+        count >= this.data.modes[id].minPlayers &&
+        (id !== 'production_bug' || this.bugCandidate() !== undefined),
     );
+  }
+
+  /** The champion, if they are still here to be the Bug. */
+  private bugCandidate(): Member | undefined {
+    const member = this.champion ? this.members.get(this.champion.memberId) : undefined;
+    return member?.connected ? member : undefined;
   }
 
   private modeConfig(): Mode | undefined {
@@ -297,8 +325,10 @@ export class Game {
     return counts;
   }
 
+  /** Places in a round: the event's and the mode's limit, and one character each. */
   private capacity(): number {
-    return Math.min(this.data.event.maxPlayers, this.modeConfig()?.maxPlayers ?? 0);
+    const { maxPlayers, enabledCharacters } = this.data.event;
+    return Math.min(maxPlayers, this.modeConfig()?.maxPlayers ?? 0, enabledCharacters.length);
   }
 
   private startPick(): void {
@@ -308,8 +338,24 @@ export class Game {
       member.offer = undefined;
     }
     this.enter('pick', this.data.event.timings.pickMs);
-    for (const member of this.ready()) this.admit(member);
+    // The Bug must be in its own round; then whoever waited longest, then first come first.
+    const bug = this.mode === 'production_bug' ? this.bugCandidate() : undefined;
+    const line = this.ready().sort(
+      (a, b) =>
+        Number(b === bug) - Number(a === bug) ||
+        (a.queuedSince || Infinity) - (b.queuedSince || Infinity) ||
+        a.order - b.order,
+    );
+    for (const member of line) this.admit(member);
     this.sendLobby();
+  }
+
+  /** Give free places to the people in the queue, longest wait first. */
+  private admitWaiting(): void {
+    const waiting = this.ready()
+      .filter((member) => !member.playing)
+      .sort((a, b) => (a.queuedSince || Infinity) - (b.queuedSince || Infinity) || a.order - b.order);
+    for (const member of waiting) this.admit(member);
   }
 
   /**
@@ -318,13 +364,14 @@ export class Game {
    */
   private admit(member: Member): void {
     const mode = this.modeConfig();
-    const open = this.phase === 'pick' || (this.phase === 'playing' && mode?.lateJoin === true);
-    if (!open || !mode) return;
-    if (this.players().length >= this.capacity() || this.freeCharacters().length === 0) {
+    if (!mode || (this.phase !== 'pick' && this.phase !== 'playing')) return; // between rounds: the next pick is near
+    const open = this.phase === 'pick' || mode.lateJoin;
+    if (!open || this.players().length >= this.capacity() || this.freeCharacters().length === 0) {
       this.sendQueue(member);
       return;
     }
     member.playing = true;
+    member.queuedSince = 0;
     this.offerTo(member);
   }
 
@@ -358,18 +405,29 @@ export class Game {
   private autoPick(member: Member): void {
     const free = this.freeCharacters();
     const id = pick((member.offer ?? []).filter((c) => free.includes(c)), this.rng) ?? pick(free, this.rng);
-    if (id) this.assign(member, id);
-    else member.playing = false; // nothing left to play
+    if (id) {
+      this.assign(member, id);
+      return;
+    }
+    member.playing = false; // nothing left to play
+    member.offer = undefined;
+    this.sendQueue(member);
   }
 
   private finishPick(): void {
     for (const member of this.players()) if (!member.character) this.autoPick(member);
-    const mode = this.modeConfig();
+    let mode = this.modeConfig();
     const players = this.players().filter((member) => member.connected);
+    if (mode?.id === 'production_bug' && !players.some((member) => member.id === this.champion?.memberId)) {
+      // The Bug walked away during the pick: play a plain free for all instead, if that is allowed.
+      this.mode = this.data.event.enabledModes.includes('deathmatch') ? 'deathmatch' : undefined;
+      mode = this.modeConfig();
+    }
     if (!mode || players.length < mode.minPlayers) {
       this.reset(); // people walked away during the pick
       return;
     }
+    this.rules = createMode({ data: this.data, mode, rng: this.rng, championId: this.champion?.memberId });
     this.world = new World({
       data: this.data,
       now: this.now,
@@ -381,16 +439,20 @@ export class Game {
     });
     this.simTime = this.now;
     for (const member of this.players()) this.addFighter(member);
+    this.rules.start?.(this.world);
     this.enter('playing', this.data.event.roundSeconds * 1000);
+    this.refreshQueue(); // the countdown changed
   }
 
   private addFighter(member: Member): void {
-    if (!this.world || !member.character) return;
+    if (!this.world || !this.rules || !member.character) return;
+    const character = this.data.characters[member.character];
     this.world.addFighter({
       id: member.id,
       name: member.name,
       color: member.color,
-      character: this.data.characters[member.character],
+      character,
+      ...this.rules.enter(this.world, { id: member.id, color: member.color, character }),
     });
     member.lastMe = '';
   }
@@ -404,6 +466,7 @@ export class Game {
 
     let steps = 0;
     while (this.now - this.simTime >= TICK_MS && steps < MAX_CATCH_UP_STEPS) {
+      this.rules?.step?.(world);
       world.step(TICK_MS);
       this.simTime += TICK_MS;
       steps += 1;
@@ -416,7 +479,7 @@ export class Game {
       this.meTurn = !this.meTurn;
       if (this.meTurn) this.sendMe(); // every other tick = at most 10/s
     }
-    if (this.now >= this.phaseEndsAt || world.fighters.size === 0) this.endRound();
+    if (this.now >= this.phaseEndsAt || world.players().length === 0 || this.rules?.finished?.(world)) this.endRound();
   }
 
   private sendMe(): void {
@@ -468,9 +531,10 @@ export class Game {
 
   private endRound(): void {
     const world = this.world;
-    const params = this.modeConfig()?.params ?? {};
-    const ranking: RankingEntry[] = world ? world.ranking(params.koPoints ?? 0, params.dmgPoints ?? 0) : [];
-    this.out.toScreens('roundEnd', { ranking });
+    const result = world && this.rules ? this.rules.result(world) : { ranking: [] as RankingEntry[] };
+    const { ranking } = result;
+    this.crown(result.winnerId, result.bugWon);
+    this.out.toScreens('roundEnd', { ranking, ...(result.teams ? { teams: result.teams } : {}) });
     ranking.forEach((entry, index) => {
       const fighter = world?.fighter(entry.id);
       this.out.toPhone(entry.id, 'roundEnd', {
@@ -481,6 +545,24 @@ export class Game {
       });
     });
     this.enter('results', this.data.event.timings.resultsMs);
+  }
+
+  /**
+   * Who is the champion after this round. A Bug that survived keeps the crown and counts a reign; after
+   * `maxReigns` it retires to the Hall of Fame so somebody else gets a turn.
+   */
+  private crown(winnerId: string | undefined, bugWon: boolean | undefined): void {
+    const winner = winnerId ? this.members.get(winnerId) : undefined;
+    if (bugWon && this.champion && winner?.id === this.champion.memberId) {
+      this.champion.reigns += 1;
+      this.champion.name = winner.name;
+      if (this.champion.reigns >= (this.data.modes.production_bug.params.maxReigns ?? 1)) {
+        this.hallOfFame.push({ name: this.champion.name, reigns: this.champion.reigns });
+        this.champion = undefined;
+      }
+      return;
+    }
+    this.champion = winner ? { memberId: winner.id, name: winner.name, reigns: 0 } : undefined;
   }
 
   private tipFor(character: CharacterId): string {
@@ -497,6 +579,7 @@ export class Game {
   /** Back to the lobby: no round, nobody holds a character. Members stay. */
   private reset(): void {
     this.world = null;
+    this.rules = null;
     this.mode = undefined;
     for (const member of this.members.values()) {
       member.playing = false;
@@ -521,14 +604,23 @@ export class Game {
     this.out.toScreens('lobby', this.lobby());
   }
 
+  /** Tell a member they are waiting: their place in the line and when the next pick should start. */
   private sendQueue(member: Member): void {
-    const waiting = this.ready().filter((other) => !other.playing);
-    const { timings, roundSeconds } = this.data.event;
-    // Rough: when the next pick could start. T8 refines the countdown.
+    if (member.queuedSince === 0) member.queuedSince = this.now;
+    const waiting = this.ready()
+      .filter((other) => !other.playing && other.queuedSince > 0)
+      .sort((a, b) => a.queuedSince - b.queuedSince || a.order - b.order);
+    const { timings, roundSeconds, enabledModes } = this.data.event;
     const roundEnd = this.phase === 'pick' ? this.phaseEndsAt + roundSeconds * 1000 : this.phaseEndsAt;
+    const vote = enabledModes.length > 1 ? timings.voteMs : 0;
     this.out.toPhone(member.id, 'queue', {
       position: waiting.indexOf(member) + 1,
-      startsAt: roundEnd + timings.resultsMs + timings.tipMs,
+      startsAt: roundEnd + timings.resultsMs + timings.tipMs + vote,
     });
+  }
+
+  /** Positions and the countdown changed for everyone in the line. */
+  private refreshQueue(): void {
+    for (const member of this.ready()) if (!member.playing && member.queuedSince > 0) this.sendQueue(member);
   }
 }

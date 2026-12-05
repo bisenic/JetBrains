@@ -72,6 +72,19 @@ export interface Fighter {
   deaths: number;
   dmgDealt: number;
   bestScore: number;
+  /** Team modes: fighters on the same team cannot hurt each other. Null = free for all. */
+  team: number | null;
+  /** Size multiplier for the body (Production Bug = 2). */
+  scale: number;
+  /** A server-driven enemy (Bug Swarm): walks at the nearest enemy and bites on contact. Null = a player. */
+  npc: Npc | null;
+}
+
+export interface Npc {
+  contactDmg: number;
+  /** Ms between two bites. */
+  hitMs: number;
+  nextHitAt: number;
 }
 
 export interface Projectile {
