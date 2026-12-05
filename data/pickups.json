@@ -1,0 +1,13 @@
+{
+  "spawnIntervalMs": 15000,
+  "maxOnField": 3,
+  "radiusM": 0.9,
+  "lifetimeMs": 20000,
+  "items": [
+    { "id": "refactor", "name": "Refactor", "weight": 1, "durationMs": 15000, "params": {} },
+    { "id": "code_completion", "name": "Code Completion", "weight": 1, "durationMs": 0, "params": { "drawings": 2, "accuracyFloor": 20 } },
+    { "id": "multi_cursor", "name": "Multi-cursor", "weight": 1, "durationMs": 0, "params": { "shots": 3, "fanDeg": 24 } },
+    { "id": "ctrl_z", "name": "Ctrl+Z", "weight": 1, "durationMs": 0, "params": { "windowMs": 3000 } },
+    { "id": "debugger", "name": "Debugger", "weight": 1, "durationMs": 8000, "params": {} }
+  ]
+}

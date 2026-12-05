@@ -1,0 +1,37 @@
+{
+  "eventName": "Syntax Brawl",
+  "adminPin": "1234",
+  "difficulty": "normal",
+  "roundSeconds": 120,
+  "maxPlayers": 6,
+  "enabledModes": ["deathmatch", "production_bug", "merge_conflict", "bug_swarm"],
+  "enabledCharacters": ["kodee", "gopher", "ferris", "leo", "py", "storm", "grip", "idea"],
+  "prizes": [
+    { "minScore": 300, "label": "Sticker" },
+    { "minScore": 800, "label": "T-shirt" }
+  ],
+  "timings": { "resultsMs": 5000, "tipMs": 5000, "voteMs": 10000, "pickMs": 10000, "respawnMs": 3000, "spawnShieldMs": 2000 },
+  "scoring": {
+    "perfectBonus": 0.1,
+    "otherShapeCap": 50,
+    "difficulties": {
+      "kids": { "fizzleBelow": 25, "perfectAt": 90 },
+      "normal": { "fizzleBelow": 40, "perfectAt": 95 },
+      "hard": { "fizzleBelow": 50, "perfectAt": 97 }
+    }
+  },
+  "drawing": { "minBoxPct": 0.15, "maxStrokes": 3, "pointsPerStroke": 32, "autoSubmitMs": 350 },
+  "fire": { "holdMs": 250, "aimDeadZonePx": 18, "aimTimeoutMs": 300, "autoAimConeDeg": 60 },
+  "aim": { "lengthM": 3, "widthM": 0.05, "opacity": 0.3, "fadeMs": 100, "dashM": 0.25, "gapM": 0.2, "coneTickLengthM": 1.2, "coneTickOpacity": 0.2 },
+  "arena": {
+    "name": "default",
+    "radiusM": 12,
+    "moveSpeedMps": 5,
+    "playerRadiusM": 0.5,
+    "obstacles": [
+      { "x": 5, "z": 0, "radiusM": 1.2 },
+      { "x": -2.5, "z": 4.3, "radiusM": 1.2 },
+      { "x": -2.5, "z": -4.3, "radiusM": 1.2 }
+    ]
+  }
+}

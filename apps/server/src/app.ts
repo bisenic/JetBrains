@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import QRCode from 'qrcode';
+import type { GameData } from '@sb/shared';
 import { Hub, type HubOptions } from './hub';
 import { lanAddress } from './lan';
 import { registerLobby } from './lobby';
@@ -13,6 +14,8 @@ export const DEV_CONTROLLER_PORT = 5173;
 export const DEV_ADMIN_PORT = 5174;
 
 export interface AppOptions extends HubOptions {
+  /** Validated data/*.json (see `loadData`). */
+  data: GameData;
   /** 0 = any free port (tests). */
   port: number;
   /** Dev: the Vite dev servers serve the pages and proxy `/ws` here. */
@@ -70,8 +73,8 @@ export async function startApp(options: AppOptions): Promise<App> {
   }
 
   hub.attach(server);
-  // Placeholders until T1 loads data/event.json.
-  registerLobby(hub, { eventName: 'Syntax Brawl', arena: 'default', joinUrl });
+  const { event } = options.data;
+  registerLobby(hub, { eventName: event.eventName, arena: event.arena.name, joinUrl });
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
