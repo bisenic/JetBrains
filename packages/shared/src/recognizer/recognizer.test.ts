@@ -85,10 +85,10 @@ describe('recognizer: synthetic templates', () => {
     }
   });
 
-  // Shapes that are almost the same drawing: `?.` vs `?` (only the dot moves) and `$` vs `!` (a bar and a
-  // small mark). They belong to different characters, so a player is never asked to tell them apart; the
+  // Shapes that are almost the same drawing: `?.` vs `?` (only the dot moves), `$` vs `!` (a bar and a
+  // small mark) and `!` vs `?` (a stroke above a dot). They belong to different characters, so a player is never asked to tell them apart; the
   // recognizer only has to keep them clearly below the real shape.
-  const LOOK_ALIKES = new Set(['safe_call:try', 'try:safe_call', 'dollar:bang', 'bang:dollar']);
+  const LOOK_ALIKES = new Set(['safe_call:try', 'try:safe_call', 'dollar:bang', 'bang:dollar', 'bang:try', 'try:bang']);
 
   it.each(SHAPE_IDS)('%s: drawings of every other shape score < 50 (look-alikes < 75)', (shape) => {
     for (const other of SHAPE_IDS) {
