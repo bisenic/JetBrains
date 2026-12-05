@@ -1,0 +1,324 @@
+class_name WorldView
+extends Node3D
+## Renders the snapshot stream: fighters, projectiles, pickups and traps.
+## Snapshots are buffered and rendered INTERP_DELAY_MS behind the estimated server clock, interpolating
+## between the two snapshots around that time. Nothing here decides anything about the game: positions,
+## hp, states, loaded attacks and aim all come from the server.
+
+const INTERP_DELAY_MS: float = 2000.0 / float(Protocol.TICK_RATE_HZ)  ## two ticks = 100 ms
+const MAX_BUFFER: int = 30
+const TELEPORT_M: float = 3.0
+const PROJECTILE_Y: float = 1.0
+const PROJECTILE_SIZE: float = 0.9
+const MAX_GLYPHS: int = 400
+
+var camera_basis: Basis = Basis.IDENTITY
+## PlayerId -> display name (from `lobby`).
+var names: Dictionary = {}
+## Latest `timeLeft` in ms (interpolated with the render time), -1 before any snapshot.
+var time_left_ms: float = -1.0
+## Latest players of the rendered snapshot (id -> Dictionary), for the HUD.
+var current_players: Dictionary = {}
+
+var _buffer: Array[Dictionary] = []
+var _glyphs: Dictionary = {}        ## glyphId -> { mesh, shape, color, playerId }
+var _glyph_order: Array[String] = []
+var _players: Dictionary = {}       ## PlayerId -> CharacterView
+var _projectiles: Dictionary = {}   ## projectile id -> Node3D
+var _pickups: Dictionary = {}       ## pickup id -> Node3D
+var _traps: Dictionary = {}         ## trap id -> Node3D
+
+
+# --- input from Net ------------------------------------------------------------------
+
+func on_glyph(d: Dictionary) -> void:
+	var id: String = str(d.get("id", ""))
+	if id == "" or _glyphs.has(id):
+		return
+	var glyph: Variant = d.get("glyph", {})
+	var strokes: Variant = (glyph as Dictionary).get("strokes", []) if glyph is Dictionary else []
+	var color: Color = parse_color(d.get("color", "#ffffff"))
+	_glyphs[id] = {
+		"mesh": GlyphMesh.build(strokes if strokes is Array else [], color),
+		"shape": str(d.get("shape", "")),
+		"color": color,
+		"playerId": str(d.get("playerId", "")),
+	}
+	_glyph_order.append(id)
+	while _glyph_order.size() > MAX_GLYPHS:
+		_glyphs.erase(_glyph_order.pop_front())
+
+
+func on_snapshot(d: Dictionary) -> void:
+	var t: float = float(d.get("t", 0.0))
+	if not _buffer.is_empty() and t <= float(_buffer[_buffer.size() - 1]["t"]):
+		if t < float(_buffer[_buffer.size() - 1]["t"]) - 5000.0:
+			_buffer.clear()  # the server restarted or its clock jumped back
+		else:
+			return  # duplicate / out of order
+	_buffer.append({
+		"t": t,
+		"timeLeft": float(d.get("timeLeft", 0.0)),
+		"players": _index(d.get("players", [])),
+		"projectiles": _index(d.get("projectiles", [])),
+		"pickups": _index(d.get("pickups", [])),
+		"traps": _index(d.get("traps", [])),
+	})
+	while _buffer.size() > MAX_BUFFER:
+		_buffer.pop_front()
+
+
+func on_lobby(d: Dictionary) -> void:
+	var list: Variant = d.get("players", [])
+	if not list is Array:
+		return
+	for p: Variant in list:
+		if p is Dictionary:
+			names[str((p as Dictionary).get("id", ""))] = str((p as Dictionary).get("name", ""))
+	for id: String in _players:
+		(_players[id] as CharacterView).set_display_name(display_name(id, ""))
+
+
+## Round over or new round: forget everything that belonged to it.
+func clear_round() -> void:
+	_buffer.clear()
+	time_left_ms = -1.0
+	current_players = {}
+	_glyphs.clear()
+	_glyph_order.clear()
+	for dict: Dictionary in [_players, _projectiles, _pickups, _traps]:
+		for node: Variant in dict.values():
+			(node as Node).queue_free()
+		dict.clear()
+
+
+func has_snapshot() -> bool:
+	return not _buffer.is_empty()
+
+
+func display_name(id: String, character: String) -> String:
+	var n: String = str(names.get(id, ""))
+	if n != "":
+		return n
+	return Config.character_name(character) if character != "" else id
+
+
+## Alive fighter positions, for the camera's zoom-to-fit.
+func focus_points() -> PackedVector3Array:
+	var pts: PackedVector3Array = PackedVector3Array()
+	for id: String in _players:
+		var view: CharacterView = _players[id]
+		if view.visible and str((current_players.get(id, {}) as Dictionary).get("state", "")) != Protocol.STATE_DEAD:
+			pts.append(view.position)
+	return pts
+
+
+# --- rendering ---------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if _buffer.is_empty():
+		return
+	var render_t: float = Net.server_now_ms() - INTERP_DELAY_MS
+	# Find s0 <= render_t < s1; keep one snapshot older than render_t.
+	while _buffer.size() > 2 and float(_buffer[1]["t"]) <= render_t:
+		_buffer.pop_front()
+	var s0: Dictionary = _buffer[0]
+	var s1: Dictionary = _buffer[1] if _buffer.size() > 1 else s0
+	var t0: float = float(s0["t"])
+	var t1: float = float(s1["t"])
+	var alpha: float = 0.0
+	if t1 > t0:
+		alpha = clampf((render_t - t0) / (t1 - t0), 0.0, 1.0)
+	elif render_t >= t0:
+		alpha = 1.0
+
+	time_left_ms = lerpf(float(s0["timeLeft"]), float(s1["timeLeft"]), alpha)
+	current_players = s0["players"]
+	_render_players(s0["players"], s1["players"], alpha, delta)
+	_render_projectiles(s0["projectiles"], s1["projectiles"], alpha, delta)
+	_render_static(_pickups, s0["pickups"], _make_pickup)
+	_render_static(_traps, s0["traps"], _make_trap)
+
+
+func _render_players(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: float) -> void:
+	for id: String in _players.keys():
+		if not p0s.has(id):
+			(_players[id] as Node).queue_free()
+			_players.erase(id)
+	for id: String in p0s:
+		var a: Dictionary = p0s[id]
+		var b: Dictionary = p1s.get(id, a)
+		var color: Color = parse_color(a.get("color", "#ffffff"))
+		var view: CharacterView = _players.get(id)
+		if view == null:
+			view = CharacterView.new()
+			add_child(view)
+			view.setup(id, color, camera_basis)
+			view.set_display_name(display_name(id, str(a.get("character", ""))))
+			_players[id] = view
+		elif view.color != color:
+			view.set_color(color)
+
+		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), 0.0, float(a.get("z", 0.0)))
+		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), 0.0, float(b.get("z", 0.0)))
+		var pos: Vector3 = pa.lerp(pb, alpha) if pa.distance_to(pb) < TELEPORT_M else (pa if alpha < 0.5 else pb)
+		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
+		var hp: float = lerpf(float(a.get("hp", 0.0)), float(b.get("hp", 0.0)), alpha)
+
+		var loaded: Array = []
+		var next_shape: String = ""
+		var loaded_list: Variant = a.get("loaded", [])
+		if loaded_list is Array:
+			for entry: Variant in loaded_list:
+				if not entry is Dictionary or loaded.size() >= CharacterView.MAX_SHOWN_LOADED:
+					continue
+				var glyph_id: String = str((entry as Dictionary).get("glyphId", ""))
+				var g: Dictionary = _glyphs.get(glyph_id, {})
+				if loaded.is_empty():
+					next_shape = str(g.get("shape", ""))
+				loaded.append({
+					"mesh": g.get("mesh"),
+					"symbol": Config.attack_symbol(str(g.get("shape", ""))) if not g.is_empty() else "•",
+					"charges": int((entry as Dictionary).get("charges", 0)),
+				})
+		view.apply(pos, rot, hp, float(a.get("maxHp", 100.0)), str(a.get("state", Protocol.STATE_ALIVE)), loaded, delta)
+
+		var has_aim: bool = a.has("aim") and a.get("aim") != null
+		var aim_angle: float = 0.0
+		if has_aim:
+			aim_angle = float(a["aim"])
+			if b.has("aim") and b.get("aim") != null:
+				aim_angle = lerp_angle(aim_angle, float(b["aim"]), alpha)
+		var cone: float = Config.cone_half_angle(next_shape) if next_shape != "" else 0.0
+		view.update_aim(has_aim and str(a.get("state", "")) != Protocol.STATE_DEAD, aim_angle, cone, delta)
+
+
+func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: float) -> void:
+	for id: String in _projectiles.keys():
+		if not p0s.has(id):
+			(_projectiles[id] as Node).queue_free()
+			_projectiles.erase(id)
+	for id: String in p0s:
+		var a: Dictionary = p0s[id]
+		var b: Dictionary = p1s.get(id, a)
+		var node: Node3D = _projectiles.get(id)
+		if node == null:
+			node = _make_projectile(a)
+			add_child(node)
+			_projectiles[id] = node
+		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), PROJECTILE_Y, float(a.get("z", 0.0)))
+		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), PROJECTILE_Y, float(b.get("z", 0.0)))
+		node.position = pa.lerp(pb, alpha) if pa.distance_to(pb) < TELEPORT_M else pb
+		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
+		# Face the flight direction: in the camera plane (always readable), the glyph's right side
+		# points where the projectile is going on screen.
+		var dir_cam: Vector3 = camera_basis.inverse() * Vector3(cos(rot), 0.0, sin(rot))
+		var phi: float = atan2(dir_cam.y, dir_cam.x)
+		var grow: float = minf(1.0, float(node.get_meta("age", 0.0)) / 0.08)
+		node.set_meta("age", float(node.get_meta("age", 0.0)) + delta)
+		node.basis = (camera_basis * Basis(Vector3.BACK, phi)).scaled(Vector3.ONE * PROJECTILE_SIZE * maxf(grow, 0.2))
+
+
+func _make_projectile(p: Dictionary) -> Node3D:
+	var node: Node3D = Node3D.new()
+	var g: Dictionary = _glyphs.get(str(p.get("glyphId", "")), {})
+	if g.has("mesh"):
+		var m: MeshInstance3D = MeshInstance3D.new()
+		m.mesh = g["mesh"]
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(m)
+	else:
+		# Glyph never received (screen joined mid-round): show the attack symbol instead.
+		var owner_view: CharacterView = _players.get(str(p.get("ownerId", "")))
+		var l: Label3D = Label3D.new()
+		l.text = Config.attack_symbol(str(p.get("shape", "")))
+		l.font_size = 128
+		l.pixel_size = 0.006
+		l.shaded = false
+		l.double_sided = true
+		var c: Color = owner_view.color if owner_view != null else Color.WHITE
+		l.modulate = Color(c.r * 2.0, c.g * 2.0, c.b * 2.0)
+		node.add_child(l)
+	return node
+
+
+func _render_static(nodes: Dictionary, items: Dictionary, make: Callable) -> void:
+	for id: String in nodes.keys():
+		if not items.has(id):
+			(nodes[id] as Node).queue_free()
+			nodes.erase(id)
+	for id: String in items:
+		var it: Dictionary = items[id]
+		if not nodes.has(id):
+			var n: Node3D = make.call(it)
+			add_child(n)
+			nodes[id] = n
+		(nodes[id] as Node3D).position = Vector3(float(it.get("x", 0.0)), 0.0, float(it.get("z", 0.0)))
+
+
+## Placeholder pickup (T7 will style these): a glowing spinning box with its name.
+func _make_pickup(it: Dictionary) -> Node3D:
+	var root: Node3D = Node3D.new()
+	var box: MeshInstance3D = MeshInstance3D.new()
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = Vector3(0.5, 0.5, 0.5)
+	box.mesh = mesh
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(2.0, 1.6, 0.4)
+	box.material_override = mat
+	box.position.y = 0.6
+	box.rotation = Vector3(0.6, 0.0, 0.6)
+	root.add_child(box)
+	var tween: Tween = box.create_tween().set_loops()
+	tween.tween_property(box, "rotation:y", TAU, 2.0).from(0.0)
+	var l: Label3D = Label3D.new()
+	l.text = str(it.get("type", "")).replace("_", " ")
+	l.font_size = 48
+	l.pixel_size = 0.006
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position.y = 1.2
+	root.add_child(l)
+	return root
+
+
+## Placeholder trap / wall in the owner's colour (T6 will style these).
+func _make_trap(it: Dictionary) -> Node3D:
+	var root: Node3D = Node3D.new()
+	var owner_view: CharacterView = _players.get(str(it.get("ownerId", "")))
+	var c: Color = owner_view.color if owner_view != null else Color.WHITE
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(c.r * 1.5, c.g * 1.5, c.b * 1.5)
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	if str(it.get("type", "")) == "wall":
+		var box: BoxMesh = BoxMesh.new()
+		box.size = Vector3(0.4, 1.2, 3.0)
+		mi.mesh = box
+		mi.position.y = 0.6
+	else:
+		var torus: TorusMesh = TorusMesh.new()
+		torus.inner_radius = 0.6
+		torus.outer_radius = 0.8
+		mi.mesh = torus
+		mi.position.y = 0.05
+		mi.scale = Vector3(1.0, 0.3, 1.0)
+	mi.material_override = mat
+	root.add_child(mi)
+	return root
+
+
+# --- helpers ---------------------------------------------------------------------------------
+
+static func parse_color(value: Variant) -> Color:
+	var s: String = str(value)
+	return Color.html(s) if Color.html_is_valid(s) else Color.WHITE
+
+
+static func _index(list: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if list is Array:
+		for item: Variant in list:
+			if item is Dictionary:
+				out[str((item as Dictionary).get("id", ""))] = item
+	return out
