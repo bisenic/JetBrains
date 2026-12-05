@@ -1,0 +1,235 @@
+extends Node
+## Autoload `Config`: local screen settings + the shared game data files.
+##
+## 1. `screen_config.json` (optional) gives the server host and a few screen options:
+##      { "host": "192.168.1.20:3000", "fullscreen": true, "dataDir": "../../data" }
+##    It is looked up next to the executable first, then (when run from the source project) in apps/screen.
+##    `--host=<host:port>` after `--` on the command line overrides it.
+## 2. The arena, the aim indicator, modes, characters, attacks and tips come from the repo's `data/*.json`,
+##    read from disk at start (never copied into the project, so there is one source of truth).
+##    Search order: `dataDir` from screen_config.json, then `data/` next to the executable and up to
+##    four parent folders, then `<project>/../../data` (running from the source tree).
+##    If nothing is found the screen still runs with a minimal fallback and shows a warning.
+
+const CONFIG_FILE: String = "screen_config.json"
+const DATA_FILES: Array[String] = ["event.json", "modes.json", "characters.json", "attacks.json", "tips.json"]
+
+var host: String = Protocol.DEFAULT_HOST
+var fullscreen: bool = true
+## Where screen_config.json was found ("" = defaults).
+var config_path: String = ""
+## Absolute folder the data files were read from ("" = not found, fallback in use).
+var data_dir: String = ""
+var warnings: PackedStringArray = PackedStringArray()
+
+var event: Dictionary = {}
+var modes: Dictionary = {}       ## ModeId -> mode
+var characters: Dictionary = {}  ## CharacterId -> character
+var attacks: Dictionary = {}     ## ShapeId -> attack
+var tips: Array = []
+
+## Only used when data/event.json cannot be found, so the screen never crashes at the booth.
+## The real numbers live in data/event.json.
+const FALLBACK_EVENT: Dictionary = {
+	"eventName": "Syntax Brawl",
+	"aim": { "lengthM": 3.0, "widthM": 0.05, "opacity": 0.3, "fadeMs": 100.0, "dashM": 0.25, "gapM": 0.2,
+		"coneTickLengthM": 1.2, "coneTickOpacity": 0.2 },
+	"arena": { "radiusM": 12.0, "playerRadiusM": 0.5, "obstacles": [] },
+}
+
+
+func _init() -> void:
+	_load_screen_config()
+	_load_data()
+	for w: String in warnings:
+		push_warning("[Config] " + w)
+	print("[Config] host=%s data=%s config=%s" % [host, data_dir if data_dir != "" else "<fallback>",
+		config_path if config_path != "" else "<defaults>"])
+
+
+# --- screen_config.json ---------------------------------------------------------
+
+func _executable_dir() -> String:
+	return OS.get_executable_path().get_base_dir()
+
+
+func _project_dir() -> String:
+	## Empty in an exported build (there is no project folder on disk).
+	if OS.has_feature("template"):
+		return ""
+	return ProjectSettings.globalize_path("res://").trim_suffix("/")
+
+
+func _load_screen_config() -> void:
+	var candidates: Array[String] = [_executable_dir().path_join(CONFIG_FILE)]
+	if _project_dir() != "":
+		candidates.append(_project_dir().path_join(CONFIG_FILE))
+	for path: String in candidates:
+		if not FileAccess.file_exists(path):
+			continue
+		var parsed: Variant = _read_json(path)
+		if parsed is Dictionary:
+			var cfg: Dictionary = parsed
+			config_path = path
+			host = str(cfg.get("host", host)).strip_edges().trim_prefix("ws://").trim_prefix("http://").trim_suffix("/")
+			fullscreen = bool(cfg.get("fullscreen", fullscreen))
+			var dir: String = str(cfg.get("dataDir", ""))
+			if dir != "":
+				_data_dir_override = dir if dir.is_absolute_path() else path.get_base_dir().path_join(dir).simplify_path()
+		else:
+			warnings.append("%s is not a JSON object, using defaults" % path)
+		break
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--host="):
+			host = arg.trim_prefix("--host=")
+		elif arg == "--windowed":
+			fullscreen = false
+	if host == "":
+		host = Protocol.DEFAULT_HOST
+
+
+var _data_dir_override: String = ""
+
+
+# --- data/*.json ----------------------------------------------------------------------
+
+func _data_dir_candidates() -> Array[String]:
+	var out: Array[String] = []
+	if _data_dir_override != "":
+		out.append(_data_dir_override)
+	var dir: String = _executable_dir()
+	for i: int in range(5):
+		out.append(dir.path_join("data"))
+		var parent: String = dir.get_base_dir()
+		if parent == dir or parent == "":
+			break
+		dir = parent
+	if _project_dir() != "":
+		out.append(_project_dir().path_join("../../data").simplify_path())
+	return out
+
+
+func _load_data() -> void:
+	for dir: String in _data_dir_candidates():
+		if FileAccess.file_exists(dir.path_join("event.json")):
+			data_dir = dir
+			break
+	if data_dir == "":
+		warnings.append("data/event.json not found (set dataDir in screen_config.json). Using fallback arena.")
+		event = FALLBACK_EVENT.duplicate(true)
+		return
+
+	var ev: Variant = _read_json(data_dir.path_join("event.json"))
+	event = ev if ev is Dictionary else FALLBACK_EVENT.duplicate(true)
+	modes = _index_by(_read_json(data_dir.path_join("modes.json")), "id")
+	characters = _index_by(_read_json(data_dir.path_join("characters.json")), "id")
+	attacks = _index_by(_read_json(data_dir.path_join("attacks.json")), "shape")
+	var t: Variant = _read_json(data_dir.path_join("tips.json"))
+	tips = t if t is Array else []
+
+
+func _read_json(path: String) -> Variant:
+	var text: String = FileAccess.get_file_as_string(path)
+	if text == "":
+		warnings.append("cannot read %s" % path)
+		return null
+	var parsed: Variant = JSON.parse_string(text)
+	if parsed == null:
+		warnings.append("bad JSON in %s" % path)
+	return parsed
+
+
+func _index_by(list: Variant, key: String) -> Dictionary:
+	var out: Dictionary = {}
+	if list is Array:
+		for item: Variant in list:
+			if item is Dictionary and (item as Dictionary).has(key):
+				out[str((item as Dictionary)[key])] = item
+	return out
+
+
+# --- typed accessors ----------------------------------------------------------------
+
+func arena() -> Dictionary:
+	var a: Variant = event.get("arena", {})
+	return a if a is Dictionary else {}
+
+
+func arena_radius() -> float:
+	return float(arena().get("radiusM", 12.0))
+
+
+func player_radius() -> float:
+	return float(arena().get("playerRadiusM", 0.5))
+
+
+func obstacles() -> Array:
+	var o: Variant = arena().get("obstacles", [])
+	return o if o is Array else []
+
+
+func aim() -> Dictionary:
+	var a: Variant = event.get("aim", {})
+	if a is Dictionary:
+		return a
+	return FALLBACK_EVENT["aim"]
+
+
+func aim_num(key: String) -> float:
+	var fallback: Dictionary = FALLBACK_EVENT["aim"]
+	return float(aim().get(key, fallback.get(key, 0.0)))
+
+
+func character_name(id: String) -> String:
+	var c: Variant = characters.get(id)
+	return str((c as Dictionary).get("name", id)) if c is Dictionary else id.capitalize()
+
+
+func mode_name(id: String) -> String:
+	var m: Variant = modes.get(id)
+	return str((m as Dictionary).get("name", id)) if m is Dictionary else id.capitalize()
+
+
+func mode_description(id: String) -> String:
+	var m: Variant = modes.get(id)
+	return str((m as Dictionary).get("description", "")) if m is Dictionary else ""
+
+
+func attack_symbol(shape: String) -> String:
+	var a: Variant = attacks.get(shape)
+	return str((a as Dictionary).get("symbol", "?")) if a is Dictionary else "?"
+
+
+## Half-angle in radians of the attack's cone (shotgun spread or blind cone), 0 when it is not a cone.
+func cone_half_angle(shape: String) -> float:
+	var a: Variant = attacks.get(shape)
+	if not a is Dictionary:
+		return 0.0
+	var effect: Variant = (a as Dictionary).get("effect", {})
+	if not effect is Dictionary:
+		return 0.0
+	var params: Variant = (effect as Dictionary).get("params", {})
+	if not params is Dictionary:
+		return 0.0
+	var p: Dictionary = params
+	var deg: float = float(p.get("coneDeg", p.get("spreadDeg", 0.0)))
+	return deg_to_rad(deg) * 0.5
+
+
+## A tip for this character (or any tip), as one display line. "" when there are none.
+func tip_for(character: String) -> String:
+	var pool: Array = []
+	for t: Variant in tips:
+		if t is Dictionary and str((t as Dictionary).get("ref", "")) == character:
+			pool.append(t)
+	if pool.is_empty():
+		pool = tips
+	if pool.is_empty():
+		return ""
+	var tip: Dictionary = pool[randi() % pool.size()]
+	var line: String = str(tip.get("text", ""))
+	var win: String = str(tip.get("win", ""))
+	var mac: String = str(tip.get("mac", ""))
+	if win != "" or mac != "":
+		line += "\nWin: %s   ·   Mac: %s" % [win, mac]
+	return line
