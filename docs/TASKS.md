@@ -166,6 +166,11 @@ Legend: **Owner** A = lead (Max/Fable), B = screen/3D, C = phone/content · **Mo
 - To get a live round without phones: `pnpm dev`, then `pnpm bots` in a second terminal (two throwaway bots that
   pick, move, draw and fire; T12 replaces them with the real `scripts/bots.ts`).
 
+**Visual direction (human, Dec 5, after testing the merged T5):** the neon / glow look is NOT what the team wants.
+Target: a small **low-poly arena that looks like nature** (grass, rocks, trees), with a JetBrains Air theme. The restyle of
+the arena, obstacles and environment is a separate task in `apps/screen` and waits for a reference image from the human.
+Do not add more neon. Open question: whether the drawn glyphs keep glowing in the player colour for readability.
+
 ---
 
 ## Phase 2: full game
