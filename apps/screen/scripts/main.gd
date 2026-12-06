@@ -145,6 +145,7 @@ func _on_lobby(d: Dictionary) -> void:
 
 func _on_fx(d: Dictionary) -> void:
 	_fx.on_fx(d)
+	_world.on_fx(d)
 	_hud.on_fx(d)
 	_sound.call("on_fx", d)
 

@@ -25,6 +25,7 @@ const BLEND_S: float = 0.15
 const CLIP_IDLE: StringName = &"Idle_A"
 const CLIP_RUN: StringName = &"Running_A"
 const CLIP_CAST: StringName = &"Ranged_Magic_Shoot"
+const CLIP_SLAM: StringName = &"Jump_Land"
 const CLIP_HIT: StringName = &"Hit_A"
 const CLIP_DEATH: StringName = &"Death_A"
 const CLIP_SPAWN: StringName = &"Spawn_Ground"
@@ -32,6 +33,7 @@ const CLIP_CHEER: StringName = &"Cheering"
 const LOOPED: Array[StringName] = [CLIP_IDLE, CLIP_RUN, CLIP_CHEER]
 ## A cast plays faster than authored so it reads as one quick throw, also for rapid fire.
 const CAST_SPEED: float = 1.8
+const SLAM_SPEED: float = 1.4
 ## A cast or hit that just started is not restarted by the next shot or hit (s).
 const RESTART_AFTER_S: float = 0.12
 
@@ -104,9 +106,14 @@ func cast() -> void:
 	_start_one_shot(CLIP_CAST, CAST_SPEED)
 
 
+## Striking the ground (Grip's slam).
+func slam() -> void:
+	_start_one_shot(CLIP_SLAM, SLAM_SPEED)
+
+
 func hit() -> void:
 	# Getting hit does not interrupt the fighter's own attack.
-	if _one_shot == CLIP_CAST:
+	if _one_shot == CLIP_CAST or _one_shot == CLIP_SLAM:
 		return
 	_start_one_shot(CLIP_HIT, 1.0)
 

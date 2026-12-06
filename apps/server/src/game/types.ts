@@ -247,6 +247,8 @@ export interface EffectContext {
   slow(target: Fighter, pct: number, ms: number): void;
   poison(target: Fighter, dps: number, ms: number, sourceId: string): void;
   stun(target: Fighter, ms: number): void;
+  /** Thrown into the air for `ms`: a short stun the screen shows as a hop (`fx: stun`, `value` = ms). */
+  knockUp(target: Fighter, ms: number): void;
   /** Move one loaded charge from one fighter's queue to another's. False when there was nothing to take. */
   stealCharge(from: Fighter, to: Fighter): boolean;
   /** Alive teammates of the owner (never the owner; empty in a free for all). */

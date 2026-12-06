@@ -83,11 +83,13 @@ const PUSH_STEP_M = 0.25;
 /** Float slack when comparing travelled distance with the range. */
 const RANGE_EPSILON_M = 1e-9;
 const SPAWN_RING = 0.65;
-/** How long the screen shows an instant cone (Gopher's slash). Picture only: the damage was dealt on fire. */
+/** How long the screen shows an instant cone (Gopher's slash, Grip's slam). Picture only: the damage was dealt on fire. */
 const CONE_FX_MS = 250;
 /** A laser is traced in steps this long to find the first obstacle that stops it. */
 const BEAM_STEP_M = 0.05;
 const SPAWN_CANDIDATES = 8;
+/** The `fx: stun` text of a knock-up. The big screen hops the fighter when it sees it. */
+export const KNOCK_UP_TEXT = 'Knock-up!';
 
 const idleFire = (): FireState => ({
   down: false,
@@ -572,7 +574,7 @@ export class World implements EffectContext {
       fighter.nextShotAt = Math.max(fighter.nextShotAt, this.now + channelMs(geometry));
       this.spawnZone(fire, geometry);
     } else if (geometry.type === 'cone') {
-      this.spawnZone(fire, null); // the slash already hit in onFire; this is only its picture
+      this.spawnZone(fire, null); // the slash or slam already hit in onFire; this is only its picture
     }
     return 'fired';
   }
@@ -1105,6 +1107,12 @@ export class World implements EffectContext {
     if (!target.alive) return;
     target.stunUntil = Math.max(target.stunUntil, this.now + ms);
     this.events.fx({ type: 'stun', x: round2(target.x), z: round2(target.z), playerId: target.id });
+  }
+
+  knockUp(target: Fighter, ms: number): void {
+    if (!target.alive) return;
+    target.stunUntil = Math.max(target.stunUntil, this.now + ms);
+    this.events.fx({ type: 'stun', x: round2(target.x), z: round2(target.z), playerId: target.id, value: ms, text: KNOCK_UP_TEXT });
   }
 
   stealCharge(from: Fighter, to: Fighter): boolean {

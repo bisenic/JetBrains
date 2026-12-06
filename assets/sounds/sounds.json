@@ -14,7 +14,7 @@
     "fire.at": { "clips": ["trap_hiss"], "db": -3, "pitch": [0.85, 1.0], "cooldownMs": 150 },
     "fire.braces": { "clips": ["ice_1", "ice_2"], "db": -5, "pitch": [1.0, 1.25], "cooldownMs": 45, "voices": 4 },
     "fire.dollar": { "clips": ["ice_1", "ice_2"], "db": -4, "pitch": [0.8, 0.95], "cooldownMs": 45, "voices": 4 },
-    "fire.sigma": { "clips": ["shotgun_1", "shotgun_2"], "db": -3, "pitch": [0.95, 1.05], "cooldownMs": 120 },
+    "fire.sigma": { "clips": ["shotgun_1", "shotgun_2"], "db": -3, "pitch": [0.6, 0.7], "cooldownMs": 120 },
     "fire.empty_set": { "clips": ["wall_logs"], "db": -2, "pitch": [0.8, 0.95], "cooldownMs": 150 },
     "fire.bang": { "clips": ["laser_beam_1", "laser_beam_2", "laser_beam_3"], "db": -3, "pitch": [0.97, 1.05], "cooldownMs": 200 },
     "fire.check": { "clips": ["heal"], "db": -3, "pitch": [1.0, 1.0], "cooldownMs": 150 },

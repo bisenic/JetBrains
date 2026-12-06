@@ -24,6 +24,8 @@ const AIM_START_GAP_M: float = 0.15
 const RUN_SPEED_MPS: float = 0.6
 ## Losing at least this much HP in one frame plays the hit reaction.
 const HIT_HP: float = 0.5
+## How high a knock-up throws the body (m, before `scale`).
+const KNOCK_UP_M: float = 0.8
 
 var player_id: String = ""
 var color: Color = Color.WHITE
@@ -51,6 +53,7 @@ var _loaded_fallback: Array[Label3D] = []
 var _charges: Label3D
 var aim: AimIndicator
 var _bob: float = 0.0
+var _hop: Tween
 
 
 func setup(id: String, c: Color, camera_basis: Basis) -> void:
@@ -224,6 +227,23 @@ func set_character(character: String) -> void:
 func play_cast() -> void:
 	if _model != null:
 		_model.cast()
+
+
+## The fighter just struck the ground (Grip's slam).
+func play_slam() -> void:
+	if _model != null:
+		_model.slam()
+
+
+## Thrown into the air and back down in `seconds` (the server's knock-up). Only the body: the ring stays on the
+## ground so the spot the fighter is at stays readable.
+func knock_up(seconds: float) -> void:
+	if _hop != null and _hop.is_valid():
+		_hop.kill()
+	_body.position.y = 0.0
+	_hop = _body.create_tween()
+	_hop.tween_property(_body, "position:y", KNOCK_UP_M, seconds * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_hop.tween_property(_body, "position:y", 0.0, seconds * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
 func set_cheering(cheering: bool) -> void:

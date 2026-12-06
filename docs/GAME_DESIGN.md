@@ -189,15 +189,15 @@ HP 85 · speed 1.15 · maxLoaded 1 clip
 3D morph: cyan `{ }` crackling lightning.
 Tip: *"WebStorm: Alt+Enter on a string → convert to template literal."*
 
-### 6.7 Grip: SQL / DataGrip (shotgun + walls)
+### 6.7 Grip: SQL / DataGrip (ground slam + walls)
 HP 110 · speed 0.95 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `Σ` **SELECT SUM()** | 1 / T1 | STACK ×2 | 5 pellets × 4–7 | **Shotgun cone** with small knockback. The closer you are, the more pellets hit. |
+| Base | `Σ` **SELECT SUM()** | 1 / T1 | STACK ×2, 1 s apart | 18–28 | **Ground slam**: he strikes the ground and it breaks open in a 5 m, 50° cone in front of him. Everyone on it is hit and **knocked up** for 0.2 s (cannot move or fire). A wave of rock spikes bursts out, and the fissures stay visible for 4 s. |
 | Boost | `∅` **TRUNCATE Wall** | 2 / T3 | STACK ×1 | 10 on spawn | Raises a **wall** (a 3 m "table") in front of Grip for 5 s that blocks projectiles. |
 
-3D morph: pellets become tiny database cylinders, and the wall is a spreadsheet-like slab.
+3D morph: fissures tear through the ground and rock spikes burst out of it; the wall is a spreadsheet-like slab.
 Tip: *"DataGrip: Ctrl+Enter runs the statement under the caret."*
 
 ### 6.8 Idea: IntelliJ IDEA inventor, lightbulb head (support / control)
