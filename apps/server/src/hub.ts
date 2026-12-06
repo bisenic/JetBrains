@@ -27,6 +27,8 @@ export interface Client {
 export interface HubOptions {
   heartbeatIntervalMs?: number;
   heartbeatTimeoutMs?: number;
+  /** May this request open a socket with this role? Default: everybody may. Refused = HTTP 403. */
+  allow?: (request: IncomingMessage, role: Role) => boolean;
 }
 
 type MessageHandler = (client: Client, data: unknown) => void;
@@ -45,12 +47,14 @@ export class Hub {
   private readonly disconnectHandlers: ClientHandler[] = [];
   private readonly intervalMs: number;
   private readonly timeoutMs: number;
+  private readonly allow: (request: IncomingMessage, role: Role) => boolean;
   private heartbeat: ReturnType<typeof setInterval> | undefined;
   private nextId = 1;
 
   constructor(options: HubOptions = {}) {
     this.intervalMs = options.heartbeatIntervalMs ?? HEARTBEAT_INTERVAL_MS;
     this.timeoutMs = options.heartbeatTimeoutMs ?? HEARTBEAT_TIMEOUT_MS;
+    this.allow = options.allow ?? (() => true);
   }
 
   attach(server: Server): void {
@@ -108,6 +112,10 @@ export class Hub {
     const role = url.searchParams.get('role');
     if (!isRole(role)) {
       socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (!this.allow(request, role)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
     this.wss.handleUpgrade(request, socket, head, (ws) => this.accept(ws, role));

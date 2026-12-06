@@ -230,11 +230,16 @@ export class Game {
     (this.handlers[event] as (member: Member, data: PhoneToServer[K]) => void)(member, data);
   }
 
+  /** The `config` event. Sent to a screen when it connects, and again to all screens when the join address changes. */
+  config(): ServerToScreen['config'] {
+    const { event } = this.data;
+    return { eventName: event.eventName, joinUrl: this.joinUrl(), arena: event.arena.name };
+  }
+
   /** What a screen needs right after it connects. */
   screenState(): { [K in keyof ServerToScreen]: [K, ServerToScreen[K]] }[keyof ServerToScreen][] {
-    const { event } = this.data;
     return [
-      ['config', { eventName: event.eventName, joinUrl: this.joinUrl(), arena: event.arena.name }],
+      ['config', this.config()],
       ['phase', this.phasePayload()],
       ['lobby', this.lobby()],
     ];

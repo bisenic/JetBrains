@@ -52,10 +52,31 @@ async function scanQr(): Promise<string | undefined> {
   return barcodes[0]?.rawValue;
 }
 
+/** How long the remembered server gets to answer before the app asks for the booth QR again. */
+const REMEMBERED_TIMEOUT_MS = 4000;
+
+/**
+ * Is the server there? The booth's address changes (another network, a new public link after a restart), and a
+ * remembered address that is gone would leave the app on "connecting" for ever.
+ * `no-cors`: the page is `http://localhost` inside the WebView, so the answer is opaque. Reaching it is enough.
+ */
+async function answers(target: ServerTarget): Promise<boolean> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), REMEMBERED_TIMEOUT_MS);
+  try {
+    await fetch(`${target.http}/healthz`, { mode: 'no-cors', cache: 'no-store', signal: abort.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** First screen of the app: scan the booth QR or type the address. Resolves with the chosen server. */
-export function pickServer(): Promise<ServerTarget> {
+export async function pickServer(): Promise<ServerTarget> {
   const remembered = savedServer();
-  if (remembered) return Promise.resolve(remembered);
+  if (remembered && (await answers(remembered))) return remembered;
 
   return new Promise((resolve) => {
     const root = document.createElement('section');
@@ -72,6 +93,7 @@ export function pickServer(): Promise<ServerTarget> {
       <p class="muted" data-msg></p>`;
     document.body.append(root);
     const msg = root.querySelector<HTMLElement>('[data-msg]')!;
+    if (remembered) msg.textContent = 'The last game is not there any more. Scan the QR on the big screen.';
     const input = root.querySelector<HTMLInputElement>('input')!;
 
     const choose = (raw: string | undefined): void => {

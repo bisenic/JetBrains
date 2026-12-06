@@ -7,6 +7,8 @@ describe('parseServerArgs', () => {
       dev: false,
       playground: false,
       port: 3000,
+      tunnel: true,
+      publicUrl: undefined,
       exitWithScreen: false,
       parentPid: undefined,
       logFile: undefined,
@@ -19,6 +21,8 @@ describe('parseServerArgs', () => {
       dev: false,
       playground: false,
       port: 3005,
+      tunnel: true,
+      publicUrl: undefined,
       exitWithScreen: true,
       parentPid: 4242,
       logFile: 'C:/x/server.log',
@@ -30,6 +34,13 @@ describe('parseServerArgs', () => {
     expect(parseServerArgs(['--playground'], {}).playground).toBe(true);
     expect(parseServerArgs([], { SB_PLAYGROUND: '1' }).playground).toBe(true);
     expect(parseServerArgs(['--exit-with-screen'], {}).playground).toBe(false);
+  });
+
+  it('the public join link is on for the booth, off in dev or when switched off', () => {
+    expect(parseServerArgs(['--dev'], {}).tunnel).toBe(false);
+    expect(parseServerArgs(['--no-tunnel'], {}).tunnel).toBe(false);
+    expect(parseServerArgs([], { SB_TUNNEL: '0' }).tunnel).toBe(false);
+    expect(parseServerArgs([], { SB_PUBLIC_URL: 'play.example.com/x' })).toMatchObject({ tunnel: true, publicUrl: 'https://play.example.com' });
   });
 
   it('rejects a port that is not a port', () => {

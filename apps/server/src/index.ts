@@ -11,6 +11,7 @@ import { lanCandidates } from './lan';
 import { recognizerScorer } from './scorer';
 import { ScreenWatch } from './screenWatch';
 import { processAlive } from './parentWatch';
+import { PublicLink } from './publicLink';
 
 /** `--exit-with-screen`: stop when no screen has been connected for this long. */
 const SCREEN_GONE_MS = 10_000;
@@ -37,6 +38,7 @@ if (args.logFile) {
 }
 
 let app: App | undefined;
+let link: PublicLink | undefined;
 let stopping = false;
 
 /** The one way out: close sockets and the port, then exit. T9 (persistence) saves state here too. */
@@ -46,6 +48,7 @@ async function shutdown(reason: string, code = 0): Promise<void> {
   console.log(`Stopping: ${reason}`);
   const force = setTimeout(() => process.exit(code), 2000); // never hang on a stuck socket
   force.unref();
+  link?.stop(); // the tunnel is a child process: never leave it behind
   await app?.close();
   process.exit(code);
 }
@@ -73,22 +76,39 @@ try {
     scorer: recognizerScorer(templates),
     exitWithScreen: args.exitWithScreen,
   });
-  const qr = await QRCode.toString(app.joinUrl, { type: 'terminal', small: true });
-  const others = lanCandidates().filter((address) => !app?.joinUrl.includes(`//${address}:`));
+  const started = app;
+  const qr = await QRCode.toString(started.joinUrl, { type: 'terminal', small: true });
+  const others = lanCandidates().filter((address) => !started.lanUrl.includes(`//${address}:`));
   console.log(
     [
       '',
       `  Syntax Brawl server${args.dev ? ' (dev)' : ''}${args.exitWithScreen ? ' (started by the screen)' : ''}`,
       '',
-      `  Phones  ${app.joinUrl}`,
-      `  Admin   ${app.adminUrl}`,
-      `  Screen  ${app.screenUrl}`,
+      `  Phones  ${started.joinUrl}${args.tunnel ? '   (same network only; the public link is starting)' : ''}`,
+      `  Admin   ${started.adminUrl}`,
+      `  Screen  ${started.screenUrl}`,
       ...(playground ? ['', '  Developer mode is ON: every phone has the "D" dev sandbox button. Not for the booth (src/devMode.ts).'] : []),
       ...(others.length > 0 ? ['', `  Wrong address? Other adapters: ${others.join(', ')}  (set SB_HOST=<ip>)`] : []),
       '',
       qr,
     ].join('\n'),
   );
+
+  if (args.tunnel) {
+    link = new PublicLink({
+      port: started.port,
+      fixedUrl: args.publicUrl,
+      onChange: (url) => {
+        started.setPublicUrl(url); // the QR on the big screen follows
+        if (!url) return; // PublicLink logged why
+        QRCode.toString(url, { type: 'terminal', small: true }).then(
+          (code) => console.log(`\n  [public link] UP: phones on ANY network (other Wi-Fi, mobile data) join at\n  ${url}\n\n${code}`),
+          () => console.log(`[public link] UP: ${url}`),
+        );
+      },
+    });
+    link.start();
+  }
 
   if (args.exitWithScreen) {
     const hub = app.hub;

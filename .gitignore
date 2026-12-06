@@ -16,6 +16,9 @@ apps/controller/android/keystore.properties
 *.jks
 *.keystore
 
+# cloudflared for the public join link (pnpm tunnel:install): a downloaded program, never committed
+/tools/
+
 # Work in progress: screenshots, scratch renders, experiments
 /wip/
 

@@ -69,6 +69,44 @@ describe('server skeleton', () => {
     expect(await health.json()).toMatchObject({ exitWithScreen: true, pid: process.pid });
   });
 
+  it('the QR and the screens follow the public link, and fall back to the LAN address', async () => {
+    const started = await start();
+    const { port, lanUrl } = started;
+    const join = async (): Promise<unknown> => (await fetch(`http://127.0.0.1:${port}/api/join`)).json();
+    expect(started.joinUrl).toBe(lanUrl);
+    expect(await join()).toEqual({ joinUrl: lanUrl, lanUrl, publicUrl: null });
+
+    const screen = client('screen', port);
+    expect(await screen.next()).toMatchObject({ t: 'config', d: { joinUrl: lanUrl } });
+    await screen.next(); // phase
+    await screen.next(); // lobby
+
+    const publicUrl = 'https://quiet-river-one.trycloudflare.com';
+    started.setPublicUrl(publicUrl);
+    expect(started.joinUrl).toBe(publicUrl);
+    expect(await screen.next()).toMatchObject({ t: 'config', d: { joinUrl: publicUrl } });
+    expect(await join()).toEqual({ joinUrl: publicUrl, lanUrl, publicUrl });
+
+    started.setPublicUrl(undefined);
+    expect(await screen.next()).toMatchObject({ t: 'config', d: { joinUrl: lanUrl } });
+  });
+
+  it('through the public link only phones get in: no operator panel, no screen', async () => {
+    const { port } = await start();
+    const viaTunnel = (role: Role) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?role=${role}`, { headers: { 'cf-connecting-ip': '203.0.113.7' } });
+      sockets.push(ws);
+      return new Promise<string>((resolve) => {
+        ws.once('open', () => resolve('open'));
+        ws.once('error', (error) => resolve(error.message));
+      });
+    };
+    expect(await viaTunnel('phone')).toBe('open');
+    expect(await viaTunnel('admin')).toContain('403');
+    expect(await viaTunnel('screen')).toContain('403');
+    await client('admin', port).opened; // straight from the booth: fine
+  });
+
   it('rejects an unknown role and a wrong path', async () => {
     const { port } = await start();
     await expect(client('hacker', port).opened).rejects.toThrow();

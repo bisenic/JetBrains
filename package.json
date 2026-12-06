@@ -15,7 +15,8 @@
     "test": "vitest run",
     "screen:echo": "tsx scripts/ws-echo-screen.ts",
     "bots": "tsx scripts/bots.ts",
-    "android:build": "tsx scripts/android-build.ts"
+    "android:build": "tsx scripts/android-build.ts",
+    "tunnel:install": "tsx scripts/install-cloudflared.ts"
   },
   "devDependencies": {
     "@sb/shared": "workspace:*",

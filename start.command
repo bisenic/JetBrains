@@ -22,6 +22,13 @@ fi
 echo "Building..."
 pnpm build || fail "the build failed"
 
+# The public join link (phones on any network, mobile data too) needs cloudflared. One download, first run only.
+# Without it the game still starts: the QR then only works for phones on the same network.
+if [ ! -x tools/cloudflared ] && ! command -v cloudflared >/dev/null; then
+  echo "Getting cloudflared for the public join link, first run only..."
+  pnpm tunnel:install || echo "Could not get cloudflared. The QR will only work on the same network."
+fi
+
 # The exported screen if there is one, else Godot itself on the project.
 if [ -d "dist/screen/SyntaxBrawl.app" ]; then
   open "dist/screen/SyntaxBrawl.app" --args -- "$@"

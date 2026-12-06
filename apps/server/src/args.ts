@@ -1,4 +1,6 @@
-/** Command line of the server: `node dist/server.mjs [--dev] [--playground] [--port=3000] [--exit-with-screen] [--parent-pid=<pid>] [--log-file=<path>]`. */
+/** Command line of the server: `node dist/server.mjs [--dev] [--playground] [--port=3000] [--no-tunnel] [--exit-with-screen] [--parent-pid=<pid>] [--log-file=<path>]`. */
+import { normalizePublicUrl } from './publicLink';
+
 export interface ServerArgs {
   dev: boolean;
   /**
@@ -7,6 +9,13 @@ export interface ServerArgs {
    */
   playground: boolean;
   port: number;
+  /**
+   * Keep a public HTTPS join link up, so the QR works from any network (see publicLink.ts). On unless `--no-tunnel`
+   * or `SB_TUNNEL=0`; never in `--dev`, where the pages come from the Vite dev servers.
+   */
+  tunnel: boolean;
+  /** `SB_PUBLIC_URL`: a fixed public address somebody else keeps up (a named tunnel). Then no tunnel is started. */
+  publicUrl: string | undefined;
   /** Started by the Godot screen: exit when no screen has been connected for a while (see `ScreenWatch`). */
   exitWithScreen: boolean;
   /**
@@ -28,6 +37,8 @@ export function parseServerArgs(argv: readonly string[], env: NodeJS.ProcessEnv 
     dev: argv.includes('--dev'),
     playground: argv.includes('--dev') || argv.includes('--playground') || env.SB_PLAYGROUND === '1',
     port,
+    tunnel: !argv.includes('--dev') && !argv.includes('--no-tunnel') && env.SB_TUNNEL !== '0',
+    publicUrl: normalizePublicUrl(env.SB_PUBLIC_URL),
     exitWithScreen: argv.includes('--exit-with-screen'),
     parentPid: Number.isInteger(parent) && parent > 0 ? parent : undefined,
     logFile: value('log-file'),

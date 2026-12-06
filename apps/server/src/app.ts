@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -41,8 +41,15 @@ export interface App {
   readonly hub: Hub;
   readonly game: Game;
   readonly port: number;
-  /** What the QR code points to. */
+  /** What the QR code points to right now: the public link while it works, else the LAN address. */
   readonly joinUrl: string;
+  /** The address on the local network (only phones on the same network reach it). */
+  readonly lanUrl: string;
+  /**
+   * The public link came up (`https://...`) or went away (`undefined`), see publicLink.ts.
+   * The QR and every connected screen follow at once.
+   */
+  setPublicUrl(url: string | undefined): void;
   readonly adminUrl: string;
   readonly screenUrl: string;
   close(): Promise<void>;
@@ -58,6 +65,16 @@ function cacheHeaders(res: { setHeader(name: string, value: string): unknown }, 
   res.setHeader('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
 }
 
+/**
+ * Did the request come in through the public link (a tunnel or reverse proxy adds these headers)? A request
+ * straight from the booth laptop or the LAN has none of them, and nobody can strip them on the way in.
+ */
+export function cameThroughProxy(headers: IncomingHttpHeaders): boolean {
+  return (
+    headers['cf-connecting-ip'] !== undefined || headers['x-forwarded-for'] !== undefined || headers.forwarded !== undefined
+  );
+}
+
 const dist = (app: string): string => fileURLToPath(new URL(`../../${app}/dist`, import.meta.url));
 
 export async function startApp(options: AppOptions): Promise<App> {
@@ -65,10 +82,17 @@ export async function startApp(options: AppOptions): Promise<App> {
   const host = options.host ?? lanAddress();
   const web = express();
   const server = createServer(web);
-  const hub = new Hub(options);
+  // The public link is for players. The operator panel and the big screen stay on the booth's own network:
+  // anybody who scanned the QR knows the public address.
+  const hub = new Hub({
+    ...options,
+    allow: (request, role) => role === 'phone' || !cameThroughProxy(request.headers),
+  });
+  let publicUrl: string | undefined;
 
   const port = (): number => (server.address() as AddressInfo).port;
-  const joinUrl = (): string => `http://${host}:${dev ? DEV_CONTROLLER_PORT : port()}`;
+  const lanUrl = (): string => `http://${host}:${dev ? DEV_CONTROLLER_PORT : port()}`;
+  const joinUrl = (): string => publicUrl ?? lanUrl();
   const adminUrl = (): string => `http://${host}:${dev ? DEV_ADMIN_PORT : port()}/admin/`;
 
   web.disable('x-powered-by');
@@ -85,6 +109,10 @@ export async function startApp(options: AppOptions): Promise<App> {
   // Heartbeat round trip per connection: tells a slow Wi-Fi from a slow game. No names, no tokens.
   web.get('/api/net', (_req, res) => {
     res.set('Cache-Control', 'no-store').json(hub.netStats());
+  });
+  // Which address the QR carries and why (the operator's first stop when a phone cannot get in).
+  web.get('/api/join', (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({ joinUrl: joinUrl(), lanUrl: lanUrl(), publicUrl: publicUrl ?? null });
   });
   web.get('/qr.png', (_req, res, next) => {
     QRCode.toBuffer(joinUrl(), { width: 512, margin: 2 })
@@ -107,6 +135,10 @@ export async function startApp(options: AppOptions): Promise<App> {
     if (!existsSync(controller) || !existsSync(admin)) {
       throw new Error('Controller/admin are not built. Run `pnpm build` (or `pnpm start`, which builds first).');
     }
+    web.use('/admin', (req, res, next) => {
+      if (cameThroughProxy(req.headers)) res.status(403).type('text').send('The operator panel only opens at the booth.');
+      else next();
+    });
     web.use('/admin', express.static(admin, { setHeaders: cacheHeaders }));
     web.use(express.static(controller, { setHeaders: cacheHeaders }));
   }
@@ -124,7 +156,15 @@ export async function startApp(options: AppOptions): Promise<App> {
     hub,
     game: bound.game,
     port: port(),
-    joinUrl: joinUrl(),
+    get joinUrl() {
+      return joinUrl();
+    },
+    lanUrl: lanUrl(),
+    setPublicUrl(url) {
+      if (url === publicUrl) return;
+      publicUrl = url;
+      hub.broadcast('screen', 'config', bound.game.config());
+    },
     adminUrl: adminUrl(),
     screenUrl: `ws://${host}:${port()}/ws?role=screen`,
     close: () =>

@@ -26,6 +26,16 @@ echo Building...
 call pnpm build
 if errorlevel 1 goto fail
 
+rem The public join link (phones on any network, mobile data too) needs cloudflared. One download, first run only.
+rem Without it the game still starts: the QR then only works for phones on the same network.
+if not exist "tools\cloudflared.exe" (
+  where cloudflared >nul 2>nul
+  if errorlevel 1 (
+    echo Getting cloudflared for the public join link, first run only...
+    call pnpm tunnel:install
+  )
+)
+
 rem The exported screen if there is one, else Godot itself on the project.
 if exist "dist\screen\SyntaxBrawl.exe" (
   start "" "dist\screen\SyntaxBrawl.exe" -- %*

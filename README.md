@@ -26,8 +26,9 @@ pnpm start         # build + serve everything on :3000 (the Godot screen then ju
 pnpm typecheck && pnpm test
 ```
 
-Phones must be on the same Wi-Fi as the laptop. If the printed address is wrong (VPN, several adapters),
-set `SB_HOST=<laptop ip>` before starting. The first run may show a firewall prompt for Node: allow it.
+Phones join through a **public HTTPS link** (a Cloudflare quick tunnel the server starts by itself), so they can be
+on any network: the venue Wi-Fi, another Wi-Fi, mobile data. Run `pnpm tunnel:install` once to get `cloudflared`
+(`start.bat` / `start.command` do it on the first run). See [Network](#network-the-public-link-and-the-lan-fallback).
 
 ## One-click start (booth)
 
@@ -47,26 +48,43 @@ builds, and opens the big screen. Nothing else to start: **the Godot screen owns
 - Godot is found as `godot` on the PATH or through `GODOT_BIN`. An exported screen build (`dist/screen/`) is used
   when present; the export presets are not in the repo yet.
 
-### Network: which address, and the laptop hotspot
+### Network: the public link, and the LAN fallback
 
-The QR code on the screen points at the laptop's LAN address. The server picks it: the laptop's own hotspot first,
-then real Wi-Fi/Ethernet, never VPN or virtual adapters. The start log lists the other addresses it found. If the
-pick is wrong, set `lanHost` in `screen_config.json` (or `SB_HOST=<ip>` for `pnpm start`).
+**The QR code on the big screen is a public HTTPS link** (`https://<random-words>.trycloudflare.com`). A phone only
+needs internet of any kind. It does not have to be on the laptop's network, and the venue Wi-Fi may isolate devices
+as much as it likes. The laptop only makes outbound connections: no firewall rule, no router setting.
 
-Venue Wi-Fi often blocks phone-to-laptop traffic. Then use the laptop's hotspot. No internet is needed to play.
+- The server starts `cloudflared` itself (from `tools/`, put there by `pnpm tunnel:install`, or from the PATH), checks
+  that a request through the link really comes back to it, and only then puts the link in the QR (about 10 s after
+  start). Until then, and whenever the link stops answering, the QR shows the LAN address. If the tunnel dies it is
+  started again, and the QR on the screen changes by itself.
+- `http://localhost:3000/api/join` shows which address is in the QR right now. The log (`data/runtime/server.log`)
+  has a `[public link]` line for every change.
+- Through the public link only phones get in. The operator panel and the big screen answer on the laptop and the LAN
+  only.
+- The address is new on every server start. For one that never changes (a printed QR), run your own named tunnel and
+  set `SB_PUBLIC_URL=https://play.example.com`: the server then only watches that address.
+- `--no-tunnel` or `SB_TUNNEL=0` turns the public link off (LAN only). `pnpm dev` never starts it.
+- Cost: a phone's messages travel through Cloudflare, about 80–120 ms round trip instead of a few ms on a LAN.
 
-- **Windows:** Settings > Network & internet > Mobile hotspot > On (band 5 GHz if the phones support it). Phones
-  join that network; the laptop is `192.168.137.1` and the server picks it by itself. Allow Node through the
-  firewall for **private** networks when Windows asks (first start).
+**No internet at the venue?** Then the QR falls back to the laptop's LAN address, and the old rules apply: phones
+must be on the same network as the laptop, and that network must let devices talk to each other (guest Wi-Fi
+usually does not). The server picks the address: the laptop's own hotspot first, then real Wi-Fi/Ethernet, never VPN
+or virtual adapters. If the pick is wrong, set `lanHost` in `screen_config.json` (or `SB_HOST=<ip>` for `pnpm start`).
+
+- **Windows hotspot:** Settings > Network & internet > Mobile hotspot > On (band 5 GHz if the phones support it).
+  Phones join that network; the laptop is `192.168.137.1`. Allow Node through the firewall for **private and public**
+  networks when Windows asks (first start).
 - **macOS:** System Settings > General > Sharing > Internet Sharing, share to Wi-Fi. The laptop is `192.168.2.1`.
-- Start the hotspot **before** the game, so the QR code gets the hotspot address. If you turn it on later,
-  restart the game.
+- Start the hotspot **before** the game, so the fallback address is the hotspot's. If you turn it on later, restart
+  the game.
 
 ## Phones: Android app and iPhone home screen
 
 - **Android app** (Capacitor; the controller is bundled in the APK and runs in the system WebView). It is landscape,
   immersive fullscreen, keeps the screen awake, gives light haptics, and starts with a screen that scans the booth QR
-  (ML Kit) or takes a typed IP. The last server is remembered (`Change server` on the name screen). The app talks
+  (ML Kit) or takes a typed IP. The last server is remembered (`Change server` on the name screen); when it does not
+  answer any more (the public link is new on every server start), the app asks for the QR again. The app talks
   `ws://` to the LAN server: cleartext is allowed by `network_security_config.xml`, and the WebView page is served as
   `http://localhost`, so it is not mixed content.
 - **Build the APK**: needs JDK 21 (`JAVA_HOME`) and the Android SDK with platform 36 and build-tools (`ANDROID_HOME`).
