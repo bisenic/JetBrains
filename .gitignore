@@ -21,3 +21,7 @@ apps/controller/android/keystore.properties
 
 # Blender backup files
 *.blend1
+
+# Python cache and shell crash dumps
+__pycache__/
+*.stackdump
