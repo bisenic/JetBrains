@@ -149,7 +149,7 @@ HP 150 · speed 0.8 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `&` **Borrow Bomb** | 1 / T2 | STACK ×2 | 20–30 | A **slow thrown bomb** (8 m/s, half the speed of most shots). It **explodes** where it stops: on a hit, at max range (10 m) or against an obstacle, and every enemy within 2.2 m takes the full damage. Easy to dodge, so it is best into a crowd. |
+| Base | `&` **Borrow Bomb** | 1 / T2 | STACK ×2 | 14–21 | A **slow thrown bomb** (8 m/s, half the speed of most shots). It **explodes** where it stops: on a hit, at max range (10 m) or against an obstacle, and every enemy within 2.2 m takes the full damage. Easy to dodge, so it is best into a crowd. |
 | Boost | `?` **Try Operator** | 2 / T3 | STACK ×1 | 0 + reflect | For 2 s, the **next projectile that hits Ferris is reflected** back to its owner at full damage. |
 
 3D morph: orange `&` becomes a snapping crab claw.
@@ -171,7 +171,7 @@ HP 90 · speed 1.05 · maxLoaded 3
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy it can **see**: inside a 100° view around its heading and not behind an obstacle. Then poisons it for 2 dmg/s over 3 s. After a bite it **bounces** on to the nearest enemy it has not bitten yet (within 9 m, in sight), at most **5 times**; with nobody to jump to it ends. It lives at most **5 s**. |
+| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy it can **see**: inside a 100° view around its heading and not behind an obstacle. Then poisons it for 2 dmg/s over 3 s. After a bite it **bounces** on to the nearest enemy it has not bitten yet (within 6 m, in sight), at most **5 times**, and flies at most 6 m on each jump; with nobody to jump to it ends. It lives at most **5 s**. |
 | Boost | `@` **Decorator Trap** | 1 / T3* | STACK ×1 | 25 | Places a **coiled snake trap** on the ground (6 s). The first enemy to step on it is bitten and **rooted** for 1 s. |
 
 \* `@` is one stroke but complex, so it counts as T3.
@@ -183,21 +183,21 @@ HP 85 · speed 1.15 · maxLoaded 1 clip
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `{}` **Callback Bolts** | 2 / T2 | BURST ×6, hold = 150 ms | 4–7 each | Lightning bolts. Each hit **chains** to a second enemy within 2 m for half damage. |
-| Boost | `$` **Template Storm** | 2 / T3 | BURST ×10, hold = 120 ms | 5–8 each | Bigger bolts with the same chain effect. |
+| Base | `{}` **Callback Bolts** | 2 / T2 | BURST ×6, hold = 150 ms | 4–7 each | **Chain lightning.** Each bolt strikes the nearest enemy in a 40° cone, 8 m, at once (no projectile), then jumps to **every** enemy within 3 m of that target for half damage. Rock and walls block it. |
+| Boost | `$` **Template Storm** | 2 / T3 | BURST ×10, hold = 120 ms | 5–8 each | Bigger bolts: 9 m, and they jump 3.5 m. |
 
 3D morph: cyan `{ }` crackling lightning.
 Tip: *"WebStorm: Alt+Enter on a string → convert to template literal."*
 
-### 6.7 Grip: SQL / DataGrip (shotgun + walls)
+### 6.7 Grip: SQL / DataGrip (ground slam + walls)
 HP 110 · speed 0.95 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `Σ` **SELECT SUM()** | 1 / T1 | STACK ×2 | 5 pellets × 4–7 | **Shotgun cone** with small knockback. The closer you are, the more pellets hit. |
+| Base | `Σ` **SELECT SUM()** | 1 / T1 | STACK ×2, 1 s apart | 18–28 | **Ground slam**: he strikes the ground and it breaks open in a 5 m, 50° cone in front of him. Everyone on it is hit and **knocked up** for 0.2 s (cannot move or fire). A wave of rock spikes bursts out, and the fissures stay visible for 4 s. |
 | Boost | `∅` **TRUNCATE Wall** | 2 / T3 | STACK ×1 | 10 on spawn | Raises a **wall** (a 3 m "table") in front of Grip for 5 s that blocks projectiles. |
 
-3D morph: pellets become tiny database cylinders, and the wall is a spreadsheet-like slab.
+3D morph: fissures tear through the ground and rock spikes burst out of it; the wall is a spreadsheet-like slab.
 Tip: *"DataGrip: Ctrl+Enter runs the statement under the caret."*
 
 ### 6.8 Idea: IntelliJ IDEA inventor, lightbulb head (support / control)
@@ -205,7 +205,7 @@ HP 95 · speed 1.0 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `\|\|` **Inspection Laser** | 2 / T2 | STACK ×2 | 6–9 per tick, 3 ticks | Idea **holds two eye lasers** side by side for 0.9 s: 9 m long, together 0.9 m wide, stopping at the first obstacle. It hits everyone on the line 3 times (at once, then every 0.3 s). The beam follows Idea but keeps its direction, and Idea cannot fire again until it is over. |
+| Base | `\|\|` **Inspection Laser** | 2 / T2 | STACK ×2 | 6–9 per tick, 3 ticks | Idea **holds two eye lasers** side by side for 0.9 s: 9 m long, together 0.9 m wide, stopping at the first obstacle. It hits everyone on the line 3 times (at once, then every 0.3 s). The beam follows Idea. **Hold FIRE** and drag to steer it (it turns slowly, up to 110°/s); while FIRE is held the next charge takes over when one ends. A quick tap fires one charge in a fixed direction. |
 | Boost | `✓` **Quick-Fix** | 1 / T3* | STACK ×1 | 0 | **Heals 25 HP** to Idea (and to teammates within 3 m in team modes). |
 
 \* treated as T3 for its effect value.
@@ -217,8 +217,8 @@ HP 105 · speed 1.05 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `@` **Agent Whirlwind** | 1 / T2 | STACK ×2 | 6–10 per tick, 3 ticks | Air spins into a **tornado** 2.6 m around itself for 0.75 s. It hits everyone inside at once and then every 0.25 s, shoving them 0.4 m out each time. It moves with Air; no other shot until it ends. |
-| Boost | `∞` **Agent Loop** | 1 / T3 | STACK ×1 | 7–11 per tick, 4 ticks | A bigger tornado (3.4 m, 1 s) that **pulls** enemies 0.5 m in on every tick instead. |
+| Base | `@` **Agent Whirlwind** | 1 / T2 | STACK ×2 | 6–10 per tick, 4 ticks | Air spins into a **tornado** 2.6 m around itself for 1 s. It hits everyone inside at once and then every 0.25 s, shoving them 0.4 m out each time. It moves with Air; no other shot until it ends. **Holding FIRE** spins out every loaded tornado back to back. |
+| Boost | `∞` **Agent Loop** | 1 / T3 | STACK ×1 | 7–11 per tick, 5 ticks | A bigger tornado (3.4 m, 1.25 s) that **pulls** enemies 0.5 m in on every tick instead. |
 
 3D morph: a spinning funnel of wind rings, streaks and debris; the real radius glows on the floor.
 Air's `@` is the same drawing as Py's `@`: they belong to different characters, so it never matters.

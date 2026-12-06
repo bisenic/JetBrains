@@ -21,3 +21,10 @@ apps/controller/android/keystore.properties
 
 # Blender backup files
 *.blend1
+
+# Python cache and shell crash dumps
+__pycache__/
+*.stackdump
+
+# soygus tornado pack: its licence forbids redistribution (apps/screen/vfx/tornado/license.txt)
+/apps/screen/vfx/tornado/

@@ -240,9 +240,9 @@ describe('projectiles, damage and KO', () => {
 
   it('fast projectiles do not tunnel through a target between ticks', () => {
     const { world } = makeWorld();
-    place(world, 's', 'storm', -4);
+    place(world, 's', 'leo', -4);
     const target = place(world, 't', 'kodee', -3.05); // inside the first step
-    world.load('s', GLYPH, 'braces', 80, false);
+    world.load('s', GLYPH, 'shr', 80, false);
     tap(world, 's');
     run(world, 100);
     expect(target.hp).toBeLessThan(target.maxHp);

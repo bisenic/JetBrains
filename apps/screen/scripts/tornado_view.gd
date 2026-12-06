@@ -1,60 +1,125 @@
 extends Node3D
-## Air's tornado (`@` and `∞`, geometry `spin`) in the nature style: a whirl of dust around the fighter, narrow at
-## the feet and wide at the top, with leaves and twigs swept round and up in it. A darker scuffed ring of dirt on
-## the floor is the real hit radius (`radiusM`). Lit by the sun and casting shadows; it gusts on every damage tick.
-## A faint tint of the owner's colour in the dust says whose it is.
+## Air's tornado (`@` and `∞`, geometry `spin`): a stylized toon funnel around the fighter, narrow at the feet and
+## wide at the top, corkscrewing as it turns. Inside out: a nearly solid body and two shells of looser ribbons
+## (`shaders/tornado.gdshader`) in the owner's colour with glowing white cores, arcs of wind whipping round it
+## (`shaders/tornado_streak.gdshader`), puffs of dust kicked up at the feet, and leaves and twigs swept round and
+## up. On the floor (`shaders/tornado_ground.gdshader`) spiral arms turn inwards, a shock ring runs out on every
+## damage tick, and a dashed ring marks the real hit radius (`radiusM`).
+## When the soygus tornado pack is in `res://vfx/tornado` (not in git, see its license.txt), its blue tornado is
+## drawn instead of the funnel, arcs, dust and leaves, tinted with the owner's colour; the floor keeps only the
+## shock ring and the ring of the real reach.
 ## Pure view: WorldView feeds it the fighter's interpolated position every frame.
 
-const HEIGHT_M: float = 2.6
-const RINGS: int = 7
-const LEAVES: int = 16
-const TWIGS: int = 6
+const HEIGHT_M: float = 3.6
+const SWAY_M: float = 0.35
+const LEAVES: int = 14
+const TWIGS: int = 5
+const ARCS: int = 7
+const PUFFS: int = 8
 const SPIN_RAD_S: float = 8.0
 const FADE_IN_S: float = 0.15
 const GUST_S: float = 0.14
-const DUST: Color = Color("#b8a98b")
-const DIRT: Color = Color("#6e5b42")
+const AROUND: int = 40
+const UP: int = 16
+const ARC_RAD: float = 2.4       ## how far round one arc of wind reaches
+const ARC_LIFE_S: float = 0.45
+const PUFF_LIFE_S: float = 0.5
+const TORNADO_SHADER: Shader = preload("res://shaders/tornado.gdshader")
+const STREAK_SHADER: Shader = preload("res://shaders/tornado_streak.gdshader")
+## The pack's blue tornado, feet on y = 0. Loaded only when it is there.
+const PACK_SCENE: String = "res://vfx/tornado/tornado_blue.tscn"
+## Pack units to metres per metre of hit radius: its widest layer is 5.15 units at the top, drawn 0.75 radii wide.
+const PACK_FIT: float = 0.75 / 5.15
+## The pack's funnel is very tall for its width: squash it to this share.
+const PACK_SQUASH: float = 0.7
+const GROUND_SHADER: Shader = preload("res://shaders/tornado_ground.gdshader")
 const LEAF_COLORS: Array[Color] = [Color("#5e8a2c"), Color("#7fa33a"), Color("#a8752b"), Color("#8c5a24")]
+## The shells, inside out: share of the funnel's width, spin (turns/s), twist, cut, opacity, rim, phase.
+const SHELLS: Array[Dictionary] = [
+	{"width": 0.75, "spin": 2.2, "twist": 2.2, "cut": 0.26, "opacity": 0.94, "rim": 0.5, "phase": 4.0},
+	{"width": 1.0, "spin": 1.5, "twist": 1.5, "cut": 0.44, "opacity": 0.9, "rim": 0.6, "phase": 0.0},
+	{"width": 1.3, "spin": 1.0, "twist": 1.0, "cut": 0.56, "opacity": 0.7, "rim": 0.3, "phase": 9.0},
+]
 
 var _radius: float = 2.6
 var _tick_s: float = 0.25
 var _age: float = 0.0
-var _funnel: Node3D
-var _rings: Array[MeshInstance3D] = []
-var _ring_mats: Array[StandardMaterial3D] = []
+var _mats: Array[ShaderMaterial] = []   ## the shells and the ground: all take `age`, `grow` and `gust`
+var _ground_mat: ShaderMaterial
+var _pack: Node3D   ## null = our own funnel
+var _arcs: Array[MeshInstance3D] = []
+var _arc_mats: Array[ShaderMaterial] = []
+var _arc_info: Array[Vector3] = []    ## (height share, speed share, phase)
+var _puffs: Array[MeshInstance3D] = []
+var _puff_info: Array[Vector3] = []   ## (size m, life offset, angle)
 var _leaves: Array[MeshInstance3D] = []
 var _leaf_info: Array[Vector3] = []   ## (height share, radius share, phase)
 var _twigs: Array[MeshInstance3D] = []
 var _twig_info: Array[Vector3] = []
-var _floor: MeshInstance3D
-var _floor_mat: StandardMaterial3D
 
 
 func setup(color: Color, geometry: Dictionary) -> void:
 	_radius = float(geometry.get("radiusM", 2.6))
 	_tick_s = maxf(0.05, float(geometry.get("tickMs", 250.0)) / 1000.0)
-	var dust: Color = DUST.lerp(color, 0.15)
-
-	_funnel = Node3D.new()
-	add_child(_funnel)
-	for i: int in range(RINGS):
-		var t: float = float(i) / float(RINGS - 1)
-		var torus: TorusMesh = TorusMesh.new()
-		torus.inner_radius = 0.82
-		torus.outer_radius = 1.0
-		torus.rings = 40
-		torus.ring_segments = 6
-		var mat: StandardMaterial3D = _dusty(Color(dust.r, dust.g, dust.b, 0.4 - 0.15 * t))
-		var ring: MeshInstance3D = MeshInstance3D.new()
-		ring.mesh = torus
-		ring.material_override = mat
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		_funnel.add_child(ring)
-		_rings.append(ring)
-		_ring_mats.append(mat)
-
+	var body: Color = color.lerp(Color.WHITE, 0.25)
+	var shade: Color = color.darkened(0.3)
+	shade.s = minf(1.0, shade.s + 0.3)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 11
+
+	if ResourceLoader.exists(PACK_SCENE):
+		_pack = (load(PACK_SCENE) as PackedScene).instantiate() as Node3D
+		add_child(_pack)
+		# Only the glowing layer takes the owner's colour, strong enough to still read as a colour.
+		var glow: MeshInstance3D = _pack.get_node_or_null("Glow") as MeshInstance3D
+		if glow != null and glow.material_override is ShaderMaterial:
+			var tint: Color = color
+			tint.s = maxf(tint.s, 0.5)
+			(glow.material_override as ShaderMaterial).set_shader_parameter("ColorParameter", tint)
+		_add_ground(shade, body)
+		_ground_mat.set_shader_parameter("arms", 0.0)
+		return
+
+	for i: int in range(SHELLS.size()):
+		var shell: Dictionary = SHELLS[i]
+		var mat: ShaderMaterial = _material(TORNADO_SHADER, shade, body)
+		for key: String in ["spin", "twist", "cut", "opacity", "rim", "phase"]:
+			mat.set_shader_parameter(key, float(shell[key]))
+		mat.set_shader_parameter("sway", SWAY_M)
+		mat.render_priority = i  # inside first
+		add_child(_part(_funnel(_radius * float(shell["width"])), mat))
+
+	# The floor: the shade under the funnel, spiral arms, the shock of each tick and the ring of the real reach.
+	_add_ground(shade, body)
+
+	# Arcs of wind whipping round the outside.
+	var arc_mesh: ArrayMesh = _arc()
+	for i: int in range(ARCS):
+		var mat: ShaderMaterial = ShaderMaterial.new()
+		mat.shader = STREAK_SHADER
+		mat.set_shader_parameter("main_color", body)
+		mat.render_priority = SHELLS.size()
+		var arc: MeshInstance3D = _part(arc_mesh, mat)
+		add_child(arc)
+		_arcs.append(arc)
+		_arc_mats.append(mat)
+		_arc_info.append(Vector3((float(i) + rng.randf_range(0.1, 0.9)) / float(ARCS), rng.randf_range(0.8, 1.3), rng.randf() * TAU))
+
+	# Dust kicked up round the feet: flat toon balls.
+	var puff_mesh: SphereMesh = SphereMesh.new()
+	puff_mesh.radius = 0.5
+	puff_mesh.height = 1.0
+	puff_mesh.radial_segments = 10
+	puff_mesh.rings = 5
+	for i: int in range(PUFFS):
+		var mat: StandardMaterial3D = StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = body.lerp(Color.WHITE, 0.5) if i % 2 == 0 else body.lerp(shade, 0.25)
+		var puff: MeshInstance3D = _part(puff_mesh, mat)
+		add_child(puff)
+		_puffs.append(puff)
+		_puff_info.append(Vector3(rng.randf_range(0.45, 0.75), float(i) / float(PUFFS), rng.randf() * TAU))
+
 	var leaf_mesh: QuadMesh = QuadMesh.new()
 	leaf_mesh.size = Vector2(0.16, 0.09)
 	for i: int in range(LEAVES):
@@ -62,13 +127,10 @@ func setup(color: Color, geometry: Dictionary) -> void:
 		leaf_mat.albedo_color = LEAF_COLORS[i % LEAF_COLORS.size()]
 		leaf_mat.roughness = 0.8
 		leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		var leaf: MeshInstance3D = MeshInstance3D.new()
-		leaf.mesh = leaf_mesh
-		leaf.material_override = leaf_mat
-		leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		_funnel.add_child(leaf)
+		var leaf: MeshInstance3D = _part(leaf_mesh, leaf_mat, true)
+		add_child(leaf)
 		_leaves.append(leaf)
-		_leaf_info.append(Vector3(rng.randf_range(0.0, 1.0), rng.randf_range(0.6, 1.05), rng.randf() * TAU))
+		_leaf_info.append(Vector3(rng.randf_range(0.0, 1.0), rng.randf_range(0.85, 1.2), rng.randf() * TAU))
 
 	var twig_mat: StandardMaterial3D = StandardMaterial3D.new()
 	twig_mat.albedo_color = Color("#5a3d22")
@@ -76,31 +138,10 @@ func setup(color: Color, geometry: Dictionary) -> void:
 	var twig_mesh: BoxMesh = BoxMesh.new()
 	twig_mesh.size = Vector3(0.32, 0.035, 0.035)
 	for i: int in range(TWIGS):
-		var twig: MeshInstance3D = MeshInstance3D.new()
-		twig.mesh = twig_mesh
-		twig.material_override = twig_mat
-		twig.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		_funnel.add_child(twig)
+		var twig: MeshInstance3D = _part(twig_mesh, twig_mat, true)
+		add_child(twig)
 		_twigs.append(twig)
-		_twig_info.append(Vector3(rng.randf_range(0.0, 1.0), rng.randf_range(0.4, 0.9), rng.randf() * TAU))
-
-	# The real reach: a ring of churned-up dirt on the floor.
-	var edge: TorusMesh = TorusMesh.new()
-	edge.inner_radius = _radius - 0.18
-	edge.outer_radius = _radius + 0.04
-	edge.rings = 64
-	edge.ring_segments = 4
-	_floor_mat = _dusty(Color(DIRT.r, DIRT.g, DIRT.b, 0.45))
-	# The real hit radius must always show: drawn over the grass (and anything else in the way).
-	_floor_mat.no_depth_test = true
-	_floor_mat.render_priority = 3
-	_floor = MeshInstance3D.new()
-	_floor.mesh = edge
-	_floor.material_override = _floor_mat
-	_floor.scale = Vector3(1.0, 0.08, 1.0)
-	_floor.position.y = 0.03
-	_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_floor)
+		_twig_info.append(Vector3(rng.randf_range(0.0, 1.0), rng.randf_range(0.7, 1.1), rng.randf() * TAU))
 
 
 ## `origin` = the fighter's rendered position (feet).
@@ -112,46 +153,152 @@ func update_spin(origin: Vector3, delta: float) -> void:
 	var gust: float = exp(-since_tick / GUST_S * 3.0)
 	var spin: float = _age * SPIN_RAD_S
 
-	# Dust funnel: wide at the top, narrow at the feet, each band wobbling and turning on its own.
-	for i: int in range(_rings.size()):
-		var t: float = float(i) / float(_rings.size() - 1)
-		var r: float = _radius * (0.28 + 0.62 * t) * (0.88 + 0.12 * gust) * grow
-		var ring: MeshInstance3D = _rings[i]
-		ring.position = Vector3(cos(spin * 0.7 + t * 3.0) * 0.12 * t, 0.15 + t * HEIGHT_M, sin(spin * 0.7 + t * 3.0) * 0.12 * t)
-		ring.rotation = Vector3(sin(spin * 0.5 + t * 2.0) * 0.14, spin * (1.0 + t * 0.6), cos(spin * 0.4 + t) * 0.14)
-		ring.scale = Vector3(r, r * 2.6, r)
-		_ring_mats[i].albedo_color.a = (0.4 - 0.15 * t) * (0.8 + 0.25 * gust) * grow
+	for mat: ShaderMaterial in _mats:
+		mat.set_shader_parameter("age", _age)
+		mat.set_shader_parameter("grow", grow)
+		mat.set_shader_parameter("gust", gust)
+	_ground_mat.set_shader_parameter("pulse", since_tick / _tick_s)
+	if _pack != null:
+		var wide: float = _radius * PACK_FIT * grow * (1.0 + 0.06 * gust)
+		_pack.scale = Vector3(wide, _radius * PACK_FIT * PACK_SQUASH * lerpf(0.4, 1.0, grow), wide)
+
+	# Arcs of wind: each swells in and thins out again, then starts over a little further round.
+	for i: int in range(_arcs.size()):
+		var info: Vector3 = _arc_info[i]
+		var cycle: float = _age / ARC_LIFE_S + info.z
+		var life: float = sin(PI * fmod(cycle, 1.0))
+		var t: float = fmod(info.x + floorf(cycle) * 0.37, 1.0) * 0.85 + 0.05
+		var r: float = _radius * _profile(t) * 1.35 * (0.9 + 0.1 * gust) * grow
+		var arc: MeshInstance3D = _arcs[i]
+		arc.position = _axis(t) * grow + Vector3(0.0, 0.1 + t * HEIGHT_M, 0.0)
+		arc.rotation = Vector3(sin(info.z * 3.0) * 0.12, -(info.z * 5.0 + spin * 1.4 * info.y), cos(info.z * 2.0) * 0.12)
+		arc.scale = Vector3(r, 0.35 + 0.45 * t, r)
+		_arc_mats[i].set_shader_parameter("life", life * grow)
+
+	# Dust puffs pop up at the feet, swell as they are dragged round and outwards, and shrink away.
+	for i: int in range(_puffs.size()):
+		var info: Vector3 = _puff_info[i]
+		var cycle: float = _age / PUFF_LIFE_S + info.y
+		var life: float = fmod(cycle, 1.0)
+		var a: float = info.z + floorf(cycle) * 2.4 + life * 2.2
+		var r: float = _radius * (0.22 + 0.2 * life)
+		var puff: MeshInstance3D = _puffs[i]
+		puff.position = Vector3(cos(a) * r, 0.12 + 0.35 * life, sin(a) * r) * Vector3(grow, 1.0, grow)
+		puff.scale = Vector3.ONE * maxf(0.001, info.x * sin(PI * pow(life, 0.6)) * grow)
 
 	# Leaves spiral up and round, fluttering.
 	for i: int in range(_leaves.size()):
 		var info: Vector3 = _leaf_info[i]
 		var climb: float = fmod(info.x + _age * 0.35, 1.0)
-		var r: float = _radius * (0.3 + 0.6 * climb) * info.y * grow
+		var r: float = _radius * _profile(climb) * info.y * grow
 		var a: float = info.z + spin * (1.2 + 0.3 * info.y)
 		var leaf: MeshInstance3D = _leaves[i]
-		leaf.position = Vector3(cos(a) * r, 0.15 + climb * HEIGHT_M, sin(a) * r)
+		leaf.position = _axis(climb) * grow + Vector3(cos(a) * r, 0.15 + climb * HEIGHT_M, sin(a) * r)
 		leaf.rotation = Vector3(_age * 9.0 + info.z, -a, sin(_age * 13.0 + info.z) * 1.2)
 
 	# Twigs tumble lower down.
 	for i: int in range(_twigs.size()):
 		var info: Vector3 = _twig_info[i]
 		var climb: float = fmod(info.x + _age * 0.25, 1.0) * 0.6
-		var r: float = _radius * (0.25 + 0.6 * climb) * info.y * grow
+		var r: float = _radius * _profile(climb) * info.y * grow
 		var a: float = info.z + spin * 1.1
 		var twig: MeshInstance3D = _twigs[i]
-		twig.position = Vector3(cos(a) * r, 0.1 + climb * HEIGHT_M, sin(a) * r)
+		twig.position = _axis(climb) * grow + Vector3(cos(a) * r, 0.1 + climb * HEIGHT_M, sin(a) * r)
 		twig.rotation = Vector3(spin * 1.7, spin * 2.3, 0.0)
 
-	_floor.rotation.y = -spin * 0.3
-	_floor.scale = Vector3(grow, 0.08, grow)
-	_floor_mat.albedo_color.a = (0.35 + 0.2 * gust) * grow
+
+func _add_ground(shade: Color, body: Color) -> void:
+	_ground_mat = _material(GROUND_SHADER, shade, body)
+	_ground_mat.render_priority = -1
+	var plane: PlaneMesh = PlaneMesh.new()
+	plane.size = Vector2.ONE * _radius * 2.0
+	var ground: MeshInstance3D = _part(plane, _ground_mat)
+	ground.position.y = 0.04
+	add_child(ground)
 
 
-## Dust: see-through, lit by the sun (darker on its shady side), takes shadows. No glow.
-static func _dusty(c: Color) -> StandardMaterial3D:
-	var m: StandardMaterial3D = StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = 1.0
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
+## A shader material that follows the tornado's clock (`age`, `grow`, `gust`).
+func _material(shader: Shader, shade: Color, body: Color) -> ShaderMaterial:
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("dark_color", shade)
+	mat.set_shader_parameter("main_color", body)
+	mat.set_shader_parameter("grow", 0.0)
+	_mats.append(mat)
+	return mat
+
+
+## How far the funnel's axis has corkscrewed off the middle at height share `t`: the same as the vertex stage of
+## `shaders/tornado.gdshader`.
+func _axis(t: float) -> Vector3:
+	var a: float = _age * 3.2 + t * 4.0
+	return Vector3(sin(a), 0.0, cos(a)) * SWAY_M * pow(t, 1.5)
+
+
+static func _part(mesh: Mesh, mat: Material, shadow: bool = false) -> MeshInstance3D:
+	var part: MeshInstance3D = MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = mat
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return part
+
+
+## The funnel's radius at height share `t` (0 = feet, 1 = top), as a share of the hit radius.
+static func _profile(t: float) -> float:
+	return 0.22 + 0.55 * pow(t, 1.6)
+
+
+## An open funnel `HEIGHT_M` tall whose radius follows `_profile` times `radius`. UV.x runs once around,
+## UV.y from the feet (0) to the top (1).
+static func _funnel(radius: float) -> ArrayMesh:
+	var verts: PackedVector3Array = PackedVector3Array()
+	var normals: PackedVector3Array = PackedVector3Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	var indices: PackedInt32Array = PackedInt32Array()
+	for j: int in range(UP + 1):
+		var t: float = float(j) / float(UP)
+		var r: float = radius * _profile(t)
+		for i: int in range(AROUND + 1):
+			var u: float = float(i) / float(AROUND)
+			verts.append(Vector3(cos(u * TAU) * r, 0.1 + t * HEIGHT_M, sin(u * TAU) * r))
+			normals.append(Vector3(cos(u * TAU), -0.3, sin(u * TAU)).normalized())
+			uvs.append(Vector2(u, t))
+	for j: int in range(UP):
+		for i: int in range(AROUND):
+			var b: int = j * (AROUND + 1) + i
+			var above: int = b + AROUND + 1
+			indices.append_array(PackedInt32Array([b, above, above + 1, b, above + 1, b + 1]))
+	return _mesh(verts, normals, uvs, indices)
+
+
+## A band 1 m tall bent round the y axis at 1 m, `ARC_RAD` long. UV.x runs along it (1 = the end that leads when
+## the tornado turns), UV.y across it.
+static func _arc() -> ArrayMesh:
+	var verts: PackedVector3Array = PackedVector3Array()
+	var normals: PackedVector3Array = PackedVector3Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	var indices: PackedInt32Array = PackedInt32Array()
+	var steps: int = 16
+	for i: int in range(steps + 1):
+		var u: float = float(i) / float(steps)
+		var a: float = u * ARC_RAD
+		for v: float in [0.0, 1.0]:
+			verts.append(Vector3(cos(a), v - 0.5, sin(a)))
+			normals.append(Vector3(cos(a), 0.0, sin(a)))
+			uvs.append(Vector2(u, v))
+	for i: int in range(steps):
+		var b: int = i * 2
+		indices.append_array(PackedInt32Array([b, b + 1, b + 3, b, b + 3, b + 2]))
+	return _mesh(verts, normals, uvs, indices)
+
+
+static func _mesh(verts: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array, indices: PackedInt32Array) -> ArrayMesh:
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh

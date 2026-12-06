@@ -1,0 +1,9 @@
+Electric FX - Godot 3D Effects (free version) by Binbun, https://binbun3d.itch.io/electric-fx
+Licensed under Creative Commons Zero (CC0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Free to use for personal, educational and commercial projects with no attribution required.
+Taken here: the lightning zap (vfx_zap_lightning_01) with its shaders and tool script.
+Changed here: resource paths point to res://vfx/electric/, and the shared VFXControllerBB / VFXOmniLightBB scripts
+are the ones in res://vfx/explosions/script/ (same files). zap.gdshader waves along the bolt's own length instead
+of world height and has `both_ends`, so the bolt can lie between two fighters (scripts/fx_layer.gd).

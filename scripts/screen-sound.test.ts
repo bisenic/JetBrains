@@ -24,6 +24,12 @@ interface EventCfg {
 interface Manifest {
   events: Record<string, EventCfg>;
   loops: Record<string, { clip: string; db: number; perDoublingDb: number; maxDb: number }>;
+  shotLoops: Record<
+    string,
+    { clip: string; db: number; pitch: [number, number]; max: number; speedPitch?: [number, number]; turnEvent?: string }
+  >;
+  /** Clips kept only as input to scripts/make-shot-sounds.py; the game never plays them. */
+  sourceClips?: string[];
 }
 interface Dump {
   clips: Record<string, { length: number; loop: boolean }>;
@@ -31,12 +37,14 @@ interface Dump {
   loops: string[];
   steps: Record<string, string[]>;
   loopTargetsAfterRun: Record<string, number>;
+  shotLoops: string[];
 }
 
 const manifest = JSON.parse(readFileSync(`${soundsDir}/sounds.json`, 'utf8')) as Manifest;
 const referenced = new Set([
   ...Object.values(manifest.events).flatMap((e) => e.clips),
   ...Object.values(manifest.loops).map((l) => l.clip),
+  ...Object.values(manifest.shotLoops).map((l) => l.clip),
 ]);
 
 describe('assets/sounds/sounds.json', () => {
@@ -45,7 +53,8 @@ describe('assets/sounds/sounds.json', () => {
   });
   it('every .ogg is used (no dead files)', () => {
     for (const file of readdirSync(soundsDir).filter((f) => f.endsWith('.ogg'))) {
-      expect(referenced.has(file.slice(0, -4)), file).toBe(true);
+      const clip = file.slice(0, -4);
+      expect(referenced.has(clip) || (manifest.sourceClips ?? []).includes(clip), file).toBe(true);
     }
   });
   it('every attack has its own fire sound', () => {
@@ -59,6 +68,14 @@ describe('assets/sounds/sounds.json', () => {
       expect(e.pitch[1], name).toBeGreaterThanOrEqual(e.pitch[0]);
     }
     for (const [name, l] of Object.entries(manifest.loops)) expect(l.maxDb, name).toBeGreaterThanOrEqual(l.db);
+    for (const [shape, l] of Object.entries(manifest.shotLoops)) {
+      expect(SHAPE_IDS as readonly string[], shape).toContain(shape);
+      expect(l.db, shape).toBeLessThanOrEqual(0);
+      expect(l.pitch[1], shape).toBeGreaterThanOrEqual(l.pitch[0]);
+      expect(l.max, shape).toBeGreaterThan(0);
+      if (l.turnEvent) expect(manifest.events[l.turnEvent], shape).toBeDefined();
+      if (l.speedPitch) expect(l.speedPitch[1], shape).toBeGreaterThanOrEqual(l.speedPitch[0]);
+    }
   });
 });
 
@@ -79,7 +96,10 @@ describe.skipIf(!drawn)('Godot SoundLayer', () => {
   const d = drawn as Dump;
 
   it('loads every clip, loops loop and one-shots do not', () => {
-    const loopClips = new Set(Object.values(manifest.loops).map((l) => l.clip));
+    const loopClips = new Set([
+      ...Object.values(manifest.loops).map((l) => l.clip),
+      ...Object.values(manifest.shotLoops).map((l) => l.clip),
+    ]);
     for (const clip of referenced) {
       const got = d.clips[clip];
       expect(got, clip).toBeDefined();
@@ -99,9 +119,12 @@ describe.skipIf(!drawn)('Godot SoundLayer', () => {
       death_is_not_a_shot: [],
       hit_twice: ['hit'], // the second one is inside the cooldown
       bomb: ['bomb'],
+      hit_bug: ['hit.bug'],
       ko_player: ['ko'],
       ko_bug: ['squash'],
       others: ['perfect', 'fizzle', 'heal', 'reflect', 'stun', 'pickup'],
+      shot_loop: [],
+      boomerang_turn: ['boomerang.turn'],
       phase_results: ['round_end'],
       muted: [],
     });
@@ -111,5 +134,9 @@ describe.skipIf(!drawn)('Godot SoundLayer', () => {
     expect(d.loopTargetsAfterRun.run).toBeCloseTo(10 ** ((manifest.loops.run?.db ?? Number.NaN) / 20), 4);
     expect(d.loopTargetsAfterRun.walk).toBe(0);
     expect(d.loopTargetsAfterRun.bugs).toBe(0);
+  });
+
+  it('a flying boomerang gets its own looping voice', () => {
+    expect(d.shotLoops).toEqual(['s1']);
   });
 });

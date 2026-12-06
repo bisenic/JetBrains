@@ -76,6 +76,8 @@ const FX_PICKUP: String = "pickup"
 const FX_REFLECT: String = "reflect"
 const FX_HEAL: String = "heal"
 const FX_STUN: String = "stun"
+## One arc of Storm's lightning: from `playerId` (a fighter or a bug) to `x`/`z`.
+const FX_CHAIN: String = "chain"
 
 ## `snapshot.drops[].type` is an item id (data/items.json) or this.
 const DROP_HEAL_ORB: String = "heal_orb"

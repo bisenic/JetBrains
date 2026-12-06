@@ -40,6 +40,8 @@ var _last_played: Dictionary = {}    ## event name -> msec
 var _playing: Dictionary = {}        ## event name -> Array of players
 var _loops: Dictionary = {}          ## loop name -> AudioStreamPlayer
 var _loop_target: Dictionary = {}    ## loop name -> wanted linear volume (0..1)
+var _shot_loops_cfg: Dictionary = {} ## shape -> {clip, db, pitch, max}: a sound that flies with the shot
+var _shot_loops: Dictionary = {}     ## projectile id -> AudioStreamPlayer3D (fading out once the shot is gone)
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 # Previous snapshot, for the diffs.
@@ -118,7 +120,11 @@ func on_fx(d: Dictionary) -> void:
 		Protocol.FX_HIT when text != "":
 			play("bomb", at)  # a bomb went off (Ferris's `&`), see FxLayer
 		Protocol.FX_HIT:
-			play("hit", at)
+			var hit_id: String = str(d.get("playerId", "")) if d.get("playerId") != null else ""
+			if hit_id != "" and not _player_ids.has(hit_id) and has_event("hit.bug"):
+				play("hit.bug", at)  # a Bug Swarm bug took damage: a chitin crack, not a punch
+			else:
+				play("hit", at)
 		Protocol.FX_KO:
 			var id: String = str(d.get("playerId", "")) if d.get("playerId") != null else ""
 			if id != "" and not _player_ids.has(id):
@@ -198,9 +204,14 @@ func on_snapshot(d: Dictionary) -> void:
 		var prd: Dictionary = pr
 		var id: String = str(prd.get("id", ""))
 		projectiles[id] = true
+		var pr_at: Vector3 = Vector3(float(prd.get("x", 0.0)), 0.0, float(prd.get("z", 0.0)))
 		if not first and not _seen_projectiles.has(id) and str(prd.get("kind", "")) == Protocol.PROJECTILE_ROCKET:
-			play("rocket", Vector3(float(prd.get("x", 0.0)), 0.0, float(prd.get("z", 0.0))))
+			play("rocket", pr_at)
+		_follow_shot(id, str(prd.get("shape", "")), pr_at, dt)
 	_seen_projectiles = projectiles
+	for shot_id: Variant in _shot_loops.keys():
+		if not projectiles.has(shot_id):
+			_shot_loops[shot_id].set_meta("gone", true)
 
 	var pickups: Dictionary = {}
 	for pk: Variant in _list(d.get("pickups")):
@@ -242,6 +253,7 @@ func _process(delta: float) -> void:
 		loop_peaks[loop_name] = maxf(float(loop_peaks.get(loop_name, 0.0)), gain)
 		if not lp.playing:
 			lp.play(_rng.randf() * lp.stream.get_length())  # start anywhere, so it never sounds the same
+	_fade_shot_loops(delta)
 
 
 # --- playing ---------------------------------------------------------------------------------------
@@ -319,12 +331,89 @@ func _crowd_gain(loop_name: String, count: int) -> float:
 	return db_to_linear(minf(db, float(cfg.get("maxDb", -6.0))) + _master_db)
 
 
+## A boomerang whirrs and a snake hisses for as long as it flies: one looping voice per shot that follows it,
+## fades in at the throw and out when the shot is gone (`shotLoops` in sounds.json, by shape).
+## `speedPitch` [slow, fast] (up to `topSpeedMps`): the pitch follows the shot's speed, so a boomerang's whirr
+## sinks as it brakes and rises again on the way home; `wobble` adds a slow drift on top. `turnEvent` plays once
+## when the shot turns around (a boomerang at the top of its throw).
+func _follow_shot(id: String, shape: String, at: Vector3, dt: float = 0.0) -> void:
+	if muted or not _shot_loops_cfg.has(shape):
+		return
+	var p: AudioStreamPlayer3D = _shot_loops.get(id)
+	if p == null:
+		var cfg: Dictionary = _shot_loops_cfg[shape]
+		var stream: AudioStream = _streams.get(str(cfg.get("clip", "")))
+		var same: int = _shot_loops.values().filter(func(q: Node) -> bool: return q.get_meta("shape", "") == shape).size()
+		if stream == null or same >= int(cfg.get("max", 4)):
+			return
+		p = AudioStreamPlayer3D.new()
+		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+		p.panning_strength = PANNING
+		p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+		p.stream = stream
+		var pitch: Array = cfg.get("pitch", [1.0, 1.0])
+		p.pitch_scale = _rng.randf_range(float(pitch[0]), float(pitch[1]))
+		p.volume_db = SILENT_DB
+		p.set_meta("shape", shape)
+		p.set_meta("gain", 0.0)
+		p.set_meta("target", db_to_linear(float(cfg.get("db", -6.0)) + _master_db))
+		p.set_meta("gone", false)
+		p.set_meta("base_pitch", p.pitch_scale)
+		p.set_meta("age", 0.0)
+		p.set_meta("vel", Vector3.ZERO)
+		p.set_meta("turned", false)
+		add_child(p)
+		p.position = at
+		p.play(_rng.randf() * stream.get_length())
+		_shot_loops[id] = p
+		return
+	var cfg2: Dictionary = _shot_loops_cfg[shape]
+	if dt > 0.0:
+		var vel: Vector3 = (at - p.position) / dt
+		var before: Vector3 = p.get_meta("vel")
+		if cfg2.has("turnEvent") and not bool(p.get_meta("turned")) and before.length() > 0.5 \
+				and vel.length() > 0.5 and vel.dot(before) < 0.0:
+			p.set_meta("turned", true)
+			play(str(cfg2.turnEvent), at)
+		p.set_meta("vel", vel)
+		if cfg2.has("speedPitch"):
+			var sp: Array = cfg2.speedPitch
+			var k: float = clampf(vel.length() / float(cfg2.get("topSpeedMps", 30.0)), 0.0, 1.0)
+			p.set_meta("speed_pitch", lerpf(float(sp[0]), float(sp[1]), k))
+	p.position = at
+
+
+func _fade_shot_loops(delta: float) -> void:
+	for id: Variant in _shot_loops.keys():
+		var p: AudioStreamPlayer3D = _shot_loops[id]
+		var gone: bool = bool(p.get_meta("gone")) or muted
+		var want: float = 0.0 if gone else float(p.get_meta("target"))
+		var rate: float = delta / (0.18 if gone else 0.08)  # quick fade in, softer fade out
+		var gain: float = move_toward(float(p.get_meta("gain")), want, float(p.get_meta("target")) * rate)
+		p.set_meta("gain", gain)
+		if gone and gain <= 0.0005:
+			p.queue_free()
+			_shot_loops.erase(id)
+			continue
+		p.volume_db = linear_to_db(maxf(gain, 0.0001))
+		# Pitch: the shot's speed and a slow drift, eased so it glides instead of stepping per snapshot.
+		var age: float = float(p.get_meta("age")) + delta
+		p.set_meta("age", age)
+		var cfg: Dictionary = _shot_loops_cfg.get(str(p.get_meta("shape")), {})
+		var wobble: float = float(cfg.get("wobble", 0.0))
+		var want_pitch: float = float(p.get_meta("base_pitch")) * float(p.get_meta("speed_pitch", 1.0)) \
+			* (1.0 + wobble * sin(age * 5.3) + wobble * 0.5 * sin(age * 13.1))
+		p.pitch_scale = maxf(0.1, lerpf(p.pitch_scale, want_pitch, 1.0 - exp(-delta / 0.08)))
+
+
 func _reset_tracking() -> void:
 	_prev_t = -1.0
 	_prev_players.clear()
 	_prev_enemies.clear()
 	_seen_projectiles.clear()
 	_seen_pickups.clear()
+	for p: Variant in _shot_loops.values():
+		(p as Node).set_meta("gone", true)
 	for loop_name: String in _loop_target:
 		_loop_target[loop_name] = 0.0
 
@@ -346,12 +435,15 @@ func _load_manifest() -> void:
 	_master_db = float(manifest.get("masterDb", 0.0))
 	_events = manifest.get("events", {})
 	_loops_cfg = manifest.get("loops", {})
+	_shot_loops_cfg = manifest.get("shotLoops", {})
 	_movement = manifest.get("movement", {})
 	var wanted: Dictionary = {}
 	for cfg: Variant in _events.values():
 		for c: Variant in (cfg as Dictionary).get("clips", []):
 			wanted[str(c)] = false
 	for cfg: Variant in _loops_cfg.values():
+		wanted[str((cfg as Dictionary).get("clip", ""))] = true
+	for cfg: Variant in _shot_loops_cfg.values():
 		wanted[str((cfg as Dictionary).get("clip", ""))] = true
 	for clip: String in wanted:
 		var stream: AudioStream = _load_clip(dir.path_join(clip + ".ogg"), bool(wanted[clip]))

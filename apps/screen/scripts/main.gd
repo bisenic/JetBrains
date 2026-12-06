@@ -123,7 +123,8 @@ func _ready() -> void:
 	Net.round_end_received.connect(_world.on_round_end)
 	Net.connection_changed.connect(_on_connection)
 
-	if Config.fullscreen and DisplayServer.get_name() != "headless":
+	# Inside the editor's Game tab the window cannot go fullscreen, so do not ask for it there.
+	if Config.fullscreen and DisplayServer.get_name() != "headless" and not Engine.is_embedded_in_editor():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	get_viewport().size_changed.connect(_fit_render_scale)
 	_fit_render_scale()
@@ -176,6 +177,7 @@ func _on_lobby(d: Dictionary) -> void:
 
 func _on_fx(d: Dictionary) -> void:
 	_fx.on_fx(d)
+	_world.on_fx(d)
 	_hud.on_fx(d)
 	_sound.call("on_fx", d)
 

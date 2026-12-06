@@ -7,8 +7,8 @@ import { explode } from './explode';
 import { heal } from './heal';
 import { knockback } from './knockback';
 import { poison } from './poison';
+import { quake } from './quake';
 import { reflect } from './reflect';
-import { shotgun } from './shotgun';
 import { slash } from './slash';
 import { steal } from './steal';
 import { trap } from './trap';
@@ -29,7 +29,7 @@ const registry = new Map<string, EffectFactory>([
   ['reflect', reflect],
   ['trap', trap],
   ['chain', chain],
-  ['shotgun', shotgun],
+  ['quake', quake],
   ['wall', wall],
   ['slash', slash],
   ['whirlwind', whirlwind],

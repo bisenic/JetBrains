@@ -53,6 +53,53 @@ describe('laser (Idea !): geometry beam', () => {
     expect(world.zones).toHaveLength(1);
   });
 
+  it('held FIRE: the laser starts on the drag, turns with it, and the next charge takes over until release', () => {
+    const { world } = makeWorld();
+    const idea = place(world, 'idea', 'idea', -8);
+    for (let i = 0; i < 3; i += 1) world.load('idea', GLYPH, 'bang', 80, false);
+    const shots = (): number => idea.loaded.reduce((n, e) => n + e.shots.length, 0);
+    const before = shots();
+    world.fireDown('idea');
+    world.aim('idea', 0);
+    run(world, 50);
+    expect(world.zones).toHaveLength(1);
+    expect(shots()).toBe(before - 1);
+    // Dragging turns the beam, no faster than turnRateDeg.
+    world.aim('idea', Math.PI / 2);
+    run(world, 100);
+    const turned = world.zones[0]?.angle ?? 0;
+    expect(turned).toBeGreaterThan(0);
+    expect(turned).toBeLessThan(Math.PI / 2);
+    world.aim('idea', Math.PI / 2);
+    run(world, 300);
+    // It turns slowly: exactly turnRateDeg per second, never jumping to the finger.
+    const rate = ((beam.turnRateDeg ?? 360) * Math.PI) / 180;
+    expect(world.zones[0]?.angle).toBeCloseTo(Math.min(Math.PI / 2, rate * 0.4), 5);
+    // Still held when the charge runs out: the next one starts by itself where the last one pointed and keeps
+    // turning toward the finger.
+    run(world, beam.ticks * beam.tickMs);
+    expect(shots()).toBe(before - 2);
+    expect(world.zones).toHaveLength(1);
+    run(world, 200);
+    expect(world.zones[0]?.angle).toBeCloseTo(Math.PI / 2, 5);
+    // Letting go fires nothing more; the beam that is on finishes, then nothing follows.
+    world.fireUp('idea', Math.PI / 2);
+    expect(shots()).toBe(before - 2);
+    run(world, 2 * beam.ticks * beam.tickMs);
+    expect(world.zones).toHaveLength(0);
+    expect(shots()).toBe(before - 2);
+  });
+
+  it('a quick tap still fires exactly one whole charge', () => {
+    const { world } = makeWorld();
+    const idea = place(world, 'idea', 'idea', -8);
+    world.load('idea', GLYPH, 'bang', 80, false);
+    world.load('idea', GLYPH, 'bang', 80, false);
+    tap(world, 'idea');
+    run(world, 3 * beam.ticks * beam.tickMs);
+    expect(idea.loaded.reduce((n, e) => n + e.shots.length, 0)).toBe(1);
+  });
+
   it('stops at an obstacle: nothing behind a rock is hit', () => {
     const { world } = makeWorld();
     // Any round rock with a free lane along x: 4 m in front of it for Idea, 1 m behind it for the hidden target.

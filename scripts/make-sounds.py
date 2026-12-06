@@ -40,8 +40,6 @@ CLIPS = {
     'bug_scuttle_loop': ('E', '*Insect, Long Legged*', 0.10, 3.10, -22, True),
     'bug_squeak': ('E', '*Happy Squeak*', 0.00, 0, -19, False),
     'critter_voice': ('E', '*Weird Dog*', 0.00, 0, -19, False),
-    'steps_run_loop': ('E', '*Human, Leaves, Running*', 0.30, 8.00, -22, True),
-    'steps_walk_loop': ('E', '*Human, Tile, Walk*', 0.00, 4.95, -24, True),
     # --- CC0 (Kenney, artisticdude, qubodup, IgnasD, Little Robot Sound Factory) ---
     'swish_light_1': ('C', 'swishes/**/swish-1.wav', 0, 0, -18, False),
     'swish_light_2': ('C', 'swishes/**/swish-3.wav', 0, 0, -18, False),
@@ -131,6 +129,45 @@ def hiss(length: float, rate_hz: float) -> np.ndarray:
     return x * env * (0.8 + 0.2 * np.sin(2 * np.pi * rate_hz * t))
 
 
+# Footsteps on grass: single CC0 steps (Fantozzi, grass/sand) laid out at walking / running pace into seamless
+# loops. name: (step length s, steps per loop, seconds between steps, pitch range, cut each step at s, RMS dBFS)
+STEP_FILES = 'Fantozzi-footsteps/flac/Fantozzi-Sand*.flac'
+STEP_LOOPS = {
+    'steps_walk_loop': (0.50, 8, (0.90, 1.00), 0.34, -25),
+    'steps_run_loop': (0.31, 12, (0.98, 1.08), 0.22, -23),
+}
+
+
+def soften(x: np.ndarray, low_hz: float = 120.0, high_hz: float = 5500.0) -> np.ndarray:
+    """Band-limit a step: no rumble, and the hard top of the gravel crunch rolled off, so it reads as soft grass."""
+    spec = np.fft.rfft(x)
+    f = np.fft.rfftfreq(x.size, 1 / SR)
+    spec *= 1 / np.sqrt(1 + (low_hz / np.maximum(f, 1)) ** 4) / np.sqrt(1 + (f / high_hz) ** 4)
+    return np.fft.irfft(spec, x.size)
+
+
+def step_loop(steps: list, interval: float, count: int, pitch: tuple, cut: float, seed: int) -> np.ndarray:
+    """`count` steps, `interval` apart, each a random sample with its own pitch, level and a little timing jitter.
+    Tails that run past the end wrap round to the start, so the loop repeats with no seam."""
+    rng = np.random.default_rng(seed)
+    n = int(interval * count * SR)
+    out = np.zeros(n, np.float32)
+    last = -1
+    for i in range(count):
+        k = int(rng.integers(len(steps)))
+        if k == last:
+            k = (k + 1) % len(steps)
+        last = k
+        rate = rng.uniform(*pitch)
+        src = steps[k]
+        y = np.interp(np.arange(0, src.size - 1, rate), np.arange(src.size), src)[: int(cut * SR)]
+        y = fade(y, 0.002, 0.04) * 10 ** (rng.uniform(-3.5, 0.0) / 20)
+        at = int((i * interval + rng.uniform(-0.012, 0.012)) * SR) % n
+        idx = (at + np.arange(y.size)) % n
+        np.add.at(out, idx, y)
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument('--epidemic', required=True)
@@ -151,6 +188,17 @@ def main() -> None:
         x = seamless(x) if loop else fade(x, FADE_IN_S if start > 0 else 0.0, FADE_OUT_S if length > 0 else 0.01)
         encode(level(x, rms_db), os.path.join(OUT, f'{name}.ogg'))
         print(f'{name:18s} {x.size / SR:5.2f}s  <- {os.path.basename(found[0])}')
+    steps = []
+    for path in sorted(glob.glob(os.path.join(args.cc0, STEP_FILES))):
+        x = decode(path)
+        on = np.where(np.abs(x) > 0.02)[0]
+        steps.append(soften(x[max(0, on[0] - 40):]) if on.size else x)
+    if not steps:
+        sys.exit(f'footsteps: nothing matches {STEP_FILES} in {args.cc0}')
+    for seed, (name, (interval, count, pitch, cut, rms_db)) in enumerate(STEP_LOOPS.items()):
+        x = step_loop(steps, interval, count, pitch, cut, seed + 3)
+        encode(level(x, rms_db), os.path.join(OUT, f'{name}.ogg'))
+        print(f'{name:18s} {x.size / SR:5.2f}s  <- {len(steps)} grass steps, one every {interval:.2f}s')
     for name, length, rate in (('snake_hiss', 0.55, 9.0), ('trap_hiss', 1.1, 6.0)):
         encode(level(hiss(length, rate), -24), os.path.join(OUT, f'{name}.ogg'))
         print(f'{name:18s} {length:5.2f}s  <- synthesized')

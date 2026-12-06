@@ -29,6 +29,8 @@ export interface FireState {
   holdUsed: boolean;
   /** Aiming timed out: this press can no longer turn into a hold. */
   noHold: boolean;
+  /** This press is holding a laser or tornado (see World.autoFire): releasing fires nothing more. */
+  channeled: boolean;
 }
 
 export interface Poison {
@@ -78,6 +80,8 @@ export interface Fighter {
   queuedShot: { angle: number | null; until: number } | null;
   /** An aimed BURST clip that keeps emptying in its locked direction after release. */
   burst: { entry: LoadedEntry; angle: number } | null;
+  /** The laser or tornado this fighter has on the field right now (held FIRE steers and chains it). */
+  channel: Zone | null;
   kos: number;
   deaths: number;
   dmgDealt: number;
@@ -169,7 +173,7 @@ export interface Zone {
   ownerId: string;
   /** The laser or tornado this zone deals damage with; null = only a picture (a slash that already hit). */
   geometry: ChannelGeometry | null;
-  /** Aim direction, radians. A laser keeps it while its owner moves. */
+  /** Aim direction, radians. A laser keeps it while its owner moves; a held, dragged FIRE turns it (World.holdChannel). */
   angle: number;
   /** Where the screen draws it: the owner's centre, or for a laser the point where the beam ends. */
   x: number;
@@ -247,10 +251,14 @@ export interface EffectContext {
   slow(target: Fighter, pct: number, ms: number): void;
   poison(target: Fighter, dps: number, ms: number, sourceId: string): void;
   stun(target: Fighter, ms: number): void;
+  /** Thrown into the air for `ms`: a short stun the screen shows as a hop (`fx: stun`, `value` = ms). */
+  knockUp(target: Fighter, ms: number): void;
   /** Move one loaded charge from one fighter's queue to another's. False when there was nothing to take. */
   stealCharge(from: Fighter, to: Fighter): boolean;
   /** Alive teammates of the owner (never the owner; empty in a free for all). */
   alliesOf(ownerId: string): Fighter[];
+  /** Nothing solid (rock, a placed wall) between the two points. */
+  lineOfSight(ax: number, az: number, bx: number, bz: number): boolean;
   /** Body radius in metres (scaled). */
   radiusOf(fighter: Fighter): number;
   /** Returns the damage actually dealt. */

@@ -128,7 +128,7 @@ waits for `start`, also after every round.
 | `lobby` | `{ players: {id,name,color,character?,ready?:true,playing?:true,again?:true}[], votes?: Record<ModeId, number> }`. `ready` = said ready in the lobby, `playing` = in the round being played or just played, `again` = asked for a rematch |
 | `glyph` | `{ id: string, playerId: PlayerId, glyph: Glyph, shape: ShapeId, color: string }`, sent **once** per drawing |
 | `snapshot` | 20/s, see below |
-| `fx` | `{ type: 'hit'|'ko'|'perfect'|'fizzle'|'pickup'|'reflect'|'heal'|'stun', x, z, playerId?, value?, text? }` |
+| `fx` | `{ type: 'hit'|'ko'|'perfect'|'fizzle'|'pickup'|'reflect'|'heal'|'stun'|'chain', x, z, playerId?, value?, text? }`. `chain` = one arc of Storm's lightning, from `playerId` (the fighter or bug it starts at) to `x`/`z` |
 | `roundEnd` | `{ ranking: {id,name,character,kos,score,team?}[], teams?: {team,kos,score}[] }`. `teams` (winner first) and `team` only in team modes |
 
 ```ts

@@ -13,6 +13,8 @@ const HP_Y: float = 1.1
 ## Leg swing while walking (radians) and how fast it cycles per metre walked.
 const LEG_SWING: float = 0.45
 const LEG_CYCLE_PER_M: float = 9.0
+## How high a knock-up throws the bug (m).
+const KNOCK_UP_M: float = 0.8
 
 static var _shared: Dictionary = {}
 
@@ -21,6 +23,7 @@ var _legs: Array[Node3D] = []
 var _hp_fg: MeshInstance3D
 var _walk: float = 0.0
 var _last_pos: Vector3 = Vector3.INF
+var _hop: Tween
 
 
 ## Size follows the arena's player radius (a bug is a fighter of the same size on the server).
@@ -116,6 +119,16 @@ func setup(id: String, camera_basis: Basis) -> void:
 	add_child(overhead)
 	_part(a["hp_bg"], a["hp_bg_mat"], overhead, Vector3.ZERO, false)
 	_hp_fg = _part(a["hp_fg"], a["hp_fg_mat"], overhead, Vector3(0.0, 0.0, 0.01), false)
+
+
+## Thrown into the air and back down in `seconds` (the server's knock-up).
+func knock_up(seconds: float) -> void:
+	if _hop != null and _hop.is_valid():
+		_hop.kill()
+	_body.position.y = 0.0
+	_hop = _body.create_tween()
+	_hop.tween_property(_body, "position:y", KNOCK_UP_M, seconds * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_hop.tween_property(_body, "position:y", 0.0, seconds * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
 func apply(pos: Vector3, rot: float, hp: float, max_hp: float) -> void:

@@ -20,10 +20,17 @@ const MAX_GLYPHS: int = 400
 const AIM_FOLLOW_HZ: float = 30.0
 
 ## Attacks that stay on the field instead of flying (they come in `snapshot.projectiles` too): Idea's laser,
-## Air's tornado and Gopher's slash. Drawn from the attack's geometry, not as a flying glyph.
+## Air's tornado, Gopher's slash and Grip's ground slam. Drawn from the attack's geometry, not as a flying glyph.
 const LaserView: GDScript = preload("res://scripts/laser_view.gd")
 const TornadoView: GDScript = preload("res://scripts/tornado_view.gd")
 const SlashView: GDScript = preload("res://scripts/slash_view.gd")
+const QuakeView: GDScript = preload("res://scripts/quake_view.gd")
+## The cone attack whose ground stays broken (data/attacks.json `effect.id`).
+const EFFECT_QUAKE: String = "quake"
+## The cone attack that is drawn from its `fx: chain` arcs (FxLayer), not from its zone: Storm's lightning.
+const EFFECT_CHAIN: String = "chain"
+## The `fx: stun` text the server sends for a knock-up; `value` = how long, in ms.
+const KNOCK_UP_TEXT: String = "Knock-up!"
 ## Flying shots as real objects (wood, stone, ice, a snake...) instead of the neon drawing.
 const NatureShot = preload("res://scripts/nature_shot.gd")
 
@@ -97,6 +104,18 @@ func on_snapshot(d: Dictionary) -> void:
 		_buffer.pop_front()
 
 
+## A knock-up (Grip's slam) throws the fighter or bug into the air for as long as the server says.
+func on_fx(d: Dictionary) -> void:
+	if str(d.get("type", "")) != Protocol.FX_STUN or str(d.get("text", "")) != KNOCK_UP_TEXT or d.get("value") == null:
+		return
+	var id: String = str(d.get("playerId", ""))
+	var seconds: float = float(d.get("value", 0.0)) / 1000.0
+	if _players.has(id):
+		(_players[id] as CharacterView).knock_up(seconds)
+	elif _enemies.has(id):
+		(_enemies[id] as EnemyView).knock_up(seconds)
+
+
 func on_lobby(d: Dictionary) -> void:
 	var list: Variant = d.get("players", [])
 	if not list is Array:
@@ -156,6 +175,15 @@ func display_name(id: String, character: String) -> String:
 ## True for an id that belongs to a person in the round (lobby or snapshot), false for e.g. a Bug Swarm bug.
 func is_player(id: String) -> bool:
 	return names.has(id) or _players.has(id) or last_players.has(id)
+
+
+## Where a fighter or a bug stands on screen right now, or null when it is not on the field.
+func body_position(id: String) -> Variant:
+	if _players.has(id):
+		return (_players[id] as Node3D).position
+	if _enemies.has(id):
+		return (_enemies[id] as Node3D).position
+	return null
 
 
 ## Alive fighter positions, for the camera's zoom-to-fit.
@@ -297,12 +325,26 @@ func _render_enemies(e0s: Dictionary, e1s: Dictionary, alpha: float) -> void:
 func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: float) -> void:
 	for id: String in _projectiles.keys():
 		if not p0s.has(id):
-			(_projectiles[id] as Node).queue_free()
+			var gone: Node = _projectiles[id]
+			if gone.has_method("release"):
+				gone.call("release")  # broken ground stays a while and removes itself
+			else:
+				gone.queue_free()
 			_projectiles.erase(id)
 	for id: String in p0s:
 		var a: Dictionary = p0s[id]
 		var b: Dictionary = p1s.get(id, a)
 		var kind: String = Config.geometry_type(str(a.get("shape", "")))
+		if kind == "cone" and Config.effect_id(str(a.get("shape", ""))) == EFFECT_CHAIN:
+			# Nothing to draw here: only remember it, so its owner casts once.
+			if not _projectiles.has(id):
+				var cast: Node3D = Node3D.new()
+				add_child(cast)
+				_projectiles[id] = cast
+				var caster: CharacterView = _players.get(str(a.get("ownerId", "")))
+				if caster != null:
+					caster.play_cast()
+			continue
 		if kind == "beam" or kind == "spin" or kind == "cone":
 			_render_zone(id, kind, a, b, alpha, delta)
 			continue
@@ -331,8 +373,8 @@ func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: 
 		node.basis = (camera_basis * Basis(Vector3.BACK, phi)).scaled(Vector3.ONE * PROJECTILE_SIZE * maxf(grow, 0.2))
 
 
-## A laser, tornado or slash. It is drawn at its owner's rendered position, so it moves exactly with the
-## fighter; a laser ends where the server says (its range or the first obstacle).
+## A laser, tornado, slash or ground slam. It is drawn at its owner's rendered position, so it moves exactly with
+## the fighter; a laser ends where the server says (its range or the first obstacle). Broken ground stays put.
 func _render_zone(id: String, kind: String, a: Dictionary, b: Dictionary, alpha: float, delta: float) -> void:
 	var shape: String = str(a.get("shape", ""))
 	var owner_view: CharacterView = _players.get(str(a.get("ownerId", "")))
@@ -343,13 +385,20 @@ func _render_zone(id: String, kind: String, a: Dictionary, b: Dictionary, alpha:
 	var color: Color = owner_view.color if owner_view != null else Color.WHITE
 	var node: Node3D = _projectiles.get(id)
 	if node == null:
-		var script: GDScript = LaserView if kind == "beam" else (TornadoView if kind == "spin" else SlashView)
+		var quake: bool = kind == "cone" and Config.effect_id(shape) == EFFECT_QUAKE
+		var script: GDScript = LaserView if kind == "beam" else (TornadoView if kind == "spin" else (QuakeView if quake else SlashView))
+		var geometry: Dictionary = Config.geometry(shape)
+		if quake:
+			geometry = geometry.merged({"crackMs": Config.effect_param(shape, "crackMs", 4000.0)})
 		node = script.new()
 		add_child(node)
-		node.call("setup", color, Config.geometry(shape))
+		node.call("setup", color, geometry)
 		_projectiles[id] = node
 		if owner_view != null:
-			owner_view.play_cast()
+			if quake:
+				owner_view.play_slam()
+			else:
+				owner_view.play_cast()
 	match kind:
 		"beam":
 			# The end moves with the owner: keep the server's beam vector, start it at the rendered fighter.

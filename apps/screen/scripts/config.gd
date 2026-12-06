@@ -272,6 +272,21 @@ func attack_symbol(shape: String) -> String:
 	return str((a as Dictionary).get("symbol", "?")) if a is Dictionary else "?"
 
 
+## An attack's `effect.id` from data/attacks.json ("" when unknown).
+func effect_id(shape: String) -> String:
+	var a: Variant = attacks.get(shape)
+	var effect: Variant = (a as Dictionary).get("effect") if a is Dictionary else null
+	return str((effect as Dictionary).get("id", "")) if effect is Dictionary else ""
+
+
+## One number from an attack's `effect.params`, or `fallback` when it is not there.
+func effect_param(shape: String, key: String, fallback: float) -> float:
+	var a: Variant = attacks.get(shape)
+	var effect: Variant = (a as Dictionary).get("effect") if a is Dictionary else null
+	var params: Variant = (effect as Dictionary).get("params") if effect is Dictionary else null
+	return float((params as Dictionary).get(key, fallback)) if params is Dictionary else fallback
+
+
 ## Blast radius in metres of a thrown bomb (effect `explode`, Ferris's `&`), 0 for every other attack.
 func blast_radius(shape: String) -> float:
 	var a: Variant = attacks.get(shape)

@@ -8,8 +8,8 @@ extends Node3D
 ## Size of each model (the spinner is scaled). The game camera is far away (~30 m): real-world sizes would be
 ## a few pixels, so the shots are toy-sized up to roughly the old glyphs (about 0.6-0.9 m across).
 const SCALE: Dictionary = {
-	"lambda": 1.7, "safe_call": 1.9, "go": 1.6, "amp": 1.5, "shr": 1.8, "ushr": 1.8,
-	"tilde": 1.8, "braces": 1.8, "dollar": 1.7, "sigma": 2.6,
+	"lambda": 2.5, "safe_call": 2.7, "go": 1.6, "amp": 1.5, "shr": 1.8, "ushr": 1.8,
+	"tilde": 2.7, "braces": 1.8, "dollar": 1.7, "sigma": 2.6,
 }
 ## WorldView flies shots at this height (PROJECTILE_Y); the critter runs on the ground instead.
 const FLY_Y: float = 1.0
@@ -36,6 +36,9 @@ var _segments: Array[Node3D] = []   ## snake body, head first
 var _spark: MeshInstance3D
 var _ground_y: float = 0.0     ## the critter's spinner height that puts its feet on the floor
 var _scale: float = 1.0
+## Stones: each one spins at its own rate around its own tilted axis.
+var _spin_axis: Vector3 = Vector3.UP
+var _spin_rate: float = 18.0
 
 
 static func has_model(shape: String) -> bool:
@@ -79,7 +82,7 @@ func animate(delta: float) -> void:
 			if _spark != null:
 				_spark.scale = Vector3.ONE * (0.7 + 0.5 * absf(sin(_age * 40.0)))
 		"shr", "ushr":
-			_spinner.rotation.y = _age * 18.0
+			_spinner.basis = Basis(_spin_axis, _age * _spin_rate).scaled(Vector3.ONE * _scale)
 		"tilde":
 			for i: int in range(_segments.size()):
 				var seg: Node3D = _segments[i]
@@ -147,13 +150,50 @@ func _bomb(owner_color: Color) -> void:
 	_spinner.add_child(_spark)
 
 
+## Leo's stones: no two alike. A random kind (flat skipping stone, round cobble, jagged chunk, pair of pebbles),
+## size, shade and tilt, and some fly a little to one side or higher of the real path. That offset is only the
+## picture: the hitbox stays on the server's path.
+const STONE_SHADES: Array[Color] = [Color("#8e8b84"), Color("#7b7770"), Color("#9c958a"), Color("#6f6a62"), Color("#a29a8c")]
+const STONE_SIDE_M: float = 0.32
+const STONE_LIFT_M: float = 0.18
+
+
 func _pebble(size: float, owner_color: Color) -> void:
-	var stone: MeshInstance3D = _sphere(0.16 * size, _mat(STONE.darkened(0.1 * (size - 1.0) * 4.0), 0.9))
-	stone.scale = Vector3(1.3, 0.45, 1.0)
-	_spinner.add_child(stone)
-	var mark: MeshInstance3D = _box(Vector3(0.06, 0.02, 0.2) * size, _mat(owner_color, 0.7))
-	mark.position.y = 0.07 * size
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.randomize()
+	var shade: Color = STONE_SHADES[rng.randi_range(0, STONE_SHADES.size() - 1)]
+	if size > 1.0:
+		shade = shade.darkened(0.25)
+	var mat: StandardMaterial3D = _mat(shade, rng.randf_range(0.75, 1.0))
+	var r: float = 0.16 * size * rng.randf_range(0.8, 1.2)
+	match rng.randi_range(0, 3):
+		0:  # flat skipping stone
+			var flat: MeshInstance3D = _sphere(r, mat)
+			flat.scale = Vector3(1.35, rng.randf_range(0.35, 0.5), rng.randf_range(0.85, 1.05))
+			_spinner.add_child(flat)
+		1:  # round cobble
+			var cobble: MeshInstance3D = _sphere(r * 0.85, mat)
+			cobble.scale = Vector3(rng.randf_range(1.0, 1.2), rng.randf_range(0.8, 0.95), 1.0)
+			_spinner.add_child(cobble)
+		2:  # jagged chunk: two boxes at odd angles
+			for i: int in range(2):
+				var chunk: MeshInstance3D = _box(Vector3(r * 1.6, r * 1.1, r * 1.3) * (1.0 - 0.3 * float(i)), mat)
+				chunk.rotation = Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.8, 0.8), rng.randf_range(-0.6, 0.6))
+				chunk.position = Vector3(rng.randf_range(-0.04, 0.04), float(i) * r * 0.4, rng.randf_range(-0.04, 0.04))
+				_spinner.add_child(chunk)
+		_:  # a pair of pebbles stuck together
+			for i: int in range(2):
+				var pebble: MeshInstance3D = _sphere(r * (0.75 - 0.15 * float(i)), mat)
+				pebble.scale = Vector3(1.2, 0.7, 1.0)
+				pebble.position = Vector3((float(i) - 0.5) * r * 1.1, 0.0, rng.randf_range(-0.03, 0.03))
+				_spinner.add_child(pebble)
+	var mark: MeshInstance3D = _box(Vector3(0.05, 0.02, 0.16) * size, _mat(owner_color, 0.7))
+	mark.position.y = r * 0.45
 	_spinner.add_child(mark)
+	# Its own spin, and a little off the real path.
+	_spin_axis = Vector3(rng.randf_range(-0.5, 0.5), 1.0, rng.randf_range(-0.5, 0.5)).normalized()
+	_spin_rate = rng.randf_range(12.0, 24.0) * (1.0 if rng.randf() < 0.5 else -1.0)
+	_spinner.position = Vector3(0.0, rng.randf_range(-0.4, 1.0) * STONE_LIFT_M, rng.randf_range(-1.0, 1.0) * STONE_SIDE_M)
 
 
 func _snake(owner_color: Color) -> void:

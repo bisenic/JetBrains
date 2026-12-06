@@ -63,16 +63,18 @@ export type AttackSlot = (typeof ATTACK_SLOTS)[number];
  *   `turnMinSpeedPct` (boomerang): flies out fast and brakes toward max range, `speed * sqrt(1 - travelled/range)`,
  *   never below this share; on the way back it speeds up the same way to `returnSpeedMps`.
  *   `lifeMs` = it is gone this long after it was fired, however far it got. `bounces` = after a hit it does not
- *   end but jumps on to the nearest enemy it has not hit yet (within `homing.seekRangeM`, else `rangeM`, and in
- *   sight), at most this many times; every jump starts a fresh `rangeM`. No such enemy = it ends as usual.
+ *   end but jumps on to the nearest enemy it has not hit yet (within `bounceRangeM`, else `homing.seekRangeM`,
+ *   else `rangeM`, and in sight), at most this many times. Each jump may fly that same reach (not a fresh full
+ *   `rangeM`), so a snake that misses its next target fizzles out close by. No such enemy = it ends as usual.
  * - `cone`: instant, hits everything within `rangeM` inside `coneDeg` (Gopher's short slash).
  * - `beam`: a laser held for `ticks` x `tickMs` from the shooter's centre along the aim direction, `rangeM` long
  *   (or up to the first obstacle) and `widthM` wide. Every tick (the first one at once) hits every enemy whose
- *   body touches it. The beam follows the shooter, its direction stays locked, and the shooter cannot fire
- *   again until it is over.
+ *   body touches it. The beam follows the shooter and the shooter cannot fire anything else while it is on.
+ *   Held FIRE (see World.autoFire): it starts as soon as the player drags or holds, turns with the drag
+ *   (`turnRateDeg`), and the next charge takes over when one ends, for as long as FIRE is held.
  * - `spin`: a tornado around the shooter, `radiusM` around its centre, for `ticks` x `tickMs`. Every tick (the
- *   first one at once) hits every enemy whose body touches it. It moves with the shooter, who cannot fire again
- *   until it is over.
+ *   first one at once) hits every enemy whose body touches it. It moves with the shooter, who cannot fire anything
+ *   else while it spins. Held FIRE chains the charges one after another, like the laser.
  * - `spot`: placed `rangeM` in front, triggers within `radiusM` (trap).
  * - `wall`: placed `rangeM` in front, `lengthM` across the aim direction, `thicknessM` thick.
  * - `self`: no reach (heal, reflect).
@@ -90,6 +92,8 @@ export const attackGeometrySchema = z.discriminatedUnion('type', [
       turnMinSpeedPct: z.number().gt(0).max(1).optional(),
       lifeMs: ms.positive().optional(),
       bounces: count.optional(),
+      /** With `bounces`: how far a jump reaches, and how far the snake may fly on each jump. */
+      bounceRangeM: z.number().positive().optional(),
       homing: z
         .strictObject({
           seekRangeM: z.number().positive(),
@@ -106,6 +110,8 @@ export const attackGeometrySchema = z.discriminatedUnion('type', [
     widthM: z.number().positive(),
     ticks: count,
     tickMs: ms,
+    /** While FIRE is held and dragged, the laser turns toward the aim at most this fast (deg/s). */
+    turnRateDeg: z.number().positive().optional(),
   }),
   z.strictObject({ type: z.literal('spin'), radiusM: z.number().positive(), ticks: count, tickMs: ms }),
   z.strictObject({ type: z.literal('spot'), rangeM: metres, radiusM: z.number().positive() }),

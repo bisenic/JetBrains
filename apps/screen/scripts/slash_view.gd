@@ -1,7 +1,7 @@
 extends Node3D
-## Gopher's slash (`<-`, geometry `cone`) in the nature style: three claw streaks sweep across the real cone
-## (`rangeM`, `coneDeg`) in front of the fighter, tearing up clumps of grass and dirt that fly out and fall, and
-## leaving a scuffed patch of earth over the cone's real reach. Lit by the sun, casting shadows, no glow.
+## Gopher's slash (`<-`, geometry `cone`): a stylized sword-slash crescent (`shaders/slash.gdshader`) sweeps
+## across the real cone (`rangeM`, `coneDeg`) in front of the fighter, tearing up clumps of grass and dirt that fly
+## out and fall, and leaving a scuffed patch of earth over the cone's real reach.
 ## The server already dealt the damage when it fired; this lives as long as the server keeps the swing.
 
 const SWING_Y: float = 0.7
@@ -10,7 +10,10 @@ const FADE_S: float = 0.3
 const SEGMENTS: int = 24
 const CLUMPS: int = 10
 const GRAVITY: float = 9.0
-const CLAW: Color = Color("#ece6d6")
+const SLASH_SHADER: Shader = preload("res://shaders/slash.gdshader")
+## The crescent: from this share of the range out to the full range, rolled a little so it reads as a diagonal cut.
+const BLADE_INNER: float = 0.45
+const BLADE_ROLL_DEG: float = 10.0
 const SCUFF: Color = Color("#5b4630")
 const GRASS: Array[Color] = [Color("#5b8a2a"), Color("#4a7424"), Color("#6b4f33")]
 
@@ -19,8 +22,7 @@ var _half: float = 1.0
 var _age: float = 0.0
 var _side: float = 1.0
 var _pivot: Node3D       ## yawed to the aim direction, local +x = the middle of the cone
-var _claws: Array[MeshInstance3D] = []
-var _claw_mat: StandardMaterial3D
+var _blade_mat: ShaderMaterial
 var _scuff: MeshInstance3D
 var _scuff_mat: StandardMaterial3D
 var _clumps: Array[MeshInstance3D] = []
@@ -35,21 +37,20 @@ func setup(color: Color, geometry: Dictionary) -> void:
 	_pivot = Node3D.new()
 	add_child(_pivot)
 
-	# Three claw streaks, a little apart, tinted very slightly with the owner's colour.
-	_claw_mat = StandardMaterial3D.new()
-	_claw_mat.albedo_color = Color(CLAW.lerp(color, 0.15), 0.85)
-	_claw_mat.roughness = 0.6
-	_claw_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_claw_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for i: int in range(3):
-		var r: float = _range * (0.62 + 0.14 * float(i))
-		var claw: MeshInstance3D = MeshInstance3D.new()
-		claw.mesh = _sector(r - 0.05, r + 0.05, _half)
-		claw.material_override = _claw_mat
-		claw.position.y = SWING_Y + float(i) * 0.08
-		claw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		_pivot.add_child(claw)
-		_claws.append(claw)
+	# The blade's trail: white on the cutting edge, the owner's colour behind it.
+	_blade_mat = ShaderMaterial.new()
+	_blade_mat.shader = SLASH_SHADER
+	_blade_mat.set_shader_parameter("edge_color", color.lerp(Color.WHITE, 0.2))
+	_blade_mat.set_shader_parameter("flip", 1.0 if _side < 0.0 else 0.0)
+	_blade_mat.set_shader_parameter("seed", randf() * 50.0)
+	_blade_mat.set_shader_parameter("sweep", 0.0)
+	var blade: MeshInstance3D = MeshInstance3D.new()
+	blade.mesh = _sector(_range * BLADE_INNER, _range, _half)
+	blade.material_override = _blade_mat
+	blade.position.y = SWING_Y
+	blade.rotation.x = _side * deg_to_rad(BLADE_ROLL_DEG)
+	blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pivot.add_child(blade)
 
 	# The ground it tore up: the real reach of the cone.
 	_scuff_mat = StandardMaterial3D.new()
@@ -95,12 +96,8 @@ func update_slash(origin: Vector3, angle: float, delta: float) -> void:
 	var sweep: float = clampf(_age / SWEEP_S, 0.0, 1.0)
 	var eased: float = 1.0 - pow(1.0 - sweep, 3.0)
 	var fade: float = clampf(1.0 - (_age - SWEEP_S) / FADE_S, 0.0, 1.0)
-	# The streaks open up across the cone in the swing direction (scaled from a thin sliver to full width).
-	for i: int in range(_claws.size()):
-		var claw: MeshInstance3D = _claws[i]
-		claw.rotation.y = _side * (1.0 - eased) * _half * 0.9
-		claw.scale = Vector3(1.0, 1.0, maxf(eased, 0.05))
-	_claw_mat.albedo_color.a = 0.85 * fade
+	_blade_mat.set_shader_parameter("sweep", eased)
+	_blade_mat.set_shader_parameter("dissolve", 1.0 - fade)
 	_scuff_mat.albedo_color.a = 0.35 * clampf(eased * 2.0, 0.0, 1.0) * maxf(fade, 0.4)
 	for i: int in range(_clumps.size()):
 		var clump: MeshInstance3D = _clumps[i]
@@ -114,12 +111,17 @@ func update_slash(origin: Vector3, angle: float, delta: float) -> void:
 
 
 ## A flat ring sector from `inner` to `outer` metres, `half` radians to each side of local +x, lying in x/z.
+## UV.x runs along the arc, UV.y from the inner edge (0) to the outer (1).
 static func _sector(inner: float, outer: float, half: float) -> ArrayMesh:
 	var verts: PackedVector3Array = PackedVector3Array()
 	var normals: PackedVector3Array = PackedVector3Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
 	var indices: PackedInt32Array = PackedInt32Array()
 	for i: int in range(SEGMENTS + 1):
-		var a: float = lerpf(-half, half, float(i) / float(SEGMENTS))
+		var t: float = float(i) / float(SEGMENTS)
+		var a: float = lerpf(-half, half, t)
+		uvs.append(Vector2(t, 0.0))
+		uvs.append(Vector2(t, 1.0))
 		verts.append(Vector3(cos(a) * inner, 0.0, sin(a) * inner))
 		verts.append(Vector3(cos(a) * outer, 0.0, sin(a) * outer))
 		normals.append(Vector3.UP)
@@ -131,6 +133,7 @@ static func _sector(inner: float, outer: float, half: float) -> ArrayMesh:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh: ArrayMesh = ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

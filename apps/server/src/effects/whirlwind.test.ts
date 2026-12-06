@@ -56,6 +56,25 @@ describe('effect: whirlwind (Air @ and ∞)', () => {
     expect(air.loaded).toHaveLength(0);
   });
 
+  it('holding FIRE spins out every loaded charge, one after another', () => {
+    const { world } = makeWorld();
+    const air = place(world, 'air', 'air', 0);
+    const near = place(world, 'near', 'kodee', 1.5);
+    for (let i = 0; i < 3; i += 1) world.load('air', GLYPH, 'whirl', 80, false);
+    const shots = (): number => air.loaded.reduce((n, e) => n + e.shots.length, 0);
+    const total = shots();
+    world.fireDown('air');
+    run(world, data.event.fire.holdMs + 50);
+    expect(world.zones).toHaveLength(1);
+    run(world, (total - 1) * whirl.ticks * whirl.tickMs);
+    expect(shots()).toBe(0);
+    expect(world.zones).toHaveLength(1);
+    expect(near.hp).toBeLessThan(near.maxHp);
+    world.fireUp('air');
+    run(world, whirl.ticks * whirl.tickMs + 50);
+    expect(world.zones).toHaveLength(0);
+  });
+
   it('∞ pulls enemies in, never closer than touching Air', () => {
     const { world } = makeWorld();
     place(world, 'air', 'air', 0);
