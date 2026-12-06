@@ -105,7 +105,8 @@ func _ready() -> void:
 	Net.round_end_received.connect(_world.on_round_end)
 	Net.connection_changed.connect(_on_connection)
 
-	if Config.fullscreen and DisplayServer.get_name() != "headless":
+	# Inside the editor's Game tab the window cannot go fullscreen, so do not ask for it there.
+	if Config.fullscreen and DisplayServer.get_name() != "headless" and not Engine.is_embedded_in_editor():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_update_camera(0.0)
 

@@ -15,8 +15,22 @@ const WHITE: Color = Color("#ffffff")
 const CYAN: Color = Color("#4ae3ff")
 const ORANGE: Color = Color("#ff8a1f")
 
+## The bomb blast (Ferris's `&`): two stylized explosions from Binbun3D's CC0 pack, played together.
+const BLAST_BURST: PackedScene = preload("res://vfx/explosions/effects/vfx_burst_explosion_01.tscn")
+const BLAST_AIR: PackedScene = preload("res://vfx/explosions/effects/vfx_air_explosion_00.tscn")
+## How wide each one is at scale 1 (m, measured), so it can be sized to the attack's blast radius.
+const BLAST_BURST_RADIUS_M: float = 5.0
+const BLAST_AIR_RADIUS_M: float = 2.7
+## The fireball sits at chest height, the shockwave ring on the floor.
+const BLAST_AIR_Y: float = 1.0
+
 ## Set by main.gd. Used only to tell a person's KO from a Bug Swarm bug being squashed (`playerId` = "bug12").
 var world: WorldView
+
+
+## Plays both explosions once out of sight, so their shaders and noise textures are ready before the first bomb.
+func _ready() -> void:
+	_blast(Vector3(0.0, -200.0, 0.0), 1.0)
 
 
 func on_fx(d: Dictionary) -> void:
@@ -28,9 +42,9 @@ func on_fx(d: Dictionary) -> void:
 	var value: int = int(d.get("value", 0)) if d.get("value") != null else 0
 	match type:
 		Protocol.FX_HIT when text != "":
-			# A bomb went off (Ferris's `&`): the ring shows how far the blast reaches.
+			# A bomb went off (Ferris's `&`): the explosion is as wide as the blast reaches.
 			_pop(text, pos, ORANGE, 170, true)
-			_dust(pos, maxf(Config.largest_blast(), 1.2), 14, true)
+			_blast(pos, maxf(Config.largest_blast(), 1.2))
 		Protocol.FX_HIT:
 			_pop("-%d" % value if value > 0 else "hit", pos, WHITE, 120 + mini(value, 40) * 2, true)
 			_dust(pos, 0.7, 5, false)
@@ -91,6 +105,27 @@ func _pop(text: String, pos: Vector3, color: Color, font_size: int, punch: bool)
 	tween.tween_property(l, "modulate:a", 0.0, LIFE_S * 0.4).set_delay(LIFE_S * 0.6)
 	tween.tween_property(l, "outline_modulate:a", 0.0, LIFE_S * 0.4).set_delay(LIFE_S * 0.6)
 	tween.chain().tween_callback(l.queue_free)
+
+
+## A bomb blast `radius` metres wide: a shockwave ring on the floor and a fireball above it.
+func _blast(pos: Vector3, radius: float) -> void:
+	_explosion(BLAST_BURST, Vector3(pos.x, 0.05, pos.z), radius / BLAST_BURST_RADIUS_M)
+	_explosion(BLAST_AIR, Vector3(pos.x, BLAST_AIR_Y, pos.z), radius / BLAST_AIR_RADIUS_M)
+
+
+## One explosion from the pack, played once and then removed.
+func _explosion(scene: PackedScene, pos: Vector3, size: float) -> void:
+	var e: Node3D = scene.instantiate() as Node3D
+	e.set("autoplay", false)
+	e.set("one_shot", true)
+	e.position = pos
+	e.scale = Vector3.ONE * size
+	for c: Node in e.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(e)
+	e.connect("finished", e.queue_free)
+	e.call("play")
 
 
 ## A puff of dust (and, for a blast or a KO, clods of dirt) where something hit: lit by the sun, no glow.
