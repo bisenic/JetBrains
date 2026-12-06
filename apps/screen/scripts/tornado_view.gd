@@ -91,6 +91,9 @@ func setup(color: Color, geometry: Dictionary) -> void:
 	edge.rings = 64
 	edge.ring_segments = 4
 	_floor_mat = _dusty(Color(DIRT.r, DIRT.g, DIRT.b, 0.45))
+	# The real hit radius must always show: drawn over the grass (and anything else in the way).
+	_floor_mat.no_depth_test = true
+	_floor_mat.render_priority = 3
 	_floor = MeshInstance3D.new()
 	_floor.mesh = edge
 	_floor.material_override = _floor_mat

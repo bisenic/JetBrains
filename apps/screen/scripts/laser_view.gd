@@ -71,6 +71,9 @@ func setup(color: Color, geometry: Dictionary) -> void:
 	_floor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_floor_mat.albedo_color = Color(0.2, 0.15, 0.1, 0.3)
 	_floor_mat.roughness = 1.0
+	# Where the beam hits must always show: drawn over the grass (and anything else in the way).
+	_floor_mat.no_depth_test = true
+	_floor_mat.render_priority = 3
 	var quad: PlaneMesh = PlaneMesh.new()
 	quad.size = Vector2(1.0, _width_m)
 	_floor = MeshInstance3D.new()

@@ -56,6 +56,9 @@ func setup(color: Color, geometry: Dictionary) -> void:
 	_scuff_mat.albedo_color = Color(SCUFF, 0.35)
 	_scuff_mat.roughness = 1.0
 	_scuff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# The real reach must always show: drawn over the grass (and anything else in the way).
+	_scuff_mat.no_depth_test = true
+	_scuff_mat.render_priority = 3
 	_scuff = MeshInstance3D.new()
 	_scuff.mesh = _sector(0.3, _range, _half)
 	_scuff.material_override = _scuff_mat

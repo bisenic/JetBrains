@@ -14,6 +14,11 @@ extends Node3D
 ##   --menu                   open the Esc menu shortly after start (to look at it in a screenshot)
 ##   --screenshot=<file.png>  save one frame after --screenshot-delay=<s> (default 3) and quit
 ##   --mute                   start with sound off (M toggles it; see sound_layer.gd)
+##   --sun=<0..1>             start the sun at this point of its swing (0 = left, 0.5 = right), for screenshots
+
+## Most pixels the 3D world is rendered with (1080p); a bigger window gets them scaled up (_fit_render_scale).
+const MAX_3D_PIXELS: float = 1920.0 * 1080.0
+const MIN_3D_SCALE: float = 0.5
 
 ## Camera tilt below the horizon (Brawl Stars style). Fixed: the camera only moves and zooms, never rotates.
 const PITCH_DEG: float = 70.0
@@ -30,6 +35,17 @@ const MIN_ZOOM_SHARE: float = 0.85
 const MAX_SHIFT_M: float = 2.0
 const PLAYER_PAD_M: float = 4.0
 const CAMERA_SMOOTH: float = 1.5
+
+## The sun is not a day cycle: it only drifts slowly from the left of the arena to the right and back, so the
+## shadows creep a little and the scene feels alive. Yaw 0 = sun straight behind the camera; negative = left.
+## It stands a bit higher in the middle of the swing than at the ends, like the top of a short arc.
+const SUN_YAW_LEFT_DEG: float = -40.0
+const SUN_YAW_RIGHT_DEG: float = 40.0
+## Fairly low, like late afternoon: long warm shadows (golden hour), still high enough to light the meadow.
+const SUN_HEIGHT_ENDS_DEG: float = 36.0
+const SUN_HEIGHT_MID_DEG: float = 46.0
+## Seconds for one full swing left -> right -> left.
+const SUN_PERIOD_S: float = 240.0
 
 var _camera: Camera3D
 var _arena: Node3D
@@ -48,6 +64,8 @@ var _cam_initialized: bool = false
 var _screenshot_path: String = ""
 var _screenshot_in: float = 3.0
 var _hide_hud: bool = false
+var _sun: DirectionalLight3D
+var _sun_time: float = 0.0
 
 
 func _ready() -> void:
@@ -107,7 +125,19 @@ func _ready() -> void:
 
 	if Config.fullscreen and DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	get_viewport().size_changed.connect(_fit_render_scale)
+	_fit_render_scale()
 	_update_camera(0.0)
+
+
+## Renders the 3D world with at most MAX_3D_PIXELS and lets FSR scale it up to the window, so a retina or 4K
+## screen costs about as much as a 1080p one. The HUD is drawn at the window's own resolution and stays sharp.
+func _fit_render_scale() -> void:
+	var vp: Viewport = get_viewport()
+	var px: Vector2i = get_window().size
+	var share: float = clampf(sqrt(MAX_3D_PIXELS / maxf(float(px.x * px.y), 1.0)), MIN_3D_SCALE, 1.0)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if share < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = share if share < 0.99 else 1.0
 
 
 func _parse_args() -> void:
@@ -116,6 +146,8 @@ func _parse_args() -> void:
 			_screenshot_path = arg.trim_prefix("--screenshot=")
 		elif arg.begins_with("--screenshot-delay="):
 			_screenshot_in = float(arg.trim_prefix("--screenshot-delay="))
+		elif arg.begins_with("--sun="):
+			_sun_time = clampf(float(arg.trim_prefix("--sun=")), 0.0, 1.0) * SUN_PERIOD_S
 		elif arg == "--hide-hud":
 			_hide_hud = true
 		elif arg == "--menu":
@@ -171,6 +203,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_update_camera(delta)
+	_update_sun(delta)
+	_arena.call("update_grass", _world.grass_movers(), delta)
 	if _screenshot_path != "":
 		_screenshot_in -= delta
 		if _screenshot_in <= 0.0:
@@ -187,14 +221,45 @@ func _build_environment() -> void:
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#2f5d3a")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.85, 0.92, 1.0)
-	env.ambient_light_energy = 0.5
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# Ambient light comes from a sky (blue from above, a little green bounce from below) instead of one flat
+	# colour, so faces turned up, sideways and down get different light, as outdoors.
+	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.5, 0.6, 0.74)
+	sky_mat.sky_horizon_color = Color(0.84, 0.82, 0.76)
+	sky_mat.ground_horizon_color = Color(0.58, 0.6, 0.42)
+	sky_mat.ground_bottom_color = Color(0.2, 0.3, 0.14)
+	var sky: Sky = Sky.new()
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 1.0
+	env.ambient_light_energy = 0.55
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	# Contact shadows: darker where grass meets the ground, at the foot of rocks, trees and fighters.
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.0
+	env.ssao_power = 1.1
+	env.ssao_detail = 0.5
+	env.ssao_light_affect = 0.15
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 6.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.15
+	env.adjustment_saturation = 1.12
+	# A light warm haze: the air between the camera and the ground catches the golden sun.
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(0.98, 0.84, 0.6)
+	env.fog_light_energy = 0.4
+	env.fog_sun_scatter = 0.35
+	env.fog_density = 0.0012
+	env.fog_sky_affect = 0.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.glow_strength = 1.0
-	env.glow_bloom = 0.05
+	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.set_glow_level(0, 0.0)
@@ -207,13 +272,34 @@ func _build_environment() -> void:
 	world_env.environment = env
 	add_child(world_env)
 
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.rotation = Vector3(deg_to_rad(-60.0), deg_to_rad(30.0), 0.0)
-	sun.light_energy = 0.9
-	sun.light_color = Color(1.0, 0.95, 0.9)
-	sun.shadow_enabled = true
-	add_child(sun)
+	_sun = DirectionalLight3D.new()
+	_sun.name = "Sun"
+	# Golden late-afternoon sun, not too strong.
+	_sun.light_energy = 1.35
+	_sun.light_color = Color(1.0, 0.78, 0.5)
+	# The sun is a disc, not a point: shadow edges soften with distance from what casts them.
+	_sun.light_angular_distance = 0.6
+	_sun.shadow_enabled = true
+	_sun.shadow_bias = 0.03
+	_sun.shadow_normal_bias = 1.0
+	_sun.shadow_blur = 1.0
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_sun.directional_shadow_blend_splits = true
+	_sun.directional_shadow_max_distance = 110.0
+	add_child(_sun)
+	_update_sun(0.0)
+
+
+## Moves the sun along its slow left-right swing (see SUN_*).
+func _update_sun(delta: float) -> void:
+	_sun_time = fmod(_sun_time + delta, SUN_PERIOD_S)
+	# -cos: starts on the left, eases in and out at the ends.
+	var s: float = -cos(_sun_time / SUN_PERIOD_S * TAU) * 0.5 + 0.5
+	var yaw: float = lerpf(SUN_YAW_LEFT_DEG, SUN_YAW_RIGHT_DEG, s)
+	var height: float = lerpf(SUN_HEIGHT_ENDS_DEG, SUN_HEIGHT_MID_DEG, sin(s * PI))
+	# The light shines along its -z: pitch it down by the sun's height, then turn it so the sun stands
+	# at `yaw` (to the right of the camera for a positive yaw).
+	_sun.rotation = Vector3(deg_to_rad(-height), deg_to_rad(yaw), 0.0)
 
 
 # --- camera framing -------------------------------------------------------------------------------
