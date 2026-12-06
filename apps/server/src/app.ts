@@ -48,6 +48,16 @@ export interface App {
   close(): Promise<void>;
 }
 
+/**
+ * Phones keep pages in their cache. Without these headers a phone can show an old build after a rebuild:
+ * it reuses the cached index.html, and that still points at the old hashed bundles.
+ * Vite's hashed files in /assets/ never change, so they may be cached for good; everything else is checked every time.
+ */
+function cacheHeaders(res: { setHeader(name: string, value: string): unknown }, path: string): void {
+  const hashed = /[\\/]assets[\\/][^\\/]+-[\w-]{8}\.\w+$/.test(path);
+  res.setHeader('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
+}
+
 const dist = (app: string): string => fileURLToPath(new URL(`../../${app}/dist`, import.meta.url));
 
 export async function startApp(options: AppOptions): Promise<App> {
@@ -97,8 +107,8 @@ export async function startApp(options: AppOptions): Promise<App> {
     if (!existsSync(controller) || !existsSync(admin)) {
       throw new Error('Controller/admin are not built. Run `pnpm build` (or `pnpm start`, which builds first).');
     }
-    web.use('/admin', express.static(admin));
-    web.use(express.static(controller));
+    web.use('/admin', express.static(admin, { setHeaders: cacheHeaders }));
+    web.use(express.static(controller, { setHeaders: cacheHeaders }));
   }
 
   hub.attach(server);
