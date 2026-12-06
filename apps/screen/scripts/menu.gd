@@ -5,6 +5,8 @@ extends CanvasLayer
 ##               or on its own once everybody is ready (the server's countdown)
 ##   in a round: opening it pauses the round (`pause`), RESUME / closing it resumes, RETURN TO LOBBY, QUIT GAME
 ##   otherwise:  BACK, RETURN TO LOBBY, QUIT GAME
+## Always there: GRAPHICS: HIGH / LOW, which switches the graphics quality at once (graphics.gd) and is
+## remembered on this machine.
 ## It only sends intents. The server decides whether a round can start and what paused means.
 
 const DIM_BG: Color = Color(0.02, 0.01, 0.05, 0.78)
@@ -122,7 +124,7 @@ func close() -> void:
 
 # --- items ------------------------------------------------------------------------------------
 
-func _rebuild() -> void:
+func _rebuild(focus_graphics: bool = false) -> void:
 	for c: Node in _items.get_children():
 		_items.remove_child(c)
 		c.queue_free()
@@ -142,7 +144,10 @@ func _rebuild() -> void:
 			_title.text = "MENU"
 			first = _add("BACK", close)
 			_add("RETURN TO LOBBY", _to_lobby)
+	var graphics: Button = _add("GRAPHICS: %s" % Graphics.quality.to_upper(), _toggle_graphics)
 	_add("QUIT GAME", _quit)
+	if focus_graphics:
+		first = graphics
 	if first != null:
 		first.grab_focus.call_deferred()
 
@@ -152,6 +157,11 @@ func _to_lobby() -> void:
 	is_open = false
 	_root.visible = false
 	Net.send_to_lobby()
+
+
+func _toggle_graphics() -> void:
+	Graphics.toggle()
+	_rebuild(true)
 
 
 ## Through the window-close path, so ServerHost stops the server it started.

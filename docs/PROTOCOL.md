@@ -43,7 +43,7 @@ type ShapeId = 'lambda'|'safe_call'|'amp'|'try'|'shr'|'ushr'
              |'braces'|'dollar'|'sigma'|'empty_set'|'bang'|'check'|'whirl'|'loop';
 type AttackKind = 'stack'|'burst';
 type PickupId = 'refactor'|'code_completion'|'multi_cursor'|'ctrl_z'|'debugger';
-type TrapType = 'wall';   // Grip's wall
+type TrapType = 'wall';   // Linter's wall
 type ItemId = 'knife'|'shield'|'apple'|'clover'|'tent'|'vampire_fangs'|'baseball_bat'
             |'winged_boots'|'boxing_gloves'|'rocket'|'cardboard_box';   // Bug Swarm drops, data/items.json
 type DropType = ItemId | 'heal_orb';
@@ -150,7 +150,7 @@ type Snapshot = {
                                            that bug). `glyphId` is '' and `shape` means nothing */ }[];
   /* Also attacks that stay on the field for a while; the screen draws them from the attack's `geometry`:
      `beam` (Idea's laser): x/z = where the beam ends (its range or the first obstacle), rot = its direction,
-     and it starts at the owner. `spin` (Air's tornado) and `cone` (Grip's slam): x/z = the owner's centre,
+     and it starts at the owner. `spin` (Air's tornado) and `cone` (Linter's slam): x/z = the owner's centre,
      rot = the aim direction. */
   pickups: { id, type: PickupId, x, z }[];
   traps: { id, type: TrapType, x, z, ownerId }[];

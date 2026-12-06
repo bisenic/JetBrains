@@ -2,7 +2,7 @@ import type { EffectFactory } from '../game/types';
 import { need } from './params';
 
 /**
- * Ferris's `&` bomb: a slow throw that blows up where it stops (on a hit, at max range or against an
+ * Rusty's `&` bomb: a slow throw that blows up where it stops (on a hit, at max range or against an
  * obstacle) and deals the shot's damage to every enemy within `blastM` of that spot. The enemy it hit
  * directly already took the damage and is not hit twice.
  */

@@ -44,7 +44,13 @@ builds, and opens the big screen. Nothing else to start: **the Godot screen owns
 - The operator panel is at `http://localhost:3000/admin`.
 - Settings: copy `apps/screen/screen_config.example.json` to `apps/screen/screen_config.json` (or next to the
   exported executable). `repoRoot` = where this repo is, `startServer: false` = only connect, `node` = path to
-  Node if it is not on the PATH, `lanHost` = the address phones should use.
+  Node if it is not on the PATH, `lanHost` = the address phones should use, `graphics` = `"high"` or `"low"`.
+- **Graphics quality:** Esc on the big screen > **GRAPHICS: HIGH / LOW**. It switches at once and is remembered on
+  that machine. High is the full look. Low is for laptops without a real graphics card: the 3D world is drawn at
+  720p and scaled up, with cheaper anti-aliasing and shadows, no contact shadows and thinner grass, which is well
+  under half the work for the graphics card. `--graphics=low` after `--` forces it for one run.
+- The big screen needs **Godot 4.7** (standard build, not .NET), on Windows or macOS. A machine without Vulkan /
+  Metal falls back to Godot's OpenGL renderer by itself.
 - Godot is found as `godot` on the PATH or through `GODOT_BIN`. An exported screen build (`dist/screen/`) is used
   when present; the export presets are not in the repo yet.
 

@@ -1,0 +1,22 @@
+{
+  "parts": {
+    "dm": {
+      "replay": "wip/trailer/dm.jsonl",
+      "shots": [
+        { "from": 56.5, "dur": 4, "target": [0, 0, 1], "yaw": [-22, -4], "pitch": [48, 58], "dist": [50, 41], "fov": 38 },
+        { "from": 58.5, "dur": 4, "target": "follow", "yaw": [30, 75], "pitch": 22, "dist": 10, "fov": 45, "lift": 1.0 },
+        { "from": 91.5, "dur": 4, "target": "follow", "yaw": [-100, -60], "pitch": 20, "dist": 11, "fov": 45, "lift": 1.0 },
+        { "from": 73, "dur": 4, "target": "follow", "pick": 1, "yaw": [150, 195], "pitch": 24, "dist": 10, "fov": 48, "lift": 1.0 }
+      ]
+    },
+    "swarm": {
+      "replay": "wip/trailer/swarm.jsonl",
+      "shots": [
+        { "from": 131, "dur": 3.5, "target": "pack", "yaw": [0, 45], "pitch": 86, "dist": [30, 23], "fov": 38 },
+        { "from": 99.5, "dur": 3.5, "target": "follow", "yaw": [80, 40], "pitch": 21, "dist": 10, "fov": 45, "lift": 1.0 },
+        { "from": 139.5, "dur": 3, "target": "pack", "yaw": [95, 70], "pitch": 15, "dist": 15, "fov": 42, "lift": 1.2 },
+        { "from": 143.5, "dur": 4, "cam": "game", "title": true, "title_at": 0.6 }
+      ]
+    }
+  }
+}

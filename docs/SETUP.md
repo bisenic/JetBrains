@@ -1,4 +1,4 @@
-# Setup (Windows, JetBrains Air)
+# Setup (Windows or macOS, JetBrains Air)
 
 ## Tools
 
@@ -8,11 +8,12 @@
 | pnpm | 10 (`npm i -g pnpm`) | everyone |
 | WebStorm 2026.3 + **Air** plugin | | A, C (server, shared, controller, admin) |
 | Rider 2026.3 + **Air**, **Godot support** (bundled) | | B (`apps/screen`) |
-| Godot | 4.6.x standard (not .NET) | B, T11 export |
+| Godot | 4.7.x standard (not .NET) | B, T11 export |
 | Android SDK (platform 35/36, build-tools) + **JDK 21** | | C, T16 APK |
 | Junie (Air agent list) or Codex | | T2 comparison |
 
-In Rider: Settings → Languages & Frameworks → Godot Engine → point it at your `Godot_v4.x-stable_win64.exe`.
+In Rider: Settings → Languages & Frameworks → Godot Engine → point it at your `Godot_v4.x-stable_win64.exe`
+(macOS: `/Applications/Godot.app`).
 Gradle for the Android app needs JDK 21. Set `JAVA_HOME` to it before `pnpm android:build`.
 
 ## Air

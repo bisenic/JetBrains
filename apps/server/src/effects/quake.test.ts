@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLYPH, LANE_Z, aimed, data, geometryOf, makeWorld, place, run } from '../game/testkit';
 
-describe('effect: quake (Grip Σ ground slam)', () => {
+describe('effect: quake (Linter Σ ground slam)', () => {
   const { knockUpMs } = data.attacks.sigma.effect.params;
   const { rangeM } = geometryOf('sigma', 'cone');
 

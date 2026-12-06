@@ -4,6 +4,14 @@
 # itself and stops it when you quit the game. Extra arguments go to the screen, e.g. ./start.command --windowed
 cd "$(dirname "$0")" || exit 1
 
+# A double-click runs this in bash, which does not read the zsh setup where Homebrew, nvm, Volta or pnpm put
+# themselves on the PATH. Take the PATH of the user's own login shell, and add the usual places as well.
+if ! command -v node >/dev/null || ! command -v pnpm >/dev/null; then
+  SHELL_PATH="$("${SHELL:-/bin/zsh}" -lic 'printf "%s" "$PATH"' 2>/dev/null)"
+  [ -n "$SHELL_PATH" ] && PATH="$SHELL_PATH"
+  export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.volta/bin:$HOME/Library/pnpm"
+fi
+
 fail() {
   echo
   echo "Could not start: $1"

@@ -12,8 +12,8 @@ function raise() {
   return { ...made, grip };
 }
 
-describe('effect: wall (Grip ∅)', () => {
-  it('rises in front of Grip, across the aim, and shows in snapshot.traps', () => {
+describe('effect: wall (Linter ∅)', () => {
+  it('rises in front of Linter, across the aim, and shows in snapshot.traps', () => {
     const { world, grip } = raise();
     expect(world.projectiles).toHaveLength(0);
     expect(world.snapshot(0).traps).toEqual([{ id: 't1', type: 'wall', x: -6 + range, z: LANE_Z, ownerId: 'grip' }]);

@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## The lobby (attract) stays until the operator starts the round from the Esc menu (menu.gd).
-## 2D layer: round timer with the round's kill count under it (skull + number), join QR + URL (hidden while a
+## 2D layer: round timer with the round's kill count under it (skull + number), join QR (hidden while a
 ## round is played), connection status, and the full-screen lobby / vote / pick / results / tip screens with huge
 ## text (readable from 10 m). During a round the screen stays clear: no mode name and no player list.
 ## Modes: per-mode vote rows, team results (Bug Swarm) read from `roundEnd.teams`.
@@ -38,7 +38,6 @@ var _phase: String = ""
 var _phase_ends_at: float = 0.0
 var _mode: String = ""
 var _event_name: String = ""
-var _join_url: String = ""
 var _lobby_players: Array = []
 var _votes: Dictionary = {}
 var _ranking: Array = []
@@ -57,7 +56,6 @@ var _kill_row: HBoxContainer       ## skull + kill count, centred under the time
 var _kill_count: Label
 var _corner: VBoxContainer
 var _corner_qr: TextureRect
-var _corner_url: Label
 var _status: Label
 var _fps: Label                    ## small frames-per-second readout, bottom right, for the operator
 var _fps_refresh: float = 0.0
@@ -72,7 +70,6 @@ var _body: Label
 var _list: VBoxContainer           ## vote rows / results rows (coloured), shown instead of `_body`
 var _big_qr_box: VBoxContainer
 var _big_qr: TextureRect
-var _big_url: Label
 var _countdown: Label
 var _phase_box: HBoxContainer      ## title/text column + the big QR
 var _stage: HBoxContainer          ## lobby_stage.gd: the players' fighters on pedestals (lobby only)
@@ -129,9 +126,6 @@ func _ready() -> void:
 	_corner.add_child(scan)
 	_corner_qr = _qr_rect(260)
 	_corner.add_child(_corner_qr)
-	_corner_url = _label(24, DIM, 6)
-	_corner_url.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_corner.add_child(_corner_url)
 
 	_status = _label(30, ACCENT2, 8)
 	_status.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -245,9 +239,6 @@ func _ready() -> void:
 	hbox.add_child(_big_qr_box)
 	_big_qr = _qr_rect(560)
 	_big_qr_box.add_child(_big_qr)
-	_big_url = _label(40, TEXT, 8)
-	_big_url.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_big_qr_box.add_child(_big_url)
 
 	_fps = _label(FPS_SIZE, DIM, 4)
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -275,11 +266,8 @@ func _ready() -> void:
 
 func on_config(d: Dictionary) -> void:
 	_event_name = str(d.get("eventName", ""))
-	_join_url = str(d.get("joinUrl", ""))
 	# Sent again whenever the join address changes (the public link came up or went away): the QR follows.
-	var shown: String = _join_url.trim_prefix("http://").trim_prefix("https://")
-	_fit_url(_corner_url, shown, 24, 22)
-	_fit_url(_big_url, shown, 40, 28)
+	# The address itself is not shown: people scan the QR.
 	_request_qr()
 	_show_phase()
 
@@ -720,12 +708,6 @@ static func _label(size: int, color: Color, outline: int) -> Label:
 	l.label_settings = s
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
-
-
-## A public link is much longer than `192.168.1.20:3000`: shrink the text so the QR panel keeps its width.
-static func _fit_url(label: Label, text: String, base_size: int, fits: int) -> void:
-	label.text = text
-	label.label_settings.font_size = maxi(12, int(float(base_size) * minf(1.0, float(fits) / float(maxi(1, text.length())))))
 
 
 static func _qr_rect(size: int) -> TextureRect:

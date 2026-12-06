@@ -197,7 +197,11 @@ func build() -> void:
 		_cliff_tops(), CLIFF_GRASS)
 
 
-## Points on the arena outline (+ a little height) for the camera to frame.
+## How much of the grass is drawn (1 = all of it): the graphics quality (graphics.gd).
+func set_grass_share(share: float) -> void:
+	GrassField.set_share(self, share)
+
+
 ## Parts the grass around `points` (where the characters are now) and along the trail they leave behind.
 func update_grass(points: PackedVector3Array, delta: float) -> void:
 	if _grass_mats.is_empty():
@@ -226,6 +230,7 @@ func update_grass(points: PackedVector3Array, delta: float) -> void:
 	GrassField.set_movers(_grass_mats, movers)
 
 
+## Points on the arena outline (+ a little height) for the camera to frame.
 func frame_points() -> PackedVector3Array:
 	var pts: PackedVector3Array = PackedVector3Array()
 	var w: float = Config.arena_half_width() + 0.4

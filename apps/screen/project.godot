@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 Protocol="*res://protocol.gd"
 Config="*res://scripts/config.gd"
+Graphics="*res://scripts/graphics.gd"
 ServerHost="*res://scripts/server_host.gd"
 Net="*res://scripts/net.gd"
 

@@ -3,11 +3,12 @@ extends Node
 ##
 ## 1. `screen_config.json` (optional) gives the server host and a few screen options:
 ##      { "host": "127.0.0.1:3000", "fullscreen": true, "dataDir": "../../data",
-##        "repoRoot": "../..", "startServer": true, "node": "node", "lanHost": "" }
+##        "repoRoot": "../..", "startServer": true, "node": "node", "lanHost": "", "graphics": "high" }
 ##    `repoRoot` is where ServerHost finds the built server (apps/server/dist/server.mjs). Default: the repo
 ##    this project sits in (running from the editor), or the first parent folder of the executable that has it.
 ##    `startServer: false` = never start a server. `lanHost` = the address phones use (the server's SB_HOST),
-##    for when the automatic pick is wrong. Relative paths are relative to screen_config.json.
+##    for when the automatic pick is wrong. `graphics`: "high" or "low" (see graphics.gd).
+##    Relative paths are relative to screen_config.json.
 ##    It is looked up next to the executable first, then (when run from the source project) in apps/screen.
 ##    `--host=<host:port>` after `--` on the command line overrides it.
 ## 2. The arena, the aim indicator, modes, characters, attacks and tips come from the repo's `data/*.json`,
@@ -30,6 +31,8 @@ var node_path: String = "node"
 var pnpm_path: String = "pnpm"
 var auto_build: bool = true
 var lan_host: String = ""
+## "high" or "low" from screen_config.json ("" = not set). The Graphics autoload decides what is used.
+var graphics: String = ""
 ## Where screen_config.json was found ("" = defaults).
 var config_path: String = ""
 ## Absolute folder the data files were read from ("" = not found, fallback in use).
@@ -93,6 +96,7 @@ func _load_screen_config() -> void:
 			pnpm_path = str(cfg.get("pnpm", pnpm_path))
 			auto_build = bool(cfg.get("autoBuild", auto_build))
 			lan_host = str(cfg.get("lanHost", lan_host)).strip_edges()
+			graphics = str(cfg.get("graphics", graphics))
 			var root: String = str(cfg.get("repoRoot", ""))
 			if root != "":
 				_repo_root_override = root if root.is_absolute_path() else path.get_base_dir().path_join(root).simplify_path()
@@ -301,7 +305,7 @@ func effect_param(shape: String, key: String, fallback: float) -> float:
 	return float((params as Dictionary).get(key, fallback)) if params is Dictionary else fallback
 
 
-## Blast radius in metres of a thrown bomb (effect `explode`, Ferris's `&`), 0 for every other attack.
+## Blast radius in metres of a thrown bomb (effect `explode`, Rusty's `&`), 0 for every other attack.
 func blast_radius(shape: String) -> float:
 	var a: Variant = attacks.get(shape)
 	if not a is Dictionary:

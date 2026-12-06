@@ -69,7 +69,7 @@ export interface Fighter {
   blindedUntil: number;
   /** Kodee's `?.` shield: the next hit is absorbed until then. */
   guardUntil: number;
-  /** Ferris's `?`: the next projectile that hits is sent back until then. */
+  /** Rusty's `?`: the next projectile that hits is sent back until then. */
   reflectUntil: number;
   poisons: Poison[];
   fire: FireState;
@@ -224,7 +224,7 @@ export interface Projectile {
 
 /**
  * An attack that stays on the field for a while: Idea's laser (`beam`), Air's tornado (`spin`), or just the
- * short-lived picture of an instant `cone` (Grip's slam). Sent to the screen in `snapshot.projectiles`.
+ * short-lived picture of an instant `cone` (Linter's slam). Sent to the screen in `snapshot.projectiles`.
  */
 export interface Zone {
   id: string;
@@ -279,7 +279,7 @@ export interface WallShape {
   nz: number;
 }
 
-/** Something on the ground: Grip's wall. Shown in `snapshot.traps`. */
+/** Something on the ground: Linter's wall. Shown in `snapshot.traps`. */
 export interface Trap {
   id: string;
   type: TrapType;

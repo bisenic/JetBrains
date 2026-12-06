@@ -1,9 +1,9 @@
 [
   { "id": "kodee", "name": "Kodee", "language": "Kotlin", "ide": "IntelliJ IDEA", "role": "all-rounder", "tagline": "Balanced Brawler", "color": "#7f52ff", "hp": 100, "speed": 1.0, "maxLoaded": 3, "base": "lambda", "boost": "safe_call" },
-  { "id": "ferris", "name": "Ferris", "language": "Rust", "ide": "RustRover", "role": "tank", "tagline": "Iron Tank", "color": "#f46623", "hp": 150, "speed": 0.8, "maxLoaded": 2, "base": "amp", "boost": "try" },
+  { "id": "ferris", "name": "Rusty", "language": "Rust", "ide": "RustRover", "role": "tank", "tagline": "Iron Tank", "color": "#f46623", "hp": 150, "speed": 0.8, "maxLoaded": 2, "base": "amp", "boost": "try" },
   { "id": "leo", "name": "Leo", "language": "C/C++", "ide": "CLion", "role": "pusher", "tagline": "Roaring Pusher", "color": "#21d789", "hp": 100, "speed": 1.0, "maxLoaded": 2, "base": "shr", "boost": "ushr" },
   { "id": "storm", "name": "Storm", "language": "JS/TS", "ide": "WebStorm", "role": "rapid fire", "tagline": "Rapid Thunder", "color": "#07c3f2", "hp": 85, "speed": 1.15, "maxLoaded": 1, "base": "braces", "boost": "dollar" },
-  { "id": "grip", "name": "Grip", "language": "SQL", "ide": "DataGrip", "role": "ground slam + walls", "tagline": "Wall Builder", "color": "#9775f8", "hp": 110, "speed": 0.95, "maxLoaded": 2, "base": "sigma", "boost": "empty_set" },
+  { "id": "grip", "name": "Linter", "language": "SQL", "ide": "DataGrip", "role": "ground slam + walls", "tagline": "Wall Builder", "color": "#9775f8", "hp": 110, "speed": 0.95, "maxLoaded": 2, "base": "sigma", "boost": "empty_set" },
   { "id": "idea", "name": "Idea", "language": "Java", "ide": "IntelliJ IDEA", "role": "support", "tagline": "Bright Support", "color": "#fe2857", "hp": 95, "speed": 1.0, "maxLoaded": 2, "base": "bang", "boost": "check" },
   { "id": "air", "name": "Air", "language": "AI agents", "ide": "JetBrains Air", "role": "tornado", "tagline": "Tornado Agent", "color": "#c7d2ff", "hp": 105, "speed": 1.05, "maxLoaded": 2, "base": "whirl", "boost": "loop" }
 ]

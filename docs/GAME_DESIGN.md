@@ -65,7 +65,7 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
   - It shows the attack that fires next (the head of the loaded queue) at its **real size**: a faint band in the
     player's colour as long as the attack's real range and as wide as its real hit width, with a thin dashed
     centre line, fading in/out in 100 ms. It is never longer, shorter or narrower than the real shot.
-  - Fan and cone attacks (Grip, Storm) also show two faint edge ticks at the real angle, as long as the range.
+  - Fan and cone attacks (Linter, Storm) also show two faint edge ticks at the real angle, as long as the range.
   - Idea's lasers show their real band (9 m x 0.9 m). Air's tornado is all around Air, so it shows no line.
   - Attacks that do not travel (heal, reflect, wall) show nothing.
   - A thin line also tells opponents which way you will shoot. That is accepted: it is a skill trade-off.
@@ -132,13 +132,13 @@ HP 100 · speed 1.0 · maxLoaded 3
 3D morph: purple `λ` spinning flat like a boomerang, with a trail.
 Tip card: *"Kotlin lambdas: IntelliJ IDEA can convert anonymous classes to lambdas with Alt+Enter."*
 
-### 6.2 Ferris: Rust / RustRover (tank)
+### 6.2 Rusty: Rust / RustRover (tank)
 HP 150 · speed 0.8 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
 | Base | `&` **Borrow Bomb** | 1 / T2 | STACK ×2 | 14–21 | A **slow thrown bomb** (8 m/s, half the speed of most shots). It **explodes** where it stops: on a hit, at max range (10 m) or against an obstacle, and every enemy within 2.2 m takes the full damage. Easy to dodge, so it is best into a crowd. |
-| Boost | `?` **Try Operator** | 2 / T3 | STACK ×1 | 0 + reflect | For 2 s, the **next projectile that hits Ferris is reflected** back to its owner at full damage. |
+| Boost | `?` **Try Operator** | 2 / T3 | STACK ×1 | 0 + reflect | For 2 s, the **next projectile that hits Rusty is reflected** back to its owner at full damage. |
 
 3D morph: orange `&` becomes a snapping crab claw.
 Tip: *"RustRover shows inferred types inline, so you can see what the borrow checker sees."*
@@ -165,13 +165,13 @@ HP 85 · speed 1.15 · maxLoaded 1 clip
 3D morph: cyan `{ }` crackling lightning.
 Tip: *"WebStorm: Alt+Enter on a string → convert to template literal."*
 
-### 6.5 Grip: SQL / DataGrip (ground slam + walls)
+### 6.5 Linter: SQL / DataGrip (ground slam + walls)
 HP 110 · speed 0.95 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
 | Base | `Σ` **SELECT SUM()** | 1 / T1 | STACK ×2, 1 s apart | 18–28 | **Ground slam**: he strikes the ground and it breaks open in a 5 m, 50° cone in front of him. Everyone on it is hit and **knocked up** for 0.2 s (cannot move or fire). A wave of rock spikes bursts out, and the fissures stay visible for 4 s. |
-| Boost | `∅` **TRUNCATE Wall** | 2 / T3 | STACK ×1 | 10 on spawn | Raises a **wall** (a 3 m "table") in front of Grip for 5 s that blocks projectiles. |
+| Boost | `∅` **TRUNCATE Wall** | 2 / T3 | STACK ×1 | 10 on spawn | Raises a **wall** (a 3 m "table") in front of Linter for 5 s that blocks projectiles. |
 
 3D morph: fissures tear through the ground and rock spikes burst out of it; the wall is a spreadsheet-like slab.
 Tip: *"DataGrip: Ctrl+Enter runs the statement under the caret."*

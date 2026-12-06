@@ -23,12 +23,13 @@ const GLYPH_SIZE: float = 0.85
 const SMALL_GLYPH_SIZE: float = 0.45
 const MAX_SHOWN_LOADED: int = 3
 ## The marker arrow over the head: its tip is at the overhead origin, the name sits above its wide end.
-const ARROW_W: float = 0.65
-const ARROW_H: float = 0.44
-const NAME_Y: float = 0.64
-const NAME_FONT_SIZE: int = 57
-const HP_Y: float = 0.94
-const LOADED_Y: float = 1.55
+const ARROW_W: float = 0.975
+const ARROW_H: float = 0.66
+const NAME_Y: float = 0.96
+const NAME_FONT_SIZE: int = 86
+const NAME_OUTLINE: int = 15
+const HP_Y: float = 1.34
+const LOADED_Y: float = 1.95
 ## Spawn effect (decoration only).
 const SPAWN_S: float = 0.6
 const SPAWN_BEAM_H: float = 5.0
@@ -199,7 +200,7 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	_overhead.add_child(_arrow)
 
 	_name = _label(NAME_FONT_SIZE, 0.0055)
-	_name.outline_size = 10
+	_name.outline_size = NAME_OUTLINE
 	_name.position.y = NAME_Y
 	_overhead.add_child(_name)
 
@@ -246,6 +247,13 @@ func set_size(factor: float) -> void:
 	_overhead.basis = _overhead.basis.orthonormalized().scaled(Vector3.ONE * (1.0 + (factor - 1.0) * OVERHEAD_GROWTH))
 
 
+## Turns everything above the head to a camera that moved (the trailer's).
+func face_camera(camera_basis: Basis) -> void:
+	_cam_up = camera_basis.y.normalized()
+	_overhead.basis = camera_basis.orthonormalized().scaled(_overhead.basis.get_scale())
+	_place_overhead()
+
+
 func _place_overhead() -> void:
 	_overhead.position = (Vector3.UP * TAG_ANCHOR_Y + _cam_up * TAG_RISE_M) * size_factor
 
@@ -286,7 +294,7 @@ func play_cast() -> void:
 		_model.cast()
 
 
-## The fighter just struck the ground (Grip's slam).
+## The fighter just struck the ground (Linter's slam).
 func play_slam() -> void:
 	if _model != null:
 		_model.slam()

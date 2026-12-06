@@ -118,7 +118,7 @@ export type ItemId = (typeof ITEM_IDS)[number];
 export const HEAL_ORB = 'heal_orb';
 export type DropType = ItemId | typeof HEAL_ORB;
 
-/** Things a fighter places on the ground: Grip's wall. */
+/** Things a fighter places on the ground: Linter's wall. */
 export const TRAP_TYPES = ['wall'] as const;
 export type TrapType = (typeof TRAP_TYPES)[number];
 
@@ -288,7 +288,7 @@ export interface SnapshotPlayer {
  * A flying shot, or a lingering attack area that the screen draws from the attack's `geometry`:
  * - `beam` (Idea's laser): `x`/`z` = where the beam ends (its range, or the first obstacle), `rot` = its direction.
  *   It starts at the owner, so it follows them while it lasts.
- * - `spin` (Air's tornado) and `cone` (Grip's slam): `x`/`z` = the owner's centre, `rot` = the aim direction.
+ * - `spin` (Air's tornado) and `cone` (Linter's slam): `x`/`z` = the owner's centre, `rot` = the aim direction.
  */
 export interface SnapshotProjectile {
   id: string;

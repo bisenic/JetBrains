@@ -21,7 +21,7 @@ const MAX_GLYPHS: int = 400
 const AIM_FOLLOW_HZ: float = 30.0
 
 ## Attacks that stay on the field instead of flying (they come in `snapshot.projectiles` too): Idea's laser,
-## Air's tornado, a cone attack's swing and Grip's ground slam. Drawn from the attack's geometry, not as a flying glyph.
+## Air's tornado, a cone attack's swing and Linter's ground slam. Drawn from the attack's geometry, not as a flying glyph.
 const LaserView: GDScript = preload("res://scripts/laser_view.gd")
 const TornadoView: GDScript = preload("res://scripts/tornado_view.gd")
 const SlashView: GDScript = preload("res://scripts/slash_view.gd")
@@ -108,7 +108,7 @@ func on_snapshot(d: Dictionary) -> void:
 		_buffer.pop_front()
 
 
-## A knock-up (Grip's slam) throws the fighter or bug into the air for as long as the server says. A KO of a bug
+## A knock-up (Linter's slam) throws the fighter or bug into the air for as long as the server says. A KO of a bug
 ## starts its death right away (the snapshots would only drop it a moment later).
 func on_fx(d: Dictionary) -> void:
 	if str(d.get("type", "")) == Protocol.FX_KO:
@@ -154,6 +154,21 @@ func on_round_end(d: Dictionary) -> void:
 			view.set_cheering(true)
 
 
+## The camera turned (only the trailer's camera ever does): everything that faces it turns with it.
+func set_camera_basis(b: Basis) -> void:
+	camera_basis = b
+	for view: Variant in _players.values():
+		(view as CharacterView).face_camera(b)
+	for view: Variant in _enemies.values():
+		if is_instance_valid(view):
+			(view as EnemyView).face_camera(b)
+
+
+## A replay jumped to another moment (Net.time_jumped): the buffered snapshots no longer lead up to "now".
+func on_time_jump() -> void:
+	_buffer.clear()
+
+
 ## Round over or new round: forget everything that belonged to it.
 func clear_round() -> void:
 	_buffer.clear()
@@ -165,7 +180,8 @@ func clear_round() -> void:
 	_glyph_order.clear()
 	for dict: Dictionary in [_players, _projectiles, _pickups, _traps, _enemies, _drops]:
 		for node: Variant in dict.values():
-			(node as Node).queue_free()
+			if is_instance_valid(node):  # broken ground may have removed itself already
+				(node as Node).queue_free()
 		dict.clear()
 	_squashed.clear()
 	for child: Node in get_children():
@@ -356,12 +372,14 @@ func _render_enemies(e0s: Dictionary, e1s: Dictionary, alpha: float, delta: floa
 func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: float) -> void:
 	for id: String in _projectiles.keys():
 		if not p0s.has(id):
-			var gone: Node = _projectiles[id]
-			if gone.has_method("release"):
-				gone.call("release")  # broken ground stays a while and removes itself
-			else:
-				gone.queue_free()
+			var gone: Variant = _projectiles[id]
 			_projectiles.erase(id)
+			if not is_instance_valid(gone):
+				continue  # its picture ran out and removed itself before the server dropped it
+			if (gone as Node).has_method("release"):
+				(gone as Node).call("release")  # broken ground stays a while and removes itself
+			else:
+				(gone as Node).queue_free()
 	for id: String in p0s:
 		var a: Dictionary = p0s[id]
 		var b: Dictionary = p1s.get(id, a)
@@ -407,6 +425,10 @@ func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: 
 ## A laser, tornado, slash or ground slam. It is drawn at its owner's rendered position, so it moves exactly with
 ## the fighter; a laser ends where the server says (its range or the first obstacle). Broken ground stays put.
 func _render_zone(id: String, kind: String, a: Dictionary, b: Dictionary, alpha: float, delta: float) -> void:
+	# Broken ground removes itself when its time is up. If the same snapshot is still on screen then (the round
+	# ended or is paused, so no newer one came), the picture is over: do not touch the freed node or draw it again.
+	if _projectiles.has(id) and not is_instance_valid(_projectiles[id]):
+		return
 	var shape: String = str(a.get("shape", ""))
 	var owner_view: CharacterView = _players.get(str(a.get("ownerId", "")))
 	var at: Vector3 = Vector3(float(a.get("x", 0.0)), 0.0, float(a.get("z", 0.0)))
@@ -619,7 +641,7 @@ func _make_pickup(it: Dictionary) -> Node3D:
 	return root
 
 
-## Things placed on the ground, in the nature style: Grip's wall is a stack of logs. A thin band in the
+## Things placed on the ground, in the nature style: Linter's wall is a stack of logs. A thin band in the
 ## owner's colour says whose it is. Lit by the sun, casting shadows.
 func _make_trap(it: Dictionary) -> Node3D:
 	var root: Node3D = Node3D.new()

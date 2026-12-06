@@ -216,6 +216,15 @@ static func _add_field(parent: Node3D, node_name: String, mesh: Mesh, tufts: Arr
 		mats: Array[ShaderMaterial]) -> void:
 	if tufts.is_empty():
 		return
+	# In a random order (always the same one), so drawing only the first part of them (set_share) thins the
+	# field evenly instead of cutting a piece out of it.
+	var order: RandomNumberGenerator = RandomNumberGenerator.new()
+	order.seed = 29
+	for i: int in range(tufts.size() - 1, 0, -1):
+		var j: int = order.randi_range(0, i)
+		var swap: Variant = tufts[i]
+		tufts[i] = tufts[j]
+		tufts[j] = swap
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -241,6 +250,14 @@ static func _add_field(parent: Node3D, node_name: String, mesh: Mesh, tufts: Arr
 	node.material_override = mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
+
+
+## Draws only `share` (0..1) of the tufts of every grass field under `parent`: the low graphics quality.
+static func set_share(parent: Node3D, share: float) -> void:
+	for child: Node in parent.get_children():
+		if child is MultiMeshInstance3D and str(child.name).begins_with("Grass"):
+			var mm: MultiMesh = (child as MultiMeshInstance3D).multimesh
+			mm.visible_instance_count = -1 if share >= 0.999 else int(float(mm.instance_count) * clampf(share, 0.0, 1.0))
 
 
 # --- characters in the grass ---------------------------------------------------------------

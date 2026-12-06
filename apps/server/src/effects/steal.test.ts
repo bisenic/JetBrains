@@ -8,8 +8,8 @@ const data = {
 };
 const makeWorld = () => makeRealWorld(1, data);
 
-describe('effect: steal (Ferris borrow)', () => {
-  it('takes one loaded charge from the target into Ferris\'s queue', () => {
+describe('effect: steal (Rusty borrow)', () => {
+  it('takes one loaded charge from the target into Rusty\'s queue', () => {
     const { world } = makeWorld();
     const ferris = place(world, 'ferris', 'ferris', -4);
     const target = place(world, 'target', 'kodee', 0, undefined, Math.PI);
@@ -24,7 +24,7 @@ describe('effect: steal (Ferris borrow)', () => {
     expect(ferris.loaded[0]).toMatchObject({ shape: 'lambda', maxCharges: 1 });
     expect(target.slowUntil).toBe(0);
 
-    // The borrowed boomerang works for Ferris and comes back to Ferris.
+    // The borrowed boomerang works for Rusty and comes back to Rusty.
     tap(world, 'ferris');
     run(world, 200);
     expect(world.projectiles[0]).toMatchObject({ shape: 'lambda', ownerId: 'ferris' });

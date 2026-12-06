@@ -83,7 +83,7 @@ that is not listed, or whose file is missing, keeps the placeholder). Clips are 
 |---|---|
 | standing / moving | `Idle_A` / `Running_A` (looped, 0.15 s blend) |
 | a new shot, laser, tornado or slash of theirs appears | `Ranged_Magic_Shoot` |
-| their ground slam appears (Grip's `Σ`) | `Jump_Land` |
+| their ground slam appears (Linter's `Σ`) | `Jump_Land` |
 | HP drops | `Hit_A` |
 | state `dead` / alive again | `Death_A` (stays down) / `Spawn_Ground` |
 | `roundEnd` winner (or winning team) | `Cheering` |

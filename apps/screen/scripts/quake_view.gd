@@ -1,5 +1,5 @@
 extends Node3D
-## Grip's ground slam (`Σ`, geometry `cone`, effect `quake`). Over the real cone (`rangeM`, `coneDeg`) in front of
+## Linter's ground slam (`Σ`, geometry `cone`, effect `quake`). Over the real cone (`rangeM`, `coneDeg`) in front of
 ## him: a shockwave sweeps the ground, jagged fissures tear outward from his feet, glowing for a moment, a wave of
 ## big rock spikes bursts out of the ground and drops back, and the picture shakes. What stays is the broken ground (the fissures and loose stones) for `crackMs` (effect
 ## param); then the fissures close back towards him and the stones sink.

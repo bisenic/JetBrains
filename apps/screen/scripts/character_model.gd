@@ -106,7 +106,7 @@ func cast() -> void:
 	_start_one_shot(CLIP_CAST, CAST_SPEED)
 
 
-## Striking the ground (Grip's slam).
+## Striking the ground (Linter's slam).
 func slam() -> void:
 	_start_one_shot(CLIP_SLAM, SLAM_SPEED)
 

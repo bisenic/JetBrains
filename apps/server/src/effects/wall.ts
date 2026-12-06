@@ -3,7 +3,7 @@ import type { EffectFactory } from '../game/types';
 import { need, needGeometry } from './params';
 
 /**
- * Grip's `∅` TRUNCATE wall: a straight wall in front of Grip, across the aim direction (geometry `rangeM`,
+ * Linter's `∅` TRUNCATE wall: a straight wall in front of Linter, across the aim direction (geometry `rangeM`,
  * `lengthM`, `thicknessM`). It stops every
  * projectile and every fighter (both sides) for `durationMs`. Enemies standing where it rises take the shot's damage
  * and are shoved out.

@@ -86,7 +86,7 @@ const PUSH_STEP_M = 0.25;
 /** Float slack when comparing travelled distance with the range. */
 const RANGE_EPSILON_M = 1e-9;
 const SPAWN_RING = 0.65;
-/** How long the screen shows an instant cone (Grip's slam). Picture only: the damage was dealt on fire. */
+/** How long the screen shows an instant cone (Linter's slam). Picture only: the damage was dealt on fire. */
 const CONE_FX_MS = 250;
 /** A laser is traced in steps this long to find the first obstacle that stops it. */
 const BEAM_STEP_M = 0.05;
@@ -113,7 +113,7 @@ const idleFire = (): FireState => ({
 export class World implements EffectContext {
   readonly fighters = new Map<string, Fighter>();
   readonly projectiles: Projectile[] = [];
-  /** Things placed on the ground: Grip's walls. */
+  /** Things placed on the ground: Linter's walls. */
   readonly traps: Trap[] = [];
   /** Bug Swarm: items flying to their owners and healing orbs on the ground. */
   readonly drops: Drop[] = [];
@@ -917,7 +917,7 @@ export class World implements EffectContext {
     );
   }
 
-  /** Ferris's `?`: the projectile now belongs to the reflector and flies back at its old owner, full damage. */
+  /** Rusty's `?`: the projectile now belongs to the reflector and flies back at its old owner, full damage. */
   private reflectProjectile(p: Projectile, reflector: Fighter): void {
     reflector.reflectUntil = 0; // one projectile only
     const shooter = this.fighters.get(p.ownerId);

@@ -164,7 +164,34 @@ func _on_no_server() -> void:
 
 # --- starting --------------------------------------------------------------------------
 
+## A game opened from the Finder, the Dock or the Godot editor on a Mac gets a bare PATH (/usr/bin:/bin:...),
+## without the places Node and pnpm are usually installed in, so `node` and `pnpm` would not be found even
+## though they work in a terminal. Add those places (after what is already there, so a set PATH still wins).
+func _extend_path() -> void:
+	if OS.get_name() == "Windows":
+		return
+	var home: String = OS.get_environment("HOME")
+	var extra: Array[String] = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"]
+	if home != "":
+		extra.append_array([home.path_join(".volta/bin"), home.path_join("Library/pnpm"),
+			home.path_join(".local/share/pnpm"), home.path_join(".local/bin"),
+			home.path_join("Library/Application Support/fnm/aliases/default/bin"),
+			home.path_join(".local/share/fnm/aliases/default/bin")])
+		# nvm: the newest Node it has installed.
+		var nvm: String = home.path_join(".nvm/versions/node")
+		var versions: Array = Array(DirAccess.get_directories_at(nvm))
+		versions.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
+		if not versions.is_empty():
+			extra.append(nvm.path_join(str(versions.back())).path_join("bin"))
+	var parts: PackedStringArray = OS.get_environment("PATH").split(":", false)
+	for dir: String in extra:
+		if not parts.has(dir) and DirAccess.dir_exists_absolute(dir):
+			parts.append(dir)
+	OS.set_environment("PATH", ":".join(parts))
+
+
 func _start() -> void:
+	_extend_path()
 	if Config.repo_root == "":
 		_fail("Cannot find the repo (%s). Set repoRoot in screen_config.json." % SERVER_ENTRY)
 		return

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLYPH, LANE_Z, aimed, data, makeWorld, place, run, tap } from '../game/testkit';
 
-describe('effect: reflect (Ferris ?)', () => {
+describe('effect: reflect (Rusty ?)', () => {
   const { durationMs } = data.attacks.try.effect.params;
 
   it('sends the next projectile back at its owner at full damage, once', () => {
@@ -16,7 +16,7 @@ describe('effect: reflect (Ferris ?)', () => {
     world.load('leo', GLYPH, 'shr', 80, false);
     const dmg = leo.loaded[0]?.shots[0]?.dmg ?? 0;
     world.fireDown('leo');
-    world.fireUp('leo'); // one shot, auto-aimed at Ferris
+    world.fireUp('leo'); // one shot, auto-aimed at Rusty
     run(world, 1000);
     expect(ferris.hp).toBe(ferris.maxHp);
     expect(leo.hp).toBeCloseTo(leo.maxHp - dmg);

@@ -123,6 +123,13 @@ func on_phase(d: Dictionary) -> void:
 		_reset_tracking()
 
 
+## No music from here on: the trailer lays one track over all of its cuts afterwards.
+func disable_music() -> void:
+	if _music != null:
+		_music.queue_free()
+		_music = null
+
+
 func on_connection(connected: bool) -> void:
 	if not connected:
 		_reset_tracking()
@@ -133,7 +140,7 @@ func on_fx(d: Dictionary) -> void:
 	var text: String = str(d.get("text", "")) if d.get("text") != null else ""
 	match str(d.get("type", "")):
 		Protocol.FX_HIT when text != "":
-			play("bomb", at)  # a bomb went off (Ferris's `&`), see FxLayer
+			play("bomb", at)  # a bomb went off (Rusty's `&`), see FxLayer
 		Protocol.FX_HIT:
 			var hit_id: String = str(d.get("playerId", "")) if d.get("playerId") != null else ""
 			if hit_id != "" and not _player_ids.has(hit_id) and has_event("hit.bug"):

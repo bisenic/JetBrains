@@ -3,7 +3,7 @@ import { GLYPH, LANE_Z, data, makeWorld, place, run, tap } from '../game/testkit
 
 const { blastM } = data.attacks.amp.effect.params;
 
-describe('effect: explode (Ferris & bomb)', () => {
+describe('effect: explode (Rusty & bomb)', () => {
   it('a direct hit blows up and also damages enemies around the target, never the thrower', () => {
     const { world } = makeWorld();
     const ferris = place(world, 'ferris', 'ferris', -4);

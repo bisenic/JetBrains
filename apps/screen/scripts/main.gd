@@ -3,7 +3,8 @@ extends Node3D
 ## views, frames the arena with the fixed camera, and handles F11 / fullscreen.
 ## The screen is a pure renderer: it only shows what the server sends.
 ##
-## Keys: Enter = BEGIN MATCH in the lobby, Esc = operator menu (pause a round, back to the lobby, quit), F11 = fullscreen.
+## Keys: Enter = BEGIN MATCH in the lobby, Esc = operator menu (pause a round, back to the lobby, graphics quality,
+## quit), F11 or Alt+Enter (Option+Return on a Mac, where F11 belongs to the system) = fullscreen.
 ##
 ## Debug command-line options (after `--`):
 ##   --windowed               start windowed
@@ -15,10 +16,11 @@ extends Node3D
 ##   --screenshot=<file.png>  save one frame after --screenshot-delay=<s> (default 3) and quit
 ##   --mute                   start with sound off (M toggles it; see sound_layer.gd)
 ##   --sun=<0..1>             start the sun at this point of its swing (0 = left, 0.5 = right), for screenshots
-
-## Most pixels the 3D world is rendered with (1080p); a bigger window gets them scaled up (_fit_render_scale).
-const MAX_3D_PIXELS: float = 1920.0 * 1080.0
-const MIN_3D_SCALE: float = 0.5
+##   --replay=<file>          play a recording made by scripts/record-screen.ts instead of a server (net.gd)
+##   --trailer=<shots.json>   film the trailer from a recording: see trailer.gd (with --trailer-part=<name>)
+##   --graphics=low|high      graphics quality for this run (graphics.gd; the Esc menu switches it too)
+##   --replay-from=<s>        with --replay: start this many seconds into the recorded round (net.gd)
+##   --bench=<s>              measure the frame rate for this many seconds, print it and quit (bench.gd)
 
 ## Camera tilt below the horizon (Brawl Stars style). Fixed: the camera only moves and zooms, never rotates.
 const PITCH_DEG: float = 70.0
@@ -66,6 +68,10 @@ var _screenshot_in: float = 3.0
 var _hide_hud: bool = false
 var _sun: DirectionalLight3D
 var _sun_time: float = 0.0
+## Only when filming the trailer (--trailer=...): it moves the camera instead of _update_camera.
+const TrailerDirector = preload("res://scripts/trailer.gd")
+var _trailer: TrailerDirector
+const Bench = preload("res://scripts/bench.gd")
 
 
 func _ready() -> void:
@@ -122,23 +128,52 @@ func _ready() -> void:
 	Net.round_end_received.connect(_hud.on_round_end)
 	Net.round_end_received.connect(_world.on_round_end)
 	Net.connection_changed.connect(_on_connection)
+	Net.time_jumped.connect(_world.on_time_jump)
+	_start_trailer()
+	if Bench.seconds() > 0.0:
+		add_child(Bench.new())
 
 	# Inside the editor's Game tab the window cannot go fullscreen, so do not ask for it there.
 	if Config.fullscreen and DisplayServer.get_name() != "headless" and not Engine.is_embedded_in_editor():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	get_viewport().size_changed.connect(_fit_render_scale)
-	_fit_render_scale()
+	Graphics.changed.connect(_apply_graphics)
+	_apply_graphics()
 	_update_camera(0.0)
 
 
-## Renders the 3D world with at most MAX_3D_PIXELS and lets FSR scale it up to the window, so a retina or 4K
-## screen costs about as much as a 1080p one. The HUD is drawn at the window's own resolution and stays sharp.
+## Renders the 3D world with at most `pixels_3d` pixels (1080p on high, 720p on low: see graphics.gd) and lets
+## FSR scale it up to the window, so a retina or 4K screen costs about as much as a 1080p one. The HUD is drawn
+## at the window's own resolution and stays sharp.
 func _fit_render_scale() -> void:
 	var vp: Viewport = get_viewport()
 	var px: Vector2i = get_window().size
-	var share: float = clampf(sqrt(MAX_3D_PIXELS / maxf(float(px.x * px.y), 1.0)), MIN_3D_SCALE, 1.0)
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if share < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	var share: float = clampf(sqrt(Graphics.num("pixels_3d") / maxf(float(px.x * px.y), 1.0)), Graphics.num("min_scale"), 1.0)
+	# FSR only exists in the Forward+ and Mobile renderers; the OpenGL fallback scales with a plain filter.
+	var fsr: bool = share < 0.99 and RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if fsr else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = share if share < 0.99 else 1.0
+
+
+## Sets everything the graphics quality decides (graphics.gd): at start and whenever the Esc menu switches it.
+func _apply_graphics() -> void:
+	var vp: Viewport = get_viewport()
+	vp.msaa_3d = int(Graphics.num("msaa")) as Viewport.MSAA
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if Graphics.flag("fxaa") else Viewport.SCREEN_SPACE_AA_DISABLED
+	_fit_render_scale()
+	var env: Environment = ($WorldEnvironment as WorldEnvironment).environment
+	env.ssao_enabled = Graphics.flag("ssao")
+	env.glow_enabled = Graphics.flag("glow")
+	var splits: int = int(Graphics.num("shadow_splits"))
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if splits >= 4 \
+		else (DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if splits == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL)
+	_sun.directional_shadow_blend_splits = splits >= 4
+	_sun.directional_shadow_max_distance = Graphics.num("shadow_far")
+	# The sun is a disc, not a point: shadow edges soften with distance from what casts them (high only).
+	_sun.light_angular_distance = Graphics.num("sun_disc")
+	RenderingServer.directional_shadow_atlas_set_size(int(Graphics.num("shadow_atlas")), true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(int(Graphics.num("shadow_soft")) as RenderingServer.ShadowQuality)
+	_arena.call("set_grass_share", Graphics.num("grass"))
 
 
 func _parse_args() -> void:
@@ -153,6 +188,33 @@ func _parse_args() -> void:
 			_hide_hud = true
 		elif arg == "--menu":
 			get_tree().create_timer(1.5).timeout.connect(func() -> void: _menu.open())
+
+
+## Filming the trailer: no HUD and no music (one track is laid over the cut film afterwards), and the director
+## takes the camera.
+func _start_trailer() -> void:
+	var options: Dictionary = TrailerDirector.args()
+	if options.is_empty():
+		return
+	_trailer = TrailerDirector.new()
+	_trailer.name = "Trailer"
+	add_child(_trailer)
+	if not _trailer.setup(self, _camera, _world, options):
+		push_error("[Main] the trailer could not start")
+		get_tree().quit(1)
+		return
+	_hud.visible = false
+	_sound.call("disable_music")
+	# Some shots see past the edge of the world: a pale haze there, like the sky at the horizon.
+	($WorldEnvironment as WorldEnvironment).environment.background_color = Color(0.84, 0.82, 0.76)
+
+
+## The game's own framing, at once (a trailer shot that shows the game as it is played).
+func snap_game_camera() -> void:
+	_camera.basis = _basis
+	_camera.fov = FOV_DEG
+	_cam_initialized = false
+	_update_camera(0.0)
 
 
 # --- signals --------------------------------------------------------------------------------
@@ -194,7 +256,8 @@ func _on_connection(connected: bool) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
-		if (event as InputEventKey).keycode == KEY_F11:
+		var key: InputEventKey = event
+		if key.keycode == KEY_F11 or ((key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER) and key.alt_pressed):
 			var fs: bool = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN \
 				or DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fs else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -238,7 +301,7 @@ func _build_environment() -> void:
 	env.ambient_light_energy = 0.55
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Contact shadows: darker where grass meets the ground, at the foot of rocks, trees and fighters.
-	env.ssao_enabled = true
+	# On or off with the graphics quality (_apply_graphics), like the glow below.
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.0
 	env.ssao_power = 1.1
@@ -258,7 +321,6 @@ func _build_environment() -> void:
 	env.fog_sun_scatter = 0.35
 	env.fog_density = 0.0012
 	env.fog_sky_affect = 0.0
-	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.0
@@ -279,15 +341,11 @@ func _build_environment() -> void:
 	# Golden late-afternoon sun, not too strong.
 	_sun.light_energy = 1.35
 	_sun.light_color = Color(1.0, 0.78, 0.5)
-	# The sun is a disc, not a point: shadow edges soften with distance from what casts them.
-	_sun.light_angular_distance = 0.6
 	_sun.shadow_enabled = true
 	_sun.shadow_bias = 0.03
 	_sun.shadow_normal_bias = 1.0
 	_sun.shadow_blur = 1.0
-	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	_sun.directional_shadow_blend_splits = true
-	_sun.directional_shadow_max_distance = 110.0
+	# How many cascades, how far and how soft: the graphics quality decides (_apply_graphics).
 	add_child(_sun)
 	_update_sun(0.0)
 
@@ -307,6 +365,8 @@ func _update_sun(delta: float) -> void:
 # --- camera framing -------------------------------------------------------------------------------
 
 func _update_camera(delta: float) -> void:
+	if _trailer != null and _trailer.owns_camera():
+		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var aspect: float = vp.x / maxf(vp.y, 1.0)
 	var arena_fit: Vector4 = _fit(_arena.call("frame_points"), aspect)
@@ -373,22 +433,13 @@ func _fit(points: PackedVector3Array, aspect: float) -> Vector4:
 	return Vector4(tx, tz, d, 0.0)
 
 
+## The camera sits at target + basis.z * d. A point at v (camera axes, seen from the target) is `d - v.z` in
+## front of it, and is on screen when that depth is at least 0.6 and |v.x|, |v.y| fit in the view at that depth.
+## So each point asks for a smallest d, and the largest of those is the answer (between 2 and 300 m).
 func _min_distance(points: PackedVector3Array, target: Vector3, tan_h: float, tan_v: float) -> float:
-	var lo: float = 2.0
-	var hi: float = 300.0
 	var inv: Basis = _basis.inverse()
-	for _i: int in range(28):
-		var mid: float = (lo + hi) * 0.5
-		var cam: Vector3 = target + _basis.z * mid
-		var ok: bool = true
-		for p: Vector3 in points:
-			var v: Vector3 = inv * (p - cam)
-			var depth: float = -v.z
-			if depth <= 0.6 or absf(v.x) > tan_h * depth or absf(v.y) > tan_v * depth:
-				ok = false
-				break
-		if ok:
-			hi = mid
-		else:
-			lo = mid
-	return hi
+	var d: float = 2.0
+	for p: Vector3 in points:
+		var v: Vector3 = inv * (p - target)
+		d = maxf(d, v.z + maxf(0.6, maxf(absf(v.x) / tan_h, absf(v.y) / tan_v)))
+	return minf(d, 300.0)

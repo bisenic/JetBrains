@@ -7,5 +7,6 @@
   "node": "node",
   "pnpm": "pnpm",
   "autoBuild": true,
-  "lanHost": ""
+  "lanHost": "",
+  "graphics": "high"
 }

@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
-// A fissure in the ground (Grip's slam). The mesh is a thin jagged strip; UV.x is how far along the slam it is
+// A fissure in the ground (Linter's slam). The mesh is a thin jagged strip; UV.x is how far along the slam it is
 // (0 at the fighter, 1 at the far end). Only the part up to `reveal` is drawn, so the fissure can tear outward and
 // later close again. `glow` lights it from inside for the moment of the strike.
 

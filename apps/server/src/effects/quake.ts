@@ -3,7 +3,7 @@ import { enemiesInCone } from './cone';
 import { need, needGeometry } from './params';
 
 /**
- * Grip's `Σ` ground slam: he strikes the ground and it breaks open in the cone in front of him (geometry `rangeM`,
+ * Linter's `Σ` ground slam: he strikes the ground and it breaks open in the cone in front of him (geometry `rangeM`,
  * `coneDeg`). Every enemy standing on it is hit and thrown into the air for `knockUpMs`: no moving, no firing.
  * `crackMs` (how long the broken ground stays visible) is only for the big screen.
  */

@@ -357,7 +357,7 @@ describe('recognizer: decoys (committed templates, real event settings)', () => 
     for (const form of forms) expect(passRate(form, 'braces', ['braces', 'dollar'], 5)).toBeLessThanOrEqual(0.05);
   });
 
-  it('Grip: `[` and `C` are not `Σ`, a Σ with a shallow middle point is', () => {
+  it('Linter: `[` and `C` are not `Σ`, a Σ with a shallow middle point is', () => {
     for (const form of [[seg([0.8, 0], [0.1, 0], [0.1, 1], [0.85, 1])], [seg([0.9, 0.1], [0.15, 0], [0.15, 1], [0.9, 0.9])]]) {
       expect(passRate(form, 'sigma', ['sigma', 'empty_set'], 6)).toBe(0);
     }

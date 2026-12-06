@@ -66,7 +66,7 @@ export type AttackSlot = (typeof ATTACK_SLOTS)[number];
  *   end but jumps on to the nearest enemy it has not hit yet (within `bounceRangeM`, else `homing.seekRangeM`,
  *   else `rangeM`, and in sight), at most this many times. Each jump may fly that same reach (not a fresh full
  *   `rangeM`), so a snake that misses its next target fizzles out close by. No such enemy = it ends as usual.
- * - `cone`: instant, hits everything within `rangeM` inside `coneDeg` (Grip's slam, Storm's bolts).
+ * - `cone`: instant, hits everything within `rangeM` inside `coneDeg` (Linter's slam, Storm's bolts).
  * - `beam`: a laser held for `ticks` x `tickMs` from the shooter's centre along the aim direction, `rangeM` long
  *   (or up to the first obstacle) and `widthM` wide. Every tick (the first one at once) hits every enemy whose
  *   body touches it. The beam follows the shooter and the shooter cannot fire anything else while it is on.

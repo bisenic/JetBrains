@@ -151,6 +151,13 @@ func setup(id: String, bug_kind: String, camera_basis: Basis) -> void:
 	_hp_fg = _part(a["hp_fg"], a["hp_fg_mat"], _hp_root, Vector3(0.0, 0.0, 0.01))
 
 
+## Turns the HP bar to a camera that moved (the trailer's).
+func face_camera(camera_basis: Basis) -> void:
+	var size: Vector3 = _hp_root.scale
+	_hp_root.basis = camera_basis.orthonormalized()
+	_hp_root.scale = size
+
+
 func is_flyer() -> bool:
 	return _rig != null and bool(_rig.spec["flyer"])
 

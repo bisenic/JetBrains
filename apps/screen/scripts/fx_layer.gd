@@ -17,7 +17,7 @@ const ORANGE: Color = Color("#ff8a1f")
 ## Every pop (damage, KO, stun, heal, "Syntax error!"...) is set in a programmer's mono face.
 const POP_FONT: Font = preload("res://fonts/JetBrainsMono-ExtraBold.ttf")
 
-## The bomb blast (Ferris's `&`): two stylized explosions from Binbun3D's CC0 pack, played together.
+## The bomb blast (Rusty's `&`): two stylized explosions from Binbun3D's CC0 pack, played together.
 const LaserView: GDScript = preload("res://scripts/laser_view.gd")
 const BLAST_BURST: PackedScene = preload("res://vfx/explosions/effects/vfx_burst_explosion_01.tscn")
 const BLAST_AIR: PackedScene = preload("res://vfx/explosions/effects/vfx_air_explosion_00.tscn")
@@ -68,7 +68,7 @@ func on_fx(d: Dictionary) -> void:
 	var value: int = int(d.get("value", 0)) if d.get("value") != null else 0
 	match type:
 		Protocol.FX_HIT when text != "":
-			# A bomb went off (Ferris's `&`): the explosion is as wide as the blast reaches.
+			# A bomb went off (Rusty's `&`): the explosion is as wide as the blast reaches.
 			_pop(text, pos, ORANGE, 170, true)
 			_blast(pos, maxf(Config.largest_blast(), 1.2))
 		Protocol.FX_HIT:

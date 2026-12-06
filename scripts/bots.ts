@@ -73,7 +73,7 @@ function samplesOf(shape: ShapeId): Glyph[] {
   return samples;
 }
 
-// Melee attacks (Grip's slam, Air's tornado) only land up close, so a bot holding one walks in that far.
+// Melee attacks (Linter's slam, Air's tornado) only land up close, so a bot holding one walks in that far.
 const attacks = new Map<ShapeId, Attack>(
   (JSON.parse(readFileSync(new URL('../data/attacks.json', import.meta.url), 'utf8')) as Attack[]).map((a) => [a.shape, a]),
 );
