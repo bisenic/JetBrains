@@ -6,8 +6,11 @@ extends Node3D
 ## up. On the floor (`shaders/tornado_ground.gdshader`) spiral arms turn inwards, a shock ring runs out on every
 ## damage tick, and a dashed ring marks the real hit radius (`radiusM`).
 ## When the soygus tornado pack is in `res://vfx/tornado` (not in git, see its license.txt), its blue tornado is
-## drawn instead of the funnel, arcs, dust and leaves, tinted with the owner's colour; the floor keeps only the
-## shock ring and the ring of the real reach.
+## drawn instead of the funnel, arcs, dust and leaves, with its layers filled in so it reads as a thick body; the
+## floor keeps only the shock ring and the ring of the real reach. The arena camera looks almost straight down
+## into the funnel, so discs of spiral cloud arms (`shaders/tornado_swirl.gdshader`) are stacked up it: from above
+## they are what turns.
+## The tornado is always the same pale blue (`TINT`), whoever owns it.
 ## Pure view: WorldView feeds it the fighter's interpolated position every frame.
 
 const HEIGHT_M: float = 3.6
@@ -28,10 +31,28 @@ const TORNADO_SHADER: Shader = preload("res://shaders/tornado.gdshader")
 const STREAK_SHADER: Shader = preload("res://shaders/tornado_streak.gdshader")
 ## The pack's blue tornado, feet on y = 0. Loaded only when it is there.
 const PACK_SCENE: String = "res://vfx/tornado/tornado_blue.tscn"
-## Pack units to metres per metre of hit radius: its widest layer is 5.15 units at the top, drawn 0.75 radii wide.
-const PACK_FIT: float = 0.75 / 5.15
-## The pack's funnel is very tall for its width: squash it to this share.
-const PACK_SQUASH: float = 0.7
+## Pack units to metres per metre of hit radius. Its widest layer is 5.15 units at the top, but it sways and
+## flares well past that, so it is drawn at half: from the arena camera its streaks then end about at the ring.
+const PACK_FIT: float = 0.5 / 5.15
+## Height against width: stretched a little so the narrower funnel still stands about 2.7 m tall.
+const PACK_SQUASH: float = 1.1
+## The pack's layers: node name -> [colour, how solid it is between its streaks].
+const PACK_LAYERS: Dictionary = {
+	"Dark": [Color(0.43, 0.53, 1.0), 0.5],
+	"Glow": [Color(0.5, 0.59, 1.0), 0.0],
+	"White": [Color(0.93, 0.93, 0.93), 0.0],
+	"Ground": [Color.WHITE, 0.0],
+}
+const TINT: Color = Color("#c7d2ff")
+## How tall the pack's funnel stands, in hit radii (its tallest layer is 9.85 units).
+const PACK_HEIGHT: float = 9.85 * PACK_FIT * PACK_SQUASH
+const SWIRL_SHADER: Shader = preload("res://shaders/tornado_swirl.gdshader")
+## Discs of spiral arms up the funnel: height share, spin (turns/s), arms, eye, cut, opacity, phase.
+const SWIRLS: Array[Dictionary] = [
+	{"at": 0.3, "spin": 2.0, "arm_count": 2.0, "eye": 0.3, "cut": 0.4, "opacity": 0.9, "phase": 0.0},
+	{"at": 0.62, "spin": 1.5, "arm_count": 3.0, "eye": 0.36, "cut": 0.42, "opacity": 0.85, "phase": 0.4},
+	{"at": 0.95, "spin": 1.1, "arm_count": 3.0, "eye": 0.42, "cut": 0.46, "opacity": 0.8, "phase": 0.7},
+]
 const GROUND_SHADER: Shader = preload("res://shaders/tornado_ground.gdshader")
 const LEAF_COLORS: Array[Color] = [Color("#5e8a2c"), Color("#7fa33a"), Color("#a8752b"), Color("#8c5a24")]
 ## The shells, inside out: share of the funnel's width, spin (turns/s), twist, cut, opacity, rim, phase.
@@ -58,7 +79,8 @@ var _twigs: Array[MeshInstance3D] = []
 var _twig_info: Array[Vector3] = []
 
 
-func setup(color: Color, geometry: Dictionary) -> void:
+func setup(_owner_color: Color, geometry: Dictionary) -> void:
+	var color: Color = TINT
 	_radius = float(geometry.get("radiusM", 2.6))
 	_tick_s = maxf(0.05, float(geometry.get("tickMs", 250.0)) / 1000.0)
 	var body: Color = color.lerp(Color.WHITE, 0.25)
@@ -70,14 +92,26 @@ func setup(color: Color, geometry: Dictionary) -> void:
 	if ResourceLoader.exists(PACK_SCENE):
 		_pack = (load(PACK_SCENE) as PackedScene).instantiate() as Node3D
 		add_child(_pack)
-		# Only the glowing layer takes the owner's colour, strong enough to still read as a colour.
-		var glow: MeshInstance3D = _pack.get_node_or_null("Glow") as MeshInstance3D
-		if glow != null and glow.material_override is ShaderMaterial:
-			var tint: Color = color
-			tint.s = maxf(tint.s, 0.5)
-			(glow.material_override as ShaderMaterial).set_shader_parameter("ColorParameter", tint)
+		for layer: String in PACK_LAYERS:
+			var mesh: MeshInstance3D = _pack.get_node_or_null(layer) as MeshInstance3D
+			if mesh != null and mesh.material_override is ShaderMaterial:
+				var mat: ShaderMaterial = mesh.material_override as ShaderMaterial
+				mat.set_shader_parameter("ColorParameter", PACK_LAYERS[layer][0])
+				mat.set_shader_parameter("fill", PACK_LAYERS[layer][1])
 		_add_ground(shade, body)
 		_ground_mat.set_shader_parameter("arms", 0.0)
+		for i: int in range(SWIRLS.size()):
+			var swirl: Dictionary = SWIRLS[i]
+			var t: float = float(swirl["at"])
+			var mat: ShaderMaterial = _material(SWIRL_SHADER, Color(0.43, 0.53, 1.0), Color.WHITE)
+			for key: String in ["spin", "arm_count", "eye", "cut", "opacity", "phase"]:
+				mat.set_shader_parameter(key, float(swirl[key]))
+			mat.render_priority = 1 + i  # lowest first: the camera looks down on them
+			var disc: PlaneMesh = PlaneMesh.new()
+			disc.size = Vector2.ONE * 2.0 * _radius * 0.8 * (0.3 + 0.7 * pow(t, 1.5))
+			var part: MeshInstance3D = _part(disc, mat)
+			part.position.y = t * _radius * PACK_HEIGHT
+			add_child(part)
 		return
 
 	for i: int in range(SHELLS.size()):
