@@ -309,6 +309,11 @@ function updateTimers(): void {
   for (const node of screenEl.querySelectorAll<HTMLElement>('[data-ends]')) {
     node.textContent = formatClock(Number(node.dataset.ends) - serverNow());
   }
+  // The lobby's auto-start: whole seconds, counting down to the round.
+  for (const node of screenEl.querySelectorAll<HTMLElement>('[data-count]')) {
+    const left = Math.max(0, Math.ceil((Number(node.dataset.count) - serverNow()) / 1000));
+    node.textContent = `Starting in ${left}`;
+  }
 }
 setInterval(updateTimers, 250);
 
@@ -363,7 +368,7 @@ function render(): void {
     next,
     next === 'vote' ? `${voteModes?.join()}|${voted}` : '',
     next === 'pick' ? `${offer?.join()}` : '',
-    next === 'lobby' ? `${choosing}|${seat?.character}|${seat?.ready}|${seat?.taken.join()}` : '',
+    next === 'lobby' ? `${choosing}|${seat?.character}|${seat?.ready}|${seat?.taken.join()}|${phase?.endsAt}` : '',
     next === 'results' ? `${roundEnd?.rank}|${roundEnd?.tip}|${rematch?.again}|${rematch?.count}|${rematch?.of}` : '',
   ].join('#');
   if (key === viewKey) return;
@@ -543,7 +548,10 @@ function chooseScreen(): HTMLElement[] {
   return [h('h2', 'pick-title', 'Choose your fighter'), grid];
 }
 
-/** Lobby, fighter chosen: READY (the host starts the game when people are ready) and a way to change the fighter. */
+/**
+ * Lobby, fighter chosen: READY and a way to change the fighter. Once everybody is ready the server counts down
+ * (the attract `endsAt`) and the game starts on its own; the host can also start it sooner from the big screen.
+ */
 function readyScreen(id: CharacterId, ready: boolean): HTMLElement[] {
   const side = h('div', 'lobby-side');
   const readyBtn = h('button', `btn ready-btn${ready ? ' on' : ''}`, ready ? 'Ready ✓' : 'Ready') as HTMLButtonElement;
@@ -556,12 +564,16 @@ function readyScreen(id: CharacterId, ready: boolean): HTMLElement[] {
     choosing = true;
     render();
   });
-  side.append(
-    h('p', 'lobby-name', name),
-    readyBtn,
-    h('p', 'muted small-hint', ready ? 'Waiting for the host to start the game...' : 'Tap READY when you want to play'),
-    change,
-  );
+  const startsAt = phase?.phase === 'attract' ? phase.endsAt : 0;
+  side.append(h('p', 'lobby-name', name), readyBtn);
+  if (startsAt > 0) {
+    const countdown = h('p', 'lobby-countdown');
+    countdown.dataset.count = String(startsAt);
+    side.append(countdown);
+  } else {
+    side.append(h('p', 'muted small-hint', ready ? 'Waiting for everyone to be ready...' : 'Tap READY when you want to play'));
+  }
+  side.append(change);
   const row = h('div', 'lobby-row');
   row.append(heroCard('div', id, 0, 'big'), side);
   return [row];

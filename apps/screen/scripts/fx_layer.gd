@@ -14,6 +14,8 @@ const YELLOW: Color = Color("#ffe14a")
 const WHITE: Color = Color("#ffffff")
 const CYAN: Color = Color("#4ae3ff")
 const ORANGE: Color = Color("#ff8a1f")
+## Every pop (damage, KO, stun, heal, "Syntax error!"...) is set in a programmer's mono face.
+const POP_FONT: Font = preload("res://fonts/JetBrainsMono-ExtraBold.ttf")
 
 ## The bomb blast (Ferris's `&`): two stylized explosions from Binbun3D's CC0 pack, played together.
 const LaserView: GDScript = preload("res://scripts/laser_view.gd")
@@ -105,6 +107,7 @@ func _is_enemy(d: Dictionary) -> bool:
 func _pop(text: String, pos: Vector3, color: Color, font_size: int, punch: bool) -> void:
 	var l: Label3D = Label3D.new()
 	l.text = text
+	l.font = POP_FONT
 	l.font_size = font_size
 	l.pixel_size = 0.006
 	l.outline_size = 22

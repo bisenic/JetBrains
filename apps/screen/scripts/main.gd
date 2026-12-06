@@ -3,7 +3,7 @@ extends Node3D
 ## views, frames the arena with the fixed camera, and handles F11 / fullscreen.
 ## The screen is a pure renderer: it only shows what the server sends.
 ##
-## Keys: Esc = operator menu (start the game from the lobby, pause a round, quit), F11 = fullscreen.
+## Keys: Enter = BEGIN MATCH in the lobby, Esc = operator menu (pause a round, back to the lobby, quit), F11 = fullscreen.
 ##
 ## Debug command-line options (after `--`):
 ##   --windowed               start windowed
@@ -107,7 +107,7 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.visible = not _hide_hud
 
-	# Esc: the operator's menu (start the game, pause the round, quit).
+	# Esc: the operator's menu (pause the round, back to the lobby, quit).
 	_menu = EscMenu.new()
 	_menu.name = "Menu"
 	add_child(_menu)

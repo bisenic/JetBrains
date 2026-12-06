@@ -80,18 +80,23 @@ static func build(vp: SubViewport, id: String, color: Color) -> void:
 	holder.add_child(model if model != null else _placeholder(color))
 
 
-## Two dark stone tiers with a glowing band and rim in the character's colour.
+## Two stone tiers in a deep shade of the character's colour, with a glowing band and rim in its bright shade.
 static func _pedestal(vp: SubViewport, color: Color) -> void:
 	var stone: StandardMaterial3D = StandardMaterial3D.new()
-	stone.albedo_color = Color(0.13, 0.12, 0.2)
-	stone.metallic = 0.6
-	stone.roughness = 0.35
+	stone.albedo_color = color.darkened(0.55).lerp(Color(0.1, 0.09, 0.16), 0.25)
+	stone.metallic = 0.35
+	stone.roughness = 0.4
+	var top: StandardMaterial3D = StandardMaterial3D.new()  # the upper tier, a touch lighter
+	top.albedo_color = color.darkened(0.35).lerp(Color(0.1, 0.09, 0.16), 0.15)
+	top.metallic = 0.35
+	top.roughness = 0.4
 	var glow: StandardMaterial3D = StandardMaterial3D.new()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = color.lerp(Color.WHITE, 0.25)
+	glow.albedo_color = color.lerp(Color.WHITE, 0.35)
 
 	var tiers: Array = [[0.9, 0.0, 0.16], [0.74, 0.16, 0.18]]  # radius, bottom y, height
-	for t: Array in tiers:
+	for i: int in tiers.size():
+		var t: Array = tiers[i]
 		var mesh: CylinderMesh = CylinderMesh.new()
 		mesh.top_radius = float(t[0]) * 0.94
 		mesh.bottom_radius = float(t[0])
@@ -99,7 +104,7 @@ static func _pedestal(vp: SubViewport, color: Color) -> void:
 		mesh.radial_segments = 8  # a faceted, cut-stone look
 		var tier: MeshInstance3D = MeshInstance3D.new()
 		tier.mesh = mesh
-		tier.material_override = stone
+		tier.material_override = stone if i == 0 else top
 		tier.position.y = float(t[1]) + float(t[2]) * 0.5
 		tier.rotation.y = PI / 8.0
 		vp.add_child(tier)

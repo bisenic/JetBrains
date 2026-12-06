@@ -98,9 +98,10 @@ const PAUSED_ACTIONS: ReadonlySet<keyof PhoneToServer> = new Set(['draw', 'fireD
 type PhoneHandlers = { [K in keyof PhoneToServer]: (member: Member, data: PhoneToServer[K]) => void };
 
 /**
- * Phases and people. The lobby (`attract`) is where everyone picks a fighter and says ready; the operator's
- * `start` takes the ready ones through vote -> playing -> results. From the results the same people play again
- * once they all ask for it, or anyone sends everybody back to the lobby. Nothing starts on its own.
+ * Phases and people. The lobby (`attract`) is where everyone picks a fighter and says ready. Once everybody
+ * here is ready (and some mode can start with them) a countdown runs (`timings.lobbyCountdownMs`, the attract
+ * `endsAt`); at zero, or earlier on the operator's `start`, the ready ones go through vote -> playing -> results.
+ * From the results the same people play again once they all ask for it, or anyone sends everybody back.
  * Owns the `World` while a round runs. No sockets and no timers: `tick(now)` drives everything,
  * so a whole round can run in a unit test.
  */
@@ -325,7 +326,8 @@ export class Game {
     this.prune();
     switch (this.phase) {
       case 'attract':
-        break; // waits for the operator: `start()`
+        this.tickCountdown();
+        break;
       case 'vote':
         if (now >= this.phaseEndsAt) this.finishVote();
         break;
@@ -367,6 +369,24 @@ export class Game {
     this.phaseEndsAt = durationMs === null ? 0 : this.now + durationMs;
     this.pausedAt = 0;
     this.sendPhase();
+  }
+
+  /**
+   * The lobby countdown: runs while everybody here has a fighter and said ready (and some mode can start with
+   * them). Anyone joining, changing fighter or taking back the ready stops it; at zero the round starts.
+   */
+  private tickCountdown(): void {
+    const here = this.present();
+    const allReady =
+      here.length > 0 &&
+      here.every((member) => member.character !== undefined && member.ready) &&
+      this.availableModes().length > 0;
+    if (!allReady) {
+      if (this.phaseEndsAt > 0) this.enter('attract', null);
+      return;
+    }
+    if (this.phaseEndsAt === 0) this.enter('attract', this.data.event.timings.lobbyCountdownMs);
+    else if (this.now >= this.phaseEndsAt) this.startVote();
   }
 
   /** Enabled modes this server implements and that can start with the people here right now. */
@@ -774,7 +794,7 @@ export class Game {
       member.again = false;
       member.lastMe = '';
     }
-    this.enter('attract', 0);
+    this.enter('attract', null); // no countdown until everybody says ready again
     this.sendLobby();
   }
 

@@ -1,7 +1,8 @@
 class_name EscMenu
 extends CanvasLayer
 ## The operator's menu on the big screen: Esc opens and closes it, arrows + Enter (or the mouse) choose.
-##   lobby:      START GAME (sends `start`: the ready players go to the vote, or straight into the round), BACK, QUIT GAME
+##   lobby:      BACK, QUIT GAME. The match starts from the lobby screen itself (BEGIN MATCH / Enter, hud.gd)
+##               or on its own once everybody is ready (the server's countdown)
 ##   in a round: opening it pauses the round (`pause`), RESUME / closing it resumes, RETURN TO LOBBY, QUIT GAME
 ##   otherwise:  BACK, RETURN TO LOBBY, QUIT GAME
 ## It only sends intents. The server decides whether a round can start and what paused means.
@@ -17,8 +18,6 @@ const BUTTON_FONT: int = 56
 var is_open: bool = false
 
 var _phase: String = ""
-var _players: int = 0
-var _ready_players: int = 0
 var _root: Control
 var _title: Label
 var _hint: Label
@@ -86,15 +85,8 @@ func on_phase(d: Dictionary) -> void:
 	_rebuild()
 
 
-func on_lobby(d: Dictionary) -> void:
-	var list: Variant = d.get("players", [])
-	_players = (list as Array).size() if list is Array else 0
-	_ready_players = 0
-	for p: Variant in (list if list is Array else []):
-		if p is Dictionary and (p as Dictionary).get("ready") == true:
-			_ready_players += 1
-	if is_open and _phase != Protocol.PHASE_PLAYING:
-		_rebuild()
+func on_lobby(_d: Dictionary) -> void:
+	pass  # the lobby menu no longer depends on who is ready (BEGIN MATCH lives on the lobby screen)
 
 
 # --- input ------------------------------------------------------------------------------------
@@ -144,23 +136,8 @@ func _rebuild() -> void:
 			_add("RETURN TO LOBBY", _to_lobby)
 		Protocol.PHASE_ATTRACT, "":
 			_title.text = "MENU"
-			var need: int = Config.min_players_to_start()
-			var can_start: bool = Net.connected and _ready_players >= need
-			if not Net.connected:
-				_hint.text = "Not connected to the game server"
-			elif _players == 0:
-				_hint.text = "Nobody has joined yet"
-			else:
-				_hint.text = "%d of %d players ready" % [_ready_players, _players]
-				if not can_start and need > 1:
-					_hint.text += "  ·  %d needed" % need
-			# Whoever is not ready sits this round out.
-			var all_ready: bool = _ready_players == _players
-			var start: Button = _add("START GAME" if all_ready or not can_start else "START WITH %d READY" % _ready_players, _start)
-			start.disabled = not can_start
-			start.focus_mode = Control.FOCUS_ALL if can_start else Control.FOCUS_NONE
-			var back: Button = _add("BACK", close)
-			first = start if can_start else back
+			_hint.text = "Not connected to the game server" if not Net.connected else "BEGIN MATCH is on the lobby screen"
+			first = _add("BACK", close)
 		_:
 			_title.text = "MENU"
 			first = _add("BACK", close)
@@ -168,11 +145,6 @@ func _rebuild() -> void:
 	_add("QUIT GAME", _quit)
 	if first != null:
 		first.grab_focus.call_deferred()
-
-
-func _start() -> void:
-	Net.send_start()
-	close()
 
 
 func _to_lobby() -> void:

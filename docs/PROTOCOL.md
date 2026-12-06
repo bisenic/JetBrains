@@ -55,8 +55,12 @@ type Glyph = { strokes: number[][] }; // each stroke = [x0,y0,x1,y1,...] (uint8 
 type Phase = 'attract'|'vote'|'pick'|'playing'|'results'|'tip';
 ```
 
-**Flow.** `attract` is the lobby: everyone picks a fighter and says ready. The operator's `start` (big screen)
-takes the ready ones through `vote` (skipped with one mode) straight into `playing`, then `results`.
+**Flow.** `attract` is the lobby: everyone picks a fighter and says ready. Once **everybody** connected has a
+fighter and is ready (and some enabled mode can start with them), the server counts down
+`timings.lobbyCountdownMs` (data/event.json): the attract `phase` is sent again with `endsAt` = when it starts.
+Anyone joining, changing fighter or taking back the ready cancels it (`phase` again with `endsAt` 0). At zero, or
+sooner on the operator's `start` (BEGIN MATCH / Enter on the big screen), the ready ones go through `vote`
+(skipped with one mode) straight into `playing`, then `results`.
 `results` has no timer (`endsAt` 0): the same players play again once they all sent `playAgain`, or anyone's
 `toLobby` returns everybody to `attract`. `pick` and `tip` are no longer entered by the server.
 
@@ -66,7 +70,7 @@ takes the ready ones through `vote` (skipped with one mode) straight into `playi
 |-------|---------|-------|
 | `join` | `{ name: string, token?: string }` | `token` from localStorage → resume the same player |
 | `pickCharacter` | `{ id: CharacterId }` | in the lobby: take, or change to, any enabled character nobody else holds (changing takes back the ready; a refused pick is answered with `lobbyState`). As a late joiner of a running round: must be one of the offered ones |
-| `ready` | `{ ready: boolean }` | lobby only, needs a character. The operator's `start` plays with the ready ones |
+| `ready` | `{ ready: boolean }` | lobby only, needs a character. Everybody ready starts the countdown; the operator's `start` plays with the ready ones |
 | `playAgain` | `{}` | results, players only. The rematch (same mode, same fighters) starts when every player still connected asked for it |
 | `toLobby` | `{}` | results, players only. One is enough: everybody goes back to the lobby |
 | `vote` | `{ mode: ModeId }` | |
@@ -92,7 +96,7 @@ sent as a tap even if the thumb slid. All numbers come from `data/event.json` (`
 | Event | Payload |
 |-------|---------|
 | `welcome` | `{ id: PlayerId, token: string, color: string, serverTime: number }` |
-| `phase` | `{ phase: Phase, endsAt: number, mode?: ModeId, paused?: true }`. `endsAt` 0 = no time limit (a `playing` round of an endless mode: Bug Swarm). `paused` is present only while the operator has paused the round; on resume `phase` is sent again with `endsAt` pushed back by the time spent paused |
+| `phase` | `{ phase: Phase, endsAt: number, mode?: ModeId, paused?: true }`. `endsAt` 0 = no time limit (a `playing` round of an endless mode: Bug Swarm). In `attract`, `endsAt` > 0 = the lobby countdown: the round starts then. `paused` is present only while the operator has paused the round; on resume `phase` is sent again with `endsAt` pushed back by the time spent paused |
 | `offer` | `{ characters: CharacterId[] }` (1–3), only for a late joiner of a running round whose lobby character is taken (or who has none) |
 | `lobbyState` | `{ character?: CharacterId, ready: boolean, taken: CharacterId[] }`. The member's own place: their character, whether they said ready, and the characters other people hold. Sent after `join` and whenever the lobby changes |
 | `rematch` | `{ again: boolean, count: number, of: number }`. Results, to each player: did they ask for a rematch, and how many of the `of` connected players have |
@@ -110,8 +114,8 @@ type LoadedAttack = { shape: ShapeId, kind: AttackKind, glyphId: string,
 
 ## Screen → server
 
-The operator's keys on the big screen (Esc menu). A round **never starts on its own**: the lobby (`attract`)
-waits for `start`, also after every round.
+The operator's keys on the big screen: BEGIN MATCH / Enter in the lobby, the Esc menu for the rest. Without
+`start` the lobby waits until everybody is ready and the countdown runs out (see Flow), also after every round.
 
 | Event | Payload | Notes |
 |-------|---------|-------|
