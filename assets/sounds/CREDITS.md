@@ -18,8 +18,6 @@ the raw files must not be shared on their own. Keep this repository private, or 
 | `bug_scuttle_loop` | ES_Footsteps, Animal, Insect, Long Legged, Run, Scuttle Through Leaves, Dirt, Undergrowth |
 | `bug_squeak` | ES_Creatures, Insectoid, Strange Insect, Happy Squeak |
 | `critter_voice` | ES_Creatures, Small, Weird Dog, Voice 17 |
-| `steps_run_loop` | ES_Footsteps, Human, Leaves, Running |
-| `steps_walk_loop` | ES_Footsteps, Human, Tile, Walk |
 
 ## CC0 (public domain), from OpenGameArt.org
 
@@ -31,9 +29,15 @@ the raw files must not be shared on their own. Keep this repository private, or 
 | `heal`, `pickup` (powerUp), `stun`, `respawn`, `round_start`, `round_end` | Little Robot Sound Factory / Kenney, [63 Digital sound effects](https://opengameart.org/content/63-digital-sound-effects-lasers-phasers-space-etc) |
 | `swish_light_1/2`, `swish_heavy_1/2` | artisticdude, [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) |
 | `tornado` | IgnasD, [Wind](https://opengameart.org/content/wind) |
+| `steps_walk_loop`, `steps_run_loop` (6 single grass/sand steps, laid out at walking and running pace by `make-sounds.py`) | Fantozzi, [Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) |
 
 ## Made for this project (CC0)
 
 | Clips | How |
 |---|---|
 | `snake_hiss`, `trap_hiss` | Synthesized in `scripts/make-sounds.py` (band-passed noise with an envelope) |
+| `boomerang_turn` | `scripts/make-shot-sounds.py`: a reversed, pitched-up `swish_heavy_1` rising into a low `swish_light_2` flick |
+| `boomerang_whirr_loop` | `scripts/make-shot-sounds.py`: the swishes above laid in a 7-per-second loop over a band-passed air throb |
+| `snake_hiss_long`, `snake_hiss_loop` | `scripts/make-shot-sounds.py`: `snake_hiss` stretched (same pitch), longer tail; the loop is crossfaded and wobbles |
+| `bug_hit` | `scripts/make-shot-sounds.py`: a high-passed, pitched-up `hit_flesh_2` crack, a click and the start of `bug_squeak` |
+| `tornado_swell`, `tornado_swell_long` | `scripts/make-shot-sounds.py`: `tornado` sped to the spin's length with a soft start, a loud middle with an octave-down growl and a sub rumble under it, and a slow end |

@@ -171,7 +171,7 @@ HP 90 · speed 1.05 · maxLoaded 3
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy it can **see**: inside a 100° view around its heading and not behind an obstacle. Then poisons it for 2 dmg/s over 3 s. After a bite it **bounces** on to the nearest enemy it has not bitten yet (within 9 m, in sight), at most **5 times**; with nobody to jump to it ends. It lives at most **5 s**. |
+| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy it can **see**: inside a 100° view around its heading and not behind an obstacle. Then poisons it for 2 dmg/s over 3 s. After a bite it **bounces** on to the nearest enemy it has not bitten yet (within 6 m, in sight), at most **5 times**, and flies at most 6 m on each jump; with nobody to jump to it ends. It lives at most **5 s**. |
 | Boost | `@` **Decorator Trap** | 1 / T3* | STACK ×1 | 25 | Places a **coiled snake trap** on the ground (6 s). The first enemy to step on it is bitten and **rooted** for 1 s. |
 
 \* `@` is one stroke but complex, so it counts as T3.
@@ -205,7 +205,7 @@ HP 95 · speed 1.0 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `\|\|` **Inspection Laser** | 2 / T2 | STACK ×2 | 6–9 per tick, 3 ticks | Idea **holds two eye lasers** side by side for 0.9 s: 9 m long, together 0.9 m wide, stopping at the first obstacle. It hits everyone on the line 3 times (at once, then every 0.3 s). The beam follows Idea but keeps its direction, and Idea cannot fire again until it is over. |
+| Base | `\|\|` **Inspection Laser** | 2 / T2 | STACK ×2 | 6–9 per tick, 3 ticks | Idea **holds two eye lasers** side by side for 0.9 s: 9 m long, together 0.9 m wide, stopping at the first obstacle. It hits everyone on the line 3 times (at once, then every 0.3 s). The beam follows Idea. **Hold FIRE** and drag to steer it (it turns slowly, up to 110°/s); while FIRE is held the next charge takes over when one ends. A quick tap fires one charge in a fixed direction. |
 | Boost | `✓` **Quick-Fix** | 1 / T3* | STACK ×1 | 0 | **Heals 25 HP** to Idea (and to teammates within 3 m in team modes). |
 
 \* treated as T3 for its effect value.
@@ -217,8 +217,8 @@ HP 105 · speed 1.05 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `@` **Agent Whirlwind** | 1 / T2 | STACK ×2 | 6–10 per tick, 3 ticks | Air spins into a **tornado** 2.6 m around itself for 0.75 s. It hits everyone inside at once and then every 0.25 s, shoving them 0.4 m out each time. It moves with Air; no other shot until it ends. |
-| Boost | `∞` **Agent Loop** | 1 / T3 | STACK ×1 | 7–11 per tick, 4 ticks | A bigger tornado (3.4 m, 1 s) that **pulls** enemies 0.5 m in on every tick instead. |
+| Base | `@` **Agent Whirlwind** | 1 / T2 | STACK ×2 | 6–10 per tick, 4 ticks | Air spins into a **tornado** 2.6 m around itself for 1 s. It hits everyone inside at once and then every 0.25 s, shoving them 0.4 m out each time. It moves with Air; no other shot until it ends. **Holding FIRE** spins out every loaded tornado back to back. |
+| Boost | `∞` **Agent Loop** | 1 / T3 | STACK ×1 | 7–11 per tick, 5 ticks | A bigger tornado (3.4 m, 1.25 s) that **pulls** enemies 0.5 m in on every tick instead. |
 
 3D morph: a spinning funnel of wind rings, streaks and debris; the real radius glows on the floor.
 Air's `@` is the same drawing as Py's `@`: they belong to different characters, so it never matters.

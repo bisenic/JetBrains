@@ -99,6 +99,7 @@ const idleFire = (): FireState => ({
   aimAt: 0,
   holdUsed: false,
   noHold: false,
+  channeled: false,
 });
 
 /**
@@ -178,6 +179,7 @@ export class World implements EffectContext {
       nextShotAt: 0,
       queuedShot: null,
       burst: null,
+      channel: null,
       kos: 0,
       deaths: 0,
       dmgDealt: 0,
@@ -327,10 +329,12 @@ export class World implements EffectContext {
   fireUp(id: string, angle?: number): void {
     const fighter = this.fighters.get(id);
     if (!fighter) return;
-    const { holdUsed, down } = fighter.fire;
+    const { holdUsed, down, channeled } = fighter.fire;
     fighter.fire = idleFire();
     // A release without a press (a dropped socket, a press from before a respawn) fires nothing.
     if (!fighter.alive || !down) return;
+    // A held laser or tornado: letting go only stops steering; the charge that is on finishes by itself.
+    if (channeled) return;
 
     if (angle === undefined) {
       if (!holdUsed) this.request(fighter, null); // tap: one shot, auto-aim
@@ -371,7 +375,7 @@ export class World implements EffectContext {
       if (fighter.npc) this.steerNpc(fighter);
       else this.tickItems(fighter);
       this.move(fighter, dtS);
-      this.autoFire(fighter);
+      this.autoFire(fighter, dtS);
     }
     this.stepDrops(dtS);
     this.stepTraps();
@@ -520,9 +524,12 @@ export class World implements EffectContext {
     return blocked;
   }
 
-  private autoFire(fighter: Fighter): void {
+  private autoFire(fighter: Fighter, dtS: number): void {
     const { fire } = fighter;
     const { holdMs, aimTimeoutMs } = this.data.event.fire;
+
+    if (fighter.channel && !this.zones.includes(fighter.channel)) fighter.channel = null;
+    if (this.holdChannel(fighter, holdMs, dtS)) return;
 
     if (fire.aiming && this.now - fire.aimAt > aimTimeoutMs) {
       fire.aiming = false; // the drag stopped: the indicator goes away and release counts as a tap
@@ -540,6 +547,38 @@ export class World implements EffectContext {
       if (fighter.loaded[0] !== fighter.burst.entry) fighter.burst = null;
       else this.shoot(fighter, fighter.burst.angle);
     }
+  }
+
+  /**
+   * Lasers and tornadoes are held, not tapped. While FIRE is down and the front attack is a `beam` or `spin`:
+   * it starts as soon as the player drags (in the drag direction) or has held for `holdMs` (auto-aim); a laser
+   * turns with the drag (`turnRateDeg`); and when one charge ends the next one starts at once, until FIRE is
+   * released or the attack runs out. A quick tap still fires one whole charge (fireUp). True = this press is
+   * a held channel, so the usual tap / hold / buffered-shot rules do not apply to it.
+   */
+  private holdChannel(fighter: Fighter, holdMs: number, dtS: number): boolean {
+    const { fire } = fighter;
+    if (!fire.down) return false;
+    const active = fighter.channel;
+    if (active?.geometry?.type === 'beam' && fire.aiming) {
+      const turn = rad(active.geometry.turnRateDeg ?? 360) * dtS;
+      const delta = wrapAngle(fire.aimAngle - active.angle);
+      active.angle = wrapAngle(active.angle + Math.max(-turn, Math.min(turn, delta)));
+      fighter.rot = active.angle;
+    }
+    if (active) return fire.channeled;
+    const front = fighter.loaded[0];
+    const type = front ? this.data.attacks[front.shape].geometry.type : null;
+    if (type !== 'beam' && type !== 'spin') return fire.channeled;
+    const wants = fire.channeled || fire.aiming || (!fire.noHold && this.now - fire.downAt >= holdMs);
+    if (!wants) return false;
+    const angle = fire.aiming ? fire.aimAngle : fire.channeled ? fighter.rot : null;
+    if (this.shoot(fighter, angle) === 'fired') {
+      fire.channeled = true;
+      fire.holdUsed = true;
+      fighter.queuedShot = null;
+    }
+    return fire.channeled;
   }
 
   /**
@@ -572,7 +611,7 @@ export class World implements EffectContext {
     } else if (geometry.type === 'beam' || geometry.type === 'spin') {
       // Held: no other shot until the laser or tornado is over.
       fighter.nextShotAt = Math.max(fighter.nextShotAt, this.now + channelMs(geometry));
-      this.spawnZone(fire, geometry);
+      fighter.channel = this.spawnZone(fire, geometry);
     } else if (geometry.type === 'cone') {
       this.spawnZone(fire, null); // the slash or slam already hit in onFire; this is only its picture
     }
@@ -795,7 +834,8 @@ export class World implements EffectContext {
   private bounce(p: Projectile): boolean {
     if (p.bouncesLeft <= 0) return false;
     let target: Fighter | undefined;
-    let best = p.geometry.homing?.seekRangeM ?? p.geometry.rangeM;
+    const reach = p.geometry.bounceRangeM ?? p.geometry.homing?.seekRangeM ?? p.geometry.rangeM;
+    let best = reach;
     for (const enemy of this.enemiesOf(p.ownerId)) {
       if (p.hit.has(enemy.id)) continue;
       const distance = Math.hypot(enemy.x - p.x, enemy.z - p.z);
@@ -807,6 +847,7 @@ export class World implements EffectContext {
     p.bouncesLeft -= 1;
     p.angle = angleTo(p.x, p.z, target.x, target.z);
     p.travelled = 0;
+    p.range = reach;
     return true;
   }
 

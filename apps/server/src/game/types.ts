@@ -29,6 +29,8 @@ export interface FireState {
   holdUsed: boolean;
   /** Aiming timed out: this press can no longer turn into a hold. */
   noHold: boolean;
+  /** This press is holding a laser or tornado (see World.autoFire): releasing fires nothing more. */
+  channeled: boolean;
 }
 
 export interface Poison {
@@ -78,6 +80,8 @@ export interface Fighter {
   queuedShot: { angle: number | null; until: number } | null;
   /** An aimed BURST clip that keeps emptying in its locked direction after release. */
   burst: { entry: LoadedEntry; angle: number } | null;
+  /** The laser or tornado this fighter has on the field right now (held FIRE steers and chains it). */
+  channel: Zone | null;
   kos: number;
   deaths: number;
   dmgDealt: number;
@@ -169,7 +173,7 @@ export interface Zone {
   ownerId: string;
   /** The laser or tornado this zone deals damage with; null = only a picture (a slash that already hit). */
   geometry: ChannelGeometry | null;
-  /** Aim direction, radians. A laser keeps it while its owner moves. */
+  /** Aim direction, radians. A laser keeps it while its owner moves; a held, dragged FIRE turns it (World.holdChannel). */
   angle: number;
   /** Where the screen draws it: the owner's centre, or for a laser the point where the beam ends. */
   x: number;
