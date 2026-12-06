@@ -82,7 +82,7 @@ try {
   console.log(
     [
       '',
-      `  Syntax Brawl server${args.dev ? ' (dev)' : ''}${args.exitWithScreen ? ' (started by the screen)' : ''}`,
+      `  JetPit server${args.dev ? ' (dev)' : ''}${args.exitWithScreen ? ' (started by the screen)' : ''}`,
       '',
       `  Phones  ${started.joinUrl}${args.tunnel ? '   (same network only; the public link is starting)' : ''}`,
       `  Admin   ${started.adminUrl}`,

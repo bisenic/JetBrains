@@ -1,4 +1,5 @@
-import type { Attack, AttackKind, ChannelGeometry, Character, DropType, FxPayload, ItemId, ProjectileGeometry, ShapeId, TrapType } from '@sb/shared';
+import type { Attack, AttackKind, ChannelGeometry, Character, DropType, EnemyKind, FxPayload, ItemId, ProjectileGeometry, ShapeId, TrapType } from '@sb/shared';
+import { ENEMY_KINDS } from '@sb/shared';
 import type { ItemStats } from './items';
 
 export interface Shot {
@@ -88,12 +89,10 @@ export interface Fighter {
   bestScore: number;
   /** Team modes: fighters on the same team cannot hurt each other. Null = free for all. */
   team: number | null;
-  /** Size multiplier for the body (Production Bug = 2). */
+  /** Size multiplier for the body (Bug Swarm bugs set it per kind). */
   scale: number;
   /** A server-driven enemy (Bug Swarm): walks at the nearest enemy and bites on contact. Null = a player. */
   npc: Npc | null;
-  /** A creature a player called up (Py's snake): fights for its owner for a while. Always has `npc` too. Null = not one. */
-  summon: Summon | null;
   /** Items held (Bug Swarm drops): id -> copies, in the order they were first picked up. Kept through a KO. */
   items: Map<ItemId, number>;
   /** What the items add up to; recomputed when one is picked up. */
@@ -123,35 +122,70 @@ export interface Drop {
   until: number;
 }
 
-export interface Npc {
-  contactDmg: number;
-  /** Ms between two bites. */
-  hitMs: number;
-  nextHitAt: number;
-}
+/** The bugs of Bug Swarm: a tick walks up and bites, a mosquito flies and spits, a titan walks up and charges. */
+export const BUG_KINDS = ENEMY_KINDS;
+export type BugKind = EnemyKind;
 
-export interface Summon {
-  /** The player it fights for: its bites count as theirs. */
-  ownerId: string;
-  /** Server ms when it disappears. */
-  until: number;
-}
-
-/** What `EffectContext.summon` needs to put a creature on the field. */
-export interface NewSummon {
-  x: number;
-  z: number;
-  /** Facing, radians. */
-  rot: number;
-  hp: number;
-  /** Body radius, metres. */
+/** A mosquito's spit (`data/modes.json`, `mosquito*`). */
+export interface SpitSpec {
+  /** It spits from this far, and comes closer when it is farther away. */
+  rangeM: number;
+  /** It backs off when the target is nearer than this. */
+  keepM: number;
+  /** It hangs still this long before the spit leaves: the warning. */
+  windupMs: number;
+  speedMps: number;
   radiusM: number;
-  /** Walking speed, m/s. */
-  mps: number;
-  /** Damage per bite and ms between two bites. */
-  biteDmg: number;
-  biteMs: number;
-  lifeMs: number;
+  /** How far the spit flies. */
+  reachM: number;
+}
+
+/** A titan's charge (`data/modes.json`, `titan*`). */
+export interface ChargeSpec {
+  /** It stops walking and winds up when the target is this near (between the two bodies). */
+  triggerM: number;
+  /** It stands still this long before it dashes: the warning. */
+  windupMs: number;
+  speedMps: number;
+  /** A dash is this long, unless something solid stops it first. */
+  distanceM: number;
+  /** It catches its breath this long after its last dash. */
+  restMs: number;
+  /** Chance that a second dash follows the first one (after `againWindupMs`). */
+  againChance: number;
+  againWindupMs: number;
+  /** Whoever it runs into is thrown this far aside. */
+  knockM: number;
+}
+
+/** What a bug is doing right now instead of walking. */
+export type NpcAct =
+  | { type: 'windup'; until: number; again: boolean }
+  | { type: 'charge'; angle: number; leftM: number; hit: Set<string>; again: boolean }
+  | { type: 'rest'; until: number }
+  /** It has just bitten or spat: nothing but a picture for the screen. */
+  | { type: 'attack'; until: number };
+
+export interface NpcSpec {
+  /** A bite, a spit or a charge deals this much. */
+  contactDmg: number;
+  /** Ms between two bites or two spits. */
+  hitMs: number;
+  /** Which bug it is, and so how it fights. Absent = a plain walker that bites (a practice dummy). */
+  kind?: BugKind;
+  /** It flies: rock, water and walls do not stop it. */
+  flying?: boolean;
+  spit?: SpitSpec;
+  charge?: ChargeSpec;
+}
+
+export interface Npc extends NpcSpec {
+  nextHitAt: number;
+  act: NpcAct | null;
+  /** Where it looks while it does not look the way it moves (a mosquito keeps its eyes on the target). */
+  face: number | null;
+  /** Which way a mosquito circles its target: 1 or -1. */
+  strafe: number;
 }
 
 export interface Projectile {
@@ -184,13 +218,13 @@ export interface Projectile {
   until: number;
   /** `geometry.bounces` it still has: jumps from a hit target on to the next one. */
   bouncesLeft: number;
-  /** Not a drawing but an item's shot. Its damage is flat: the owner's items do not change it. */
-  kind?: 'rocket';
+  /** Not a drawing but an item's shot or a mosquito's spit. Its damage is flat: the owner's items do not change it. */
+  kind?: 'rocket' | 'spit';
 }
 
 /**
  * An attack that stays on the field for a while: Idea's laser (`beam`), Air's tornado (`spin`), or just the
- * short-lived picture of an instant `cone` (Gopher's slash). Sent to the screen in `snapshot.projectiles`.
+ * short-lived picture of an instant `cone` (Grip's slam). Sent to the screen in `snapshot.projectiles`.
  */
 export interface Zone {
   id: string;
@@ -245,7 +279,7 @@ export interface WallShape {
   nz: number;
 }
 
-/** Something on the ground: Py's snake trap, Grip's wall. Shown in `snapshot.traps`. */
+/** Something on the ground: Grip's wall. Shown in `snapshot.traps`. */
 export interface Trap {
   id: string;
   type: TrapType;
@@ -254,13 +288,8 @@ export interface Trap {
   z: number;
   /** Server ms when it disappears. */
   until: number;
-  /** Trigger radius (0 = never triggers). */
-  radius: number;
-  dmg: number;
   /** Solid for fighters and projectiles. */
   wall: WallShape | null;
-  /** An enemy of the owner touched the trigger radius. Return 'remove' to spend the trap. */
-  onEnter?(ctx: EffectContext, trap: Trap, target: Fighter): 'remove' | void;
 }
 
 export type NewTrap = Omit<Trap, 'id'>;
@@ -300,11 +329,6 @@ export interface EffectContext {
   /** Send the next projectile that hits back to its owner for `ms`. */
   reflect(target: Fighter, ms: number): void;
   addTrap(trap: NewTrap): Trap;
-  /**
-   * A creature with its own HP that walks at the owner's nearest enemy and bites it (the damage counts as the
-   * owner's). Anyone who can hurt the owner can hurt it. It is gone after `lifeMs`, or with its owner.
-   */
-  summon(owner: Fighter, summon: NewSummon): Fighter;
   fx(payload: FxPayload): void;
 }
 

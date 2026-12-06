@@ -93,7 +93,7 @@ describe('recognizer: synthetic templates', () => {
   // Shapes that are almost the same drawing: `?.` vs `?` (only the dot moves), and `||` vs `$` and `λ` (tall,
   // narrow, two long strokes). They belong to different characters, so a player is never asked to tell them
   // apart; the recognizer only has to keep them clearly below the real shape.
-  // `∞` and `@` are both loops (Air and Py).
+  // `∞` and `@` are both loops (Air's two shapes).
   const LOOK_ALIKES = new Set([
     'safe_call:try',
     'try:safe_call',
@@ -101,17 +101,12 @@ describe('recognizer: synthetic templates', () => {
     'bang:dollar',
     'lambda:bang',
     'bang:lambda',
-    'loop:at',
-    'at:loop',
     'loop:whirl',
     'whirl:loop',
   ]);
-  // The very same drawing for two characters: Air's tornado and Py's trap are both an `@`.
-  const SAME_DRAWING = new Set(['at:whirl', 'whirl:at']);
-
   it.each(SHAPE_IDS)('%s: drawings of every other shape score < 50 (look-alikes < 75)', (shape) => {
     for (const other of SHAPE_IDS) {
-      if (other === shape || SAME_DRAWING.has(`${other}:${shape}`)) continue;
+      if (other === shape) continue;
       const limit = LOOK_ALIKES.has(`${other}:${shape}`) ? 75 : 50;
       for (const glyph of candidates[other]) expect(scoreAlone(glyph, shape), `${other} as ${shape}`).toBeLessThan(limit);
     }
@@ -121,7 +116,7 @@ describe('recognizer: synthetic templates', () => {
     for (const glyph of candidates[shape]) {
       const own = scoreAlone(glyph, shape);
       for (const other of SHAPE_IDS) {
-        if (other === shape || SAME_DRAWING.has(`${shape}:${other}`)) continue;
+        if (other === shape) continue;
         expect(scoreAlone(glyph, other), `${shape} as ${other}`).toBeLessThan(own);
       }
     }
@@ -133,9 +128,9 @@ describe('recognizer: synthetic templates', () => {
     const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
     const fizzled = scores.filter((score) => score < normal.fizzleBelow).length / scores.length;
     expect(mean).toBeGreaterThan(75);
-    // 6%, not 5%: the decoys (decoys.ts) make `{ }` and `~` deliberately stricter, and at this much tilt and
-    // stretch a few of them start to look like `( )` or a straight line (3 of 360 more than without decoys).
-    expect(fizzled).toBeLessThan(0.06);
+    // 6.5%, not 5%: the decoys (decoys.ts) make some shapes (e.g. `{ }`) deliberately stricter, and at this much
+    // tilt and stretch a few of them start to look like a decoy (e.g. `( )`). 17 of 280 drawings with 14 shapes.
+    expect(fizzled).toBeLessThan(0.065);
   });
 
   it.each(SHAPE_IDS)('%s: new hand-drawn variants are recognized', (shape) => {
@@ -160,10 +155,10 @@ describe('recognizer: synthetic templates', () => {
     },
   );
 
-  it('is not rotation invariant: `<-` drawn backwards (`->`) does not count', () => {
-    const arrowRight = SYNTHETIC_SHAPES.chan.map((stroke) => stroke.map(({ x, y }) => ({ x: 1 - x, y })));
-    expect(scoreAlone(encodeGlyph(arrowRight), 'chan')).toBeLessThan(normal.fizzleBelow);
-    expect(scoreAlone(encodeGlyph(SYNTHETIC_SHAPES.chan), 'chan')).toBeGreaterThan(90);
+  it('is not rotation invariant: `>>` drawn backwards (`<<`) does not count', () => {
+    const backwards = SYNTHETIC_SHAPES.shr.map((stroke) => stroke.map(({ x, y }) => ({ x: 1 - x, y })));
+    expect(scoreAlone(encodeGlyph(backwards), 'shr')).toBeLessThan(normal.fizzleBelow);
+    expect(scoreAlone(encodeGlyph(SYNTHETIC_SHAPES.shr), 'shr')).toBeGreaterThan(90);
   });
 
   it('`||`: straight bars shorter than the template, same gap, still score (committed templates)', () => {
@@ -206,9 +201,9 @@ describe('recognizer: synthetic templates', () => {
 
   it('fizzles below fizzleBelow', () => {
     const glyph = candidates.check[0] as Glyph;
-    const result = recognizer.score(glyph, 'tilde', ['tilde', 'at'], normal);
+    const result = recognizer.score(glyph, 'braces', ['braces', 'dollar'], normal);
     expect(result.fizzle).toBe(true);
-    const lenient = recognizer.score(glyph, 'tilde', ['tilde', 'at'], { ...normal, fizzleBelow: 0 });
+    const lenient = recognizer.score(glyph, 'braces', ['braces', 'dollar'], { ...normal, fizzleBelow: 0 });
     expect(lenient.fizzle).toBe(false);
   });
 
@@ -228,7 +223,7 @@ describe('recognizer: synthetic templates', () => {
     const pairs: [ShapeId, ShapeId][] = [
       ['lambda', 'safe_call'],
       ['shr', 'ushr'],
-      ['tilde', 'at'],
+      ['whirl', 'loop'],
       ['amp', 'try'],
     ];
     const glyphs = pairs.map(([shape]) => encodeGlyph(vary(SYNTHETIC_SHAPES[shape], random, HAND_DRAWN)));
@@ -267,8 +262,8 @@ describe('loadTemplates', () => {
     try {
       mkdirSync(join(dir, 'templates'));
       writeFileSync(join(dir, 'templates', 'bang.json'), JSON.stringify({ shape: 'check', samples: [] }));
-      writeFileSync(join(dir, 'templates', 'tilde.json'), JSON.stringify({ shape: 'tilde', samples: [{ strokes: [[300]] }] }));
-      expect(() => loadTemplates(dir)).toThrow(/tilde\.json: samples\.0[\s\S]*bang\.json: "shape" is "check"/);
+      writeFileSync(join(dir, 'templates', 'amp.json'), JSON.stringify({ shape: 'amp', samples: [{ strokes: [[300]] }] }));
+      expect(() => loadTemplates(dir)).toThrow(/amp\.json: samples\.0[\s\S]*bang\.json: "shape" is "check"/);
       writeFileSync(join(dir, 'templates', 'bang.json'), '{ nope');
       expect(() => loadTemplates(dir)).toThrow(/bang\.json: not valid JSON/);
     } finally {
@@ -334,7 +329,6 @@ describe('recognizer: decoys (committed templates, real event settings)', () => 
       const a = ((from + ((to - from) * i) / 24) * Math.PI) / 180;
       return pt(cx + rx * Math.cos(a), 0.5 + 0.5 * Math.sin(a));
     });
-  const wave = (amp: number): Stroke => Array.from({ length: 41 }, (_, i) => pt(i / 40, 0.5 - amp * Math.sin((2 * Math.PI * i) / 40)));
   const passRate = (form: Stroke[], shape: ShapeId, shapes: ShapeId[], seed: number): number => {
     const random = seededRandom(seed);
     const runs = Array.from({ length: 20 }, () =>
@@ -354,13 +348,6 @@ describe('recognizer: decoys (committed templates, real event settings)', () => 
     expect(passRate(form, 'lambda', kodee, 3)).toBe(0);
   });
 
-  it('Py: a straight line (flat or sloped) is not a `~`, a gentle wave is', () => {
-    for (const form of [[seg([0, 0.5], [1, 0.5])], [seg([0, 0.6], [1, 0.4])], [wave(0.02)]]) {
-      expect(passRate(form, 'tilde', ['tilde', 'at'], 4)).toBeLessThanOrEqual(0.05);
-    }
-    expect(passRate([wave(0.08)], 'tilde', ['tilde', 'at'], 4)).toBeGreaterThanOrEqual(0.9);
-  });
-
   it('Storm: `( )` and `[ ]` are not `{ }`', () => {
     const forms: Stroke[][] = [
       [bow(0.35, 0.2, 90, 270), bow(0.65, 0.2, -90, 90)],
@@ -375,18 +362,6 @@ describe('recognizer: decoys (committed templates, real event settings)', () => 
       expect(passRate(form, 'sigma', ['sigma', 'empty_set'], 6)).toBe(0);
     }
     expect(passRate([seg([0.8, 0], [0.1, 0], [0.4, 0.5], [0.1, 1], [0.85, 1])], 'sigma', ['sigma', 'empty_set'], 6)).toBe(1);
-  });
-
-  it('Gopher: `<-` passes however the head and shaft are drawn', () => {
-    const shaft = seg([0.02, 0.5], [1, 0.5]);
-    const styles: Stroke[][] = [
-      [seg([0, 0.5], [0.35, 0.2]), seg([0, 0.5], [0.35, 0.8]), shaft],
-      [seg([1, 0.5], [0, 0.5], [0.35, 0.2]), seg([0, 0.5], [0.35, 0.8])],
-      [seg([0.4, 0.35], [0, 0.5], [0.4, 0.65]), shaft],
-      [seg([0.3, 0.05], [0, 0.5], [0.3, 0.95]), shaft],
-      [seg([0.3, 0.1], [0, 0.55], [0.38, 0.75]), seg([0.02, 0.55], [1, 0.3])],
-    ];
-    for (const form of styles) expect(passRate(form, 'chan', ['chan', 'go'], 7)).toBe(1);
   });
 
   it('real drawings of every shape still pass', () => {

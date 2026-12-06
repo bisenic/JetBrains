@@ -88,11 +88,6 @@ function infinity(width: number, height: number): Stroke {
 export const SYNTHETIC_SHAPES: Readonly<Record<ShapeId, Stroke[]>> = {
   lambda: [line([0.2, 0], [0.8, 1]), line([0.5, 0.5], [0.2, 1])],
   safe_call: [questionHook(), dot(0.75, 0.92)],
-  chan: [line([0.35, 0.2], [0, 0.5], [0.35, 0.8]), line([0.05, 0.5], [1, 0.5])],
-  go: [
-    join(arc(0.22, 0.4, 0.2, 0.2, 0, -360), line([0.42, 0.4], [0.42, 0.8]), arc(0.24, 0.8, 0.18, 0.15, 0, 160)),
-    arc(0.75, 0.4, 0.2, 0.2, 180, -180),
-  ],
   amp: [
     line(
       [0.9, 1],
@@ -112,8 +107,6 @@ export const SYNTHETIC_SHAPES: Readonly<Record<ShapeId, Stroke[]>> = {
   try: [questionHook(), dot(0.35, 0.92)],
   shr: [chevron(0, 0.4, 1), chevron(0.5, 0.4, 1)],
   ushr: [chevron(0, 0.28, 0.6), chevron(0.36, 0.28, 0.6), chevron(0.72, 0.28, 0.6)],
-  tilde: [Array.from({ length: 33 }, (_, i) => p(i / 32, 0.5 - 0.12 * Math.sin((2 * Math.PI * i) / 32)))],
-  at: [atSign()],
   braces: [
     line([0.3, 0], [0.2, 0.05], [0.18, 0.4], [0.05, 0.5], [0.18, 0.6], [0.2, 0.95], [0.3, 1]),
     line([0.7, 0], [0.8, 0.05], [0.82, 0.4], [0.95, 0.5], [0.82, 0.6], [0.8, 0.95], [0.7, 1]),
@@ -124,7 +117,7 @@ export const SYNTHETIC_SHAPES: Readonly<Record<ShapeId, Stroke[]>> = {
   // Idea's laser is drawn as `||` (logical OR): two bars, like its two eye lasers. The id stays `bang`.
   bang: [line([0.38, 0], [0.38, 1]), line([0.62, 0], [0.62, 1])],
   check: [line([0, 0.55], [0.35, 1], [1, 0])],
-  // Air's tornado is drawn as an `@` too (another character, so it never competes with Py's `@`).
+  // Air's tornado is drawn as an `@`.
   whirl: [atSign()],
   loop: [infinity(1, 0.5)],
 };
@@ -138,24 +131,10 @@ export const SYNTHETIC_VARIANTS: Readonly<Partial<Record<ShapeId, Stroke[][]>>> 
     [line([0.15, 0.05], [0.3, 0], [0.85, 1]), line([0.52, 0.45], [0.15, 1])], // hooked top
     [line([0.25, 0], [0.75, 1]), line([0.45, 0.38], [0.25, 1])], // short leg joins high
   ],
-  chan: [
-    [line([0.45, 0.15], [0, 0.5], [0.45, 0.85]), line([0.45, 0.5], [1, 0.5])], // typed like code: `<` then `-`
-    [line([0.2, 0.33], [0, 0.5], [0.2, 0.67]), line([0.02, 0.5], [1, 0.5])], // small head, long shaft
-    [line([0.5, 0.05], [0, 0.5], [0.5, 0.95]), line([0.05, 0.5], [0.9, 0.5])], // big head
-    [line([1, 0.5], [0, 0.5], [0.32, 0.22], [0, 0.5], [0.32, 0.78])], // one stroke: shaft, then both barbs
-    [line([0, 0.5], [0.35, 0.2]), line([0, 0.5], [0.35, 0.8]), line([0.02, 0.5], [1, 0.5])], // each barb on its own
-    [line([1, 0.5], [0, 0.5], [0.35, 0.2]), line([0, 0.5], [0.35, 0.8])], // shaft into one barb, then the other
-    [line([0.4, 0.35], [0, 0.5], [0.4, 0.65]), line([0.02, 0.5], [1, 0.5])], // narrow head
-    [line([0.3, 0.05], [0, 0.5], [0.3, 0.95]), line([0.02, 0.5], [1, 0.5])], // wide, flat head
-  ],
   shr: [
     [chevron(0, 0.45, 0.6), chevron(0.55, 0.45, 0.6)], // flat chevrons
     [chevron(0, 0.4, 1), chevron(0.3, 0.4, 1)], // drawn close together
     [chevron(0, 0.3, 1), chevron(0.6, 0.3, 1)], // narrow and apart
-  ],
-  tilde: [
-    [Array.from({ length: 33 }, (_, i) => p(i / 32, 0.5 - 0.22 * Math.sin((2 * Math.PI * i) / 32)))], // big waves
-    [Array.from({ length: 33 }, (_, i) => p(i / 32, 0.5 - 0.075 * Math.sin((2 * Math.PI * i) / 32)))], // gentle waves
   ],
   bang: [
     [line([0.44, 0], [0.44, 1]), line([0.56, 0], [0.56, 1])], // bars close together

@@ -87,13 +87,13 @@ describe('playground', () => {
     const ana = t.join('Ana');
     expect(t.game.playgroundState(ana)).toMatchObject({ active: false, boost: false, bugs: 0 });
 
-    expect(t.act(ana.id, { action: 'character', id: 'py' })).toBe(true);
+    expect(t.act(ana.id, { action: 'character', id: 'idea' })).toBe(true);
     t.tick(200);
     expect(t.game.phase).toBe('playing');
     expect(t.game.phaseEndsAt).toBe(0); // no timer
-    expect(t.game.playgroundState(ana)).toMatchObject({ active: true, mode: 'deathmatch', character: 'py' });
-    expect(t.me(ana.id)?.character).toBe('py');
-    expect(t.snapshot()?.players.map((p) => p.character)).toEqual(['py']);
+    expect(t.game.playgroundState(ana)).toMatchObject({ active: true, mode: 'deathmatch', character: 'idea' });
+    expect(t.me(ana.id)?.character).toBe('idea');
+    expect(t.snapshot()?.players.map((p) => p.character)).toEqual(['idea']);
   });
 
   it('changes the fighter in place, but never to one somebody else plays', () => {
@@ -144,24 +144,25 @@ describe('playground', () => {
     expect(t.snapshot()?.enemies).toHaveLength(DUMMIES); // the dummies stay
   });
 
-  it('changes the mode and keeps the fighters; in Production Bug the one who asked is the Bug', () => {
+  it('changes the mode and keeps the fighters', () => {
     const t = setup();
     const ana = t.join('Ana');
     const bo = t.join('Bo');
     t.act(ana.id, { action: 'character', id: 'leo' });
     t.act(ana.id, { action: 'bugs', count: 3 });
 
-    expect(t.act(bo.id, { action: 'mode', mode: 'production_bug' })).toBe(true);
-    t.tick(100);
-    expect(t.game.mode).toBe('production_bug');
-    expect(t.game.world?.fighter(ana.id)?.character.id).toBe('leo');
-    expect(t.game.world?.fighter(bo.id)?.scale).toBe(data.modes.production_bug.params.bugScale);
-    expect(t.game.world?.npcs()).toHaveLength(DUMMIES); // a fresh field: only the dummies
-
-    t.act(ana.id, { action: 'mode', mode: 'bug_swarm' });
+    expect(t.act(bo.id, { action: 'mode', mode: 'bug_swarm' })).toBe(true);
     t.tick(200);
+    expect(t.game.mode).toBe('bug_swarm');
+    expect(t.game.world?.fighter(ana.id)?.character.id).toBe('leo');
     expect(t.phone.findLast((m) => m.to === ana.id && m.t === 'phase')?.d).toMatchObject({ phase: 'playing', mode: 'bug_swarm', endsAt: 0 });
     expect(bugs(t.snapshot()).length).toBeGreaterThan(0); // the mode's own first wave
+
+    expect(t.act(ana.id, { action: 'mode', mode: 'deathmatch' })).toBe(true);
+    t.tick(100);
+    expect(t.game.mode).toBe('deathmatch');
+    expect(t.game.world?.fighter(ana.id)?.character.id).toBe('leo');
+    expect(t.game.world?.npcs()).toHaveLength(DUMMIES); // a fresh field: only the dummies
   });
 
   it('boost switches the target shape; heal fills hp and brings a knocked-out fighter back', () => {

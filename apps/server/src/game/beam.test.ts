@@ -9,7 +9,7 @@ describe('laser (Idea !): geometry beam', () => {
     const { world } = makeWorld();
     const idea = place(world, 'idea', 'idea', -8);
     const first = place(world, 'first', 'kodee', -5);
-    const second = place(world, 'second', 'py', -8 + beam.rangeM - 0.5, LANE_Z + 0.4);
+    const second = place(world, 'second', 'idea', -8 + beam.rangeM - 0.5, LANE_Z + 0.4);
     const beside = place(world, 'beside', 'leo', -4, LANE_Z + beam.widthM / 2 + R + 0.1);
     world.load('idea', GLYPH, 'bang', 80, false);
     const dmg = idea.loaded[0]?.shots[0]?.dmg ?? 0;

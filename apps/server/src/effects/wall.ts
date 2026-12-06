@@ -23,7 +23,7 @@ export const wall: EffectFactory = (params, attack) => {
         const gap = segmentPointDistance(shape.ax, shape.az, shape.bx, shape.bz, enemy.x, enemy.z);
         if (gap < shape.halfThickness + ctx.radiusOf(enemy)) ctx.damage(enemy, dmg, owner.id);
       }
-      ctx.addTrap({ type: 'wall', ownerId: owner.id, x, z, until: ctx.now + durationMs, radius: 0, dmg: 0, wall: shape });
+      ctx.addTrap({ type: 'wall', ownerId: owner.id, x, z, until: ctx.now + durationMs, wall: shape });
     },
   };
 };

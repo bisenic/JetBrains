@@ -1,4 +1,4 @@
-"""Rig every Syntax Brawl character from its Meshy model with rig_from_mage.py.
+"""Rig every JetPit character from its Meshy model with rig_from_mage.py.
 
 Headless, from the repo root (sources default to ~/Downloads):
     blender -b --python scripts/blender/characters.py -- [names...] [--src-dir DIR]

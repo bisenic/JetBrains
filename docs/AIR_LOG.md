@@ -16,6 +16,25 @@ One line per significant agent task. This is the source for the Air walkthrough 
 | Dec 5, 16:40 | T16 | Claude (Sonnet) subagent started by the lead, worktree `../sb-T16`, branch `feat/T16-android` | Capacitor 8 Android wrapper in `apps/controller/android` (landscape, immersive, keep-awake natively; QR scan or typed IP on first screen; haptics), PWA manifest + icons + iOS hint, `/app.apk` served by the server, `pnpm android:build`. Debug APK built on this machine (26 MB). | Lead review + merge. New dependencies: `@capacitor/core`, `android`, `cli`, `haptics`, `@capacitor-mlkit/barcode-scanning`. **Not tested on any phone**; release signing not set up. _(human: test on Android + iPhone, add screenshot)_ | _(add)_ |
 | Dec 5, 17:00 | T6 | Claude (Opus) subagent started by the lead, worktree `../sb-T6`, branch `feat/T6-characters` | All eight characters enabled. New effects, one file + test each: `hook`, `mini_gopher`, `chain`, `shotgun`, `wall`, `blind_cone`, `heal`, `boomerang_shield`, `reflect`, `trap`; `onFire` hook for attacks without a projectile; `snapshot.traps` filled; full-round simulation with all 16 shapes. Also fixed: a dropped socket fired a shot (`World.fireUp`). | Lead review + merge. To review by a human: Grip's wall also blocks movement (design only says projectiles); `safe_call.pullM` added. Proposed, not made: `rot`/`lengthM` on `snapshot.traps`, an fx for casts without a projectile. _(human: add screenshot)_ | _(add)_ |
 | Dec 5, 17:00 | Screen: modes | Claude (Opus) subagent started by the lead, worktree `../sb-scr2`, branch `feat/screen-modes` | Big screen renders the T8 modes: swarm bugs (`enemy_view.gd`, interpolated like players), the 2x Bug (`set_size`), team-grouped scoreboard with the mode name, vote screen with live counts, team / Bug / swarm result headlines. Only `apps/screen` changed. Checked by the agent in screenshots against its own server with bots. | Lead review + merge. Proposed, not made: `voteStart` to screens (or only offered modes in `lobby.votes`), wave number, live KOs/score, Bug lives left. Known: aim indicator not scaled on the Bug. _(human: add screenshot)_ | _(add)_ |
+| Dec 5, 17:53 | Kodee model | Claude (Opus 5.5), Air chat in the main checkout | Kodee character modelled in Blender from a build script. | Committed later with the items work (`3bb1d72`). _(human: add screenshot)_ | _(add)_ |
+| Dec 5, 19:18 | Playtest tuning | Claude (Opus 5.5), Air chat, branch `feat/playtest-tuning` | Phone: drawing pad full stage height next to FIRE, score curve `scoring.ease` (0.7) lifts rough blind drawings, aim sent every 25 ms. Server: Ferris `&` became Borrow Bomb (slow throw, explodes where it stops, 20-30 dmg in 2.2 m; new `onEnd` hook + `explode` effect), x3 shots per drawing, auto-aim and homing ignore enemies behind obstacles, snake homing only sees a 100° view. Godot rebuilds the server when the build is older than the code and the server exits with the screen (`--parent-pid`). | Every change came from the human's playtest: draw without looking at the screen, `&` too weak, server not starting with the game, snake shooting through walls, aim lag. Human asked for commit, merge into `main` (`5ad5d10`, 20:27) and deleting the branch. _(human: add line comments)_ | _(add)_ |
+| Dec 5, 20:30 | Items + Bug Swarm scaling | Claude (Fable 5.2), Air chat in the main checkout | 11 stacking items in `data/items.json` (human's list and numbers: knife +10% dmg, shield +7% resist, apple +15% HP, heal orbs...); per-player drop counter (an item after 5-7 bug kills flies to that player), drop rate slows as waves grow (`drops.spawnScaling`); bugs +15% HP and +7% dmg per minute, each 10-20% faster or slower. 349 tests, a headless round with 3 bots + Godot. | Committed at 22:56 in `3bb1d72`. Not seen on a real phone. _(human: add screenshot)_ | _(add)_ |
+| Dec 5, 20:47 | Terrain models | Claude (Fable 5.2) lead + **16 Opus 5.5 subagents** (one per model variant), Air chat | Rocks (also big 3x3, 4x3, 5x4), trees, bushes, hills and walls built by Blender scripts, placed in the Godot arena as cover, edge stones from the same set. Screenshot of the arena after every step. | Human reviewed the first rock and tree before the rest ("tree a bit softer", different heights), asked for variants, moved the work from C: to D: (disk full), stopped idle agents because the PC slowed down, and asked for trees as cover. Committed in `3bb1d72`. _(human: add screenshot)_ | _(add)_ |
+| Dec 5, 22:32 | Bug Swarm endless | Claude (Fable 5.2), Air chat | No timer: the round ends when every player is down at the same moment; respawn 15 s, +15% per full minute. | Agent flagged tests that failed because another agent changed the map in `data/event.json` meanwhile (a new hill on the test lane). Committed in `3bb1d72`. | _(add)_ |
+| Dec 5, 22:54 | Merge remote into `main` | Claude (Fable 5.2), Air chat | Committed items, modes, terrain and Kodee (`3bb1d72`), merged `origin/main` (laser, slash, Air character, nature style; conflicts in `types.ts`, `world.ts`, `PROTOCOL.md`, both sides kept) and `feat/character-rigs` (`2eee72a`). | Human asked to merge everything from the remote. | |
+| Dec 5, 23:06 | Idea `\|\|` + snake bounce | Claude (Fable 5.2), Air chat | Idea's laser is drawn as `\|\|` (shape id stays `bang`, so no protocol change); Py's snake lives 5 s and bounces from target to target, at most 5 times. 382 tests. | Landed in `957ffc8`. Open: synthetic `\|\|` templates (record real ones at `/calibrate`), APK rebuild. | _(add)_ |
+| Dec 5, 23:10 | Lobby + character select | Claude (Fable 5.2), Air chat | No auto-start: phone lobby grid of fighters on pedestals (stylized name, two-word description, "Taken"), READY / Change fighter; big-screen lobby with each player's live 3D fighter that cheers when ready; Esc → START GAME, then the mode vote, then the round; results wait for Play again. 397 tests. | Human designed the flow in two messages. Committed unfinished as `957ffc8` (00:13). Later replaced in part by the lobby countdown (Lazar, `041eac3`). _(human: add screenshot)_ | _(add)_ |
+| Dec 5, 23:48 | Playground | Claude (Fable 5.2), Air chat, parallel to other agents | 🧪 panel on the phone: switch fighter, restart in another mode, spawn bugs, heal / boost / exit. Server checked live with a fake phone and screen. | Human asked three times why the server did not start with the game. Went into `957ffc8`, then became the dev sandbox. | |
+| Dec 6, 00:07 | Developer mode | Claude (Opus 5.5) chat first, then the same prompt to Claude (Fable 5.2), Air, worktree `D:\JetBrains-devmode`, branch `feat/dev-mode` | `DEV_MODE` switch (on by default), round D button on the phone, sandbox with 3 practice dummies that come back after a KO, no two players on the same fighter (`c0c7054`). | Human tested on the branch. Leftover folder `D:\JetBrains-devmode` could not be deleted. | _(add)_ |
+| Dec 5, 23:54 | Map border models | Claude (Opus 5.5), Air chat | 20 Blender models: maze cliffs and edge mountains for three sides, shore and water for the bottom edge; camera pitch tried at 75°. | Human: remove the rounded bits on top and the thin strips over the cliffs, add a shore. Committed at 02:05 (`dcb2123`) from a desktop session. _(human: add screenshot)_ | _(add)_ |
+| Dec 6, 00:28 | Phone control sprites + merge | Claude (Opus 5.5), Air chat, branch `feat/phone-sprites` | Kenney Mobile Controls on the phone: joystick pad, FIRE grey when empty and red when loaded, draw pad as a 9-slice frame (`cdb03ba`). Then merged dev mode, phone sprites and `origin/main` into `main` (`83a3fb8`, one conflict in `main.gd`, both lines kept). | Human: "make a new branch, don't touch mine", then "merge everything into main, the agents are waiting". The old UI on the phone was a cached `index.html` (fixed in `1e57e31`). | _(add)_ |
+| Dec 5, 22:19 | Character rigs | Claude (Opus 5.5), teammate Lazar Bisenic, tool not recorded on this machine | KayKit Mage rig + shared animation library, 7 Meshy characters rigged on it with 32 clips each, Blender scripts (`14dea75`). | _(teammate: add)_ | _(add)_ |
+| Dec 5, 22:32 | Lasers, slash, character Air, nature style | Claude (Opus 5.5), teammate DunJik005, tool not recorded on this machine | Idea eye lasers, Gopher slash, new character Air (`@` tornado, `∞` bigger pulling tornado), recognizer templates for how people really draw (`f62ba7e`); nature style for every attack (`e30380d`). | _(teammate: add)_ | _(add)_ |
+| Dec 6, 00:44 | Screen sound | Claude (Opus 5.5), teammate DunJik005, tool not recorded on this machine | `sound_layer.gd` listens to fx and snapshots: 43 clips for attacks, hits, footsteps, bugs, round start / end (`f0653a1`); later hold-to-fire laser and tornado, footsteps, heat-ray, louder attacks (`57e28a9`, `094c148`, `92c1677`). | _(teammate: add)_ | _(add)_ |
+| Dec 6, 02:15 | Recognizer decoys | Claude (Opus 5.5), teammate DunJik005, tool not recorded on this machine | Look-alike drawings (mirrored λ, X, straight line for `~`, `( )` for `{ }`, `[` for Σ) now fizzle; steadier `<-` (`94ed014`). | Came from playtest reports. _(teammate: add)_ | _(add)_ |
+| Dec 6, 04:16 | Screen look + lobby countdown | Claude (Opus 5.5), teammate Lazar Bisenic, tool not recorded on this machine | Moving sun, toon grass, forest, cartoon water, outlines, faster render (`b859972`); lobby auto-start countdown, BEGIN MATCH, pedestal line-up, new fonts (`041eac3`, merged in `62da0b3`). | _(teammate: add)_ | _(add)_ |
+| Dec 6, 00:53 | Polish on this laptop after Air | Claude (Fable 5.2, Opus 5.5 for the first fix) in the **Claude Code desktop app, not Air** | Phones no longer load an old controller after a rebuild (`1e57e31`); short `\|\|` bars score (`f3fa74a`); wider cliff arena in a hollow with beach, sea, grass, water and wind (`10209aa`, `dcb2123`); bomb explosions and Borrow Bomb -30% (`a91fa2c`, `89a9b8c`); sword-slash crescent (`c0e6af2`); new laser (`28a16de`); Grip ground slam with knock-up (`2a7aa82`); Storm chain lightning + new tornado (`a4fbdab`, `a6d2084`); Py snake as a summon with its own HP (`bbdd68a`, adds `snapshot.summons`); QR is a public Cloudflare link that works from any network (`2f7bfa0`). | Every task came from the human playing (crash on death, tornado colour, "only my phone gets in"). Protocol additions `chain` fx and `snapshot.summons` approved by the human. Not tried on mobile data with a real phone. | _(add)_ |
+| Dec 6, 06:05 | Work in progress | Claude (Fable 5.2) in the Claude Code desktop app, not Air | HUD cleanup (kill count with a skull in the middle, name arrow over fighters, QR hidden in the round); new Meshy bug models, game renamed to "jetpit", music, hit impact effects, only Deathmatch and Bug Swarm kept. | **Not committed** at the time of this entry. | |
 
 ## Milestones
 
@@ -64,6 +83,56 @@ One line per significant agent task. This is the source for the Air walkthrough 
 - **Human reviewed / changed:** approved two protocol changes after the READY message: `shape` on
   `snapshot.players[].loaded[]` (a screen that connects mid-round now knows the next attack) and the new wording of
   the firing rules in PROTOCOL.md. Then asked for the merge into `main` and the push. _(add: phone test notes)_
+
+### JetPit: new bugs, 7 characters, 2 modes, music, hit effects (Dec 6, ~07:30)
+
+- **Built:** the game is renamed **JetPit** everywhere (app id `dev.jetpit.controller`, `jetpit.apk`, window and
+  page titles, docs). Bug Swarm has three new bugs from Meshy models: the tick walks up and bites, the mosquito
+  flies and spits, the titan charges (30 % chance of a second charge). Only ticks for the first 30 s, then
+  mosquitoes, then titans; count, HP and damage grow with time (`data/modes.json`). All motion is procedural
+  (`bug_rig.gd`); a dead bug breaks into thousands of tiny black shards (`bug_crumble.gdshader`). Gopher and Py
+  (the two characters without a custom model) are removed with their attacks, effects, shapes, portraits and
+  sounds: 7 characters, 14 shapes. Production Bug and Merge Conflict are scrapped: 2 modes, Deathmatch and Bug
+  Swarm. The screen plays music (three tracks, -12 dB in the lobby, -22 dB in a round) and shows an impact effect
+  when a player is hit (`impact_view.gd`, `impact_star.gdshader`).
+- **How:** one long session in the main checkout, lead Claude (Fable 5.2). Two Claude (Opus, medium effort)
+  subagents did the mechanical parts: the shared recognizer data and tests after the four shapes went away, and
+  the removal of the two modes. The lead did the bug models (the titan symmetrized, exported to glb), the
+  server AI and spawn schedule, the Godot rigs and shaders, the character removal in the server and screen, the
+  music, the impact effect and the rename.
+- **Key decisions:** the generic server primitives stay even though their only users are gone (homing, bounces,
+  poison, wall traps, teams, fighter `scale`) and are tested on synthetic data (`seekerData`); music lives in
+  `assets/music`, outside the sound manifest check, and its levels are data (`sounds.json` → `music`); a shard is
+  one triangle, bisected on its longest edge until it is small, so nothing reads as a sliver.
+- **Protocol (asked for by the human, confirmed by the human on Dec 6):** added `enemies[].kind` / `act` and projectile kind
+  `spit`; removed `summons`, `snake_trap`, `spot` geometry, the ids `gopher`, `py`, `chan`, `go`, `tilde`, `at`,
+  `production_bug`, `merge_conflict` and the champion fields.
+- **Checked by the agent:** `pnpm typecheck`, 412 tests; a Bug Swarm round and a Deathmatch round on the Godot
+  screen with bots (144 FPS, screenshots); music levels measured headless; the Android APK builds under the new
+  name.
+- **Not checked:** real phones; the music by ear in the hall; balance of the bugs (numbers are estimates). One
+  recognizer test limit was loosened from 0.06 to 0.065 (the synthetic samples shift with the shape list).
+- **Human reviewed / changed:** asked for tiny black bits instead of grey smoke on bug death. _(add: play notes)_
+
+### Playtest, content and arena (Dec 5 18:30 → Dec 6 ~06:00)
+
+- **Built:** playtest tuning (easier blind drawing, Borrow Bomb, server synced with the Godot screen), items and Bug
+  Swarm scaling, endless Bug Swarm, lobby with character select, dev mode with a practice sandbox, Kenney phone controls,
+  terrain and border models from Blender, a cliff arena with beach and sea, sound, lasers / slash / tornado / chain
+  lightning / ground slam, Py's snake as a summon, and a public join link so phones get in from any network.
+- **How:** on this laptop 13 Air chats (WebStorm, Claude agent) from 19:18 to 01:36, mostly Fable 5.2, some Opus 5.5;
+  one chat ran 16 Opus subagents in parallel for Blender models (the human stopped idle ones because the PC slowed
+  down). Several chats ran at the same time on the same checkout, so agents saw each other's edits (a changed map broke
+  one agent's tests). From ~00:50 the work on this laptop moved to the Claude Code desktop app (Fable 5.2), outside Air.
+  Teammates committed rigs, sound, recognizer decoys, the screen look and the lobby countdown with Claude Opus 5.5; which
+  tool they used is not recorded on this machine.
+- **Key decisions:** shapes keep their ids when the drawing changes (Idea `||` is still `bang`) to avoid protocol
+  changes; unfinished work in the main checkout was committed as one WIP snapshot (`957ffc8`) before merging branches;
+  the QR now carries a Cloudflare quick-tunnel address and falls back to the LAN address.
+- **Human reviewed / changed:** every task came from a playtest note or a request by the human; the human approved the
+  `chain` fx and `snapshot.summons` protocol additions. _(add: line comments from the Air review, screenshots)_
+- **Open:** public link not tried on mobile data with a real phone; synthetic `||` templates; APK rebuild; the HUD,
+  "jetpit" rename, music, impact effects and the cut to two modes were not committed when this entry was written.
 
 ## Agent comparison: T2 recognizer
 

@@ -219,11 +219,10 @@ describe('lobby and phases', () => {
   });
 
   it('plays with the ready ones; whoever is not ready waits in the queue', () => {
-    const t = setup(3, ['production_bug', 'deathmatch']);
+    const t = setup(3, ['deathmatch']);
     const ada = t.enter('Ada');
     const bob = t.enter('Bob');
     const cy = t.join('Cy'); // looks at the fighters, never says ready
-    t.game.champion = { memberId: cy.id, name: cy.name, reigns: 0 }; // a champion who is not ready is no Bug
     t.tick();
     expect(t.game.phase).toBe('playing');
     expect(t.game.mode).toBe('deathmatch');
@@ -512,84 +511,6 @@ describe('modes, vote and queue (T8)', () => {
     const end = t.screen.findLast((m) => m.t === 'roundEnd')?.d as ServerToScreen['roundEnd'];
     expect(end.teams).toHaveLength(1);
     expect(end.ranking).toHaveLength(2);
-  });
-
-  it('Merge Conflict splits four players two against two and reports the teams', () => {
-    const t = setup(3, ['merge_conflict']);
-    joinAll(t, ['A', 'B', 'C', 'D']);
-    t.tick(TICK_MS * 2);
-    expect(t.game.phase).toBe('playing');
-    const teams = t.lastSnapshot()?.players.map((p) => p.team) ?? [];
-    expect(teams.filter((team) => team === 0)).toHaveLength(2);
-    expect(teams.filter((team) => team === 1)).toHaveLength(2);
-    t.tick(roundMs);
-    const end = t.screen.findLast((m) => m.t === 'roundEnd')?.d as ServerToScreen['roundEnd'];
-    expect(end.teams?.map((row) => row.team).sort()).toEqual([0, 1]);
-    expect(end.ranking.every((entry) => entry.team === 0 || entry.team === 1)).toBe(true);
-  });
-
-  it('Production Bug needs a champion; the winner of a round becomes one', () => {
-    const t = setup(3, ['production_bug']);
-    joinAll(t, ['A', 'B', 'C']);
-    t.tick(1000);
-    expect(t.game.phase).toBe('attract'); // nobody has won anything yet
-
-    const d = setup(3, ['deathmatch']);
-    const { a } = d.startRound();
-    const fighter = d.game.world?.fighter(a.id);
-    if (!fighter) throw new Error('no fighter');
-    fighter.kos = 3;
-    d.tick(roundMs + TICK_MS);
-    expect(d.game.champion).toMatchObject({ memberId: a.id, reigns: 0 });
-  });
-
-  it('the Bug is big, a late player waits, and three reigns lead to the Hall of Fame', () => {
-    const t = setup(3, ['production_bug']);
-    const [a, b, c] = joinAll(t, ['Ada', 'Bob', 'Cy']);
-    if (!a || !b || !c) throw new Error('members');
-    t.game.champion = { memberId: a.id, name: a.name, reigns: 0 };
-    const { maxReigns = 0, bugScale } = data.modes.production_bug.params;
-
-    for (let reign = 1; reign <= maxReigns; reign += 1) {
-      // The first round is the operator's start, the next ones are rematches.
-      if (reign > 1) for (const member of [a, b, c]) t.send(member.id, 'playAgain', {});
-      t.tick(TICK_MS * 2);
-      expect(t.game.phase).toBe('playing');
-      expect(t.lastSnapshot()?.players.find((p) => p.id === a.id)?.scale).toBe(bugScale);
-      if (reign === 1) {
-        const late = t.join('Late');
-        expect(t.last(late.id, 'offer')).toBeUndefined(); // no late join in this mode
-        expect(t.last(late.id, 'queue')?.position).toBe(1);
-      }
-      t.tick(roundMs); // nobody shoots, so the Bug survives
-      const end = t.screen.findLast((m) => m.t === 'roundEnd')?.d as ServerToScreen['roundEnd'];
-      expect(end.teams?.[0]?.team).toBe(end.ranking.find((entry) => entry.id === a.id)?.team);
-      expect(end.ranking[0]?.id).toBe(a.id);
-      if (reign < maxReigns) expect(t.game.champion).toMatchObject({ memberId: a.id, reigns: reign });
-      expect(t.game.phase).toBe('results');
-    }
-    expect(t.game.hallOfFame).toEqual([{ name: 'Ada', reigns: maxReigns }]);
-    expect(t.game.champion).toBeUndefined();
-    t.send(b.id, 'toLobby', {});
-    for (const member of [a, b, c]) t.send(member.id, 'ready', { ready: true });
-    t.tick(1000);
-    expect(t.game.phase).toBe('attract'); // no Bug, and this event allows nothing else
-  });
-
-  it('hunters end the round early by taking all the lives of the Bug', () => {
-    const t = setup(3, ['production_bug']);
-    const [a, b] = joinAll(t, ['Ada', 'Bob', 'Cy']);
-    if (!a || !b) throw new Error('members');
-    t.game.champion = { memberId: a.id, name: a.name, reigns: 0 };
-    t.tick(TICK_MS * 2);
-    const bug = t.game.world?.fighter(a.id);
-    if (!bug) throw new Error('no bug');
-    bug.deaths = data.modes.production_bug.params.bugLives ?? 0;
-    t.tick();
-    expect(t.game.phase).toBe('results');
-    const end = t.screen.findLast((m) => m.t === 'roundEnd')?.d as ServerToScreen['roundEnd'];
-    expect(end.ranking.at(-1)?.id).toBe(a.id);
-    expect(t.game.champion?.memberId).not.toBe(a.id);
   });
 
   it('whoever waited in the queue plays first in the next round', () => {

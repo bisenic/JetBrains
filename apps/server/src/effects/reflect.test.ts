@@ -31,12 +31,12 @@ describe('effect: reflect (Ferris ?)', () => {
   it('wears off after durationMs', () => {
     const { world } = makeWorld();
     const ferris = place(world, 'ferris', 'ferris', 0);
-    place(world, 'py', 'py', -5);
+    place(world, 'leo', 'leo', -5);
     world.load('ferris', GLYPH, 'try', 80, false);
     tap(world, 'ferris');
     run(world, durationMs!);
-    world.load('py', GLYPH, 'tilde', 80, false);
-    aimed(world, 'py', 0);
+    world.load('leo', GLYPH, 'shr', 80, false);
+    aimed(world, 'leo', 0);
     run(world, 1500);
     expect(ferris.hp).toBeLessThan(ferris.maxHp);
   });

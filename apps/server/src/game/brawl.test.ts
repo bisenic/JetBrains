@@ -76,13 +76,13 @@ function brawl(world: World, seed: number, teams: boolean, bugs = 0) {
   return { fx, traps, fired };
 }
 
-describe('all eight characters brawl', () => {
+describe('all characters brawl', () => {
   it('a free-for-all round with base and boost shapes runs without errors', () => {
     const { world, fx: events } = makeWorld(7);
     const { traps, fired } = brawl(world, 7, false);
     const types = new Set(events.map((f) => f.type));
     for (const type of ['hit', 'ko', 'heal', 'stun', 'reflect'] as const) expect(types).toContain(type);
-    expect(traps).toEqual(new Set(['wall', 'snake_trap']));
+    expect(traps).toEqual(new Set(['wall']));
     for (const attack of Object.values(data.attacks)) expect(fired).toContain(attack.shape);
     expect(world.ranking(1, 0).reduce((sum, row) => sum + row.kos, 0)).toBeGreaterThan(0);
   });

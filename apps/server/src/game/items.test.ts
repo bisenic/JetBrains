@@ -228,7 +228,8 @@ describe('Bug Swarm scaling', () => {
   it('later bugs have more HP and bite harder, and no two walk alike', () => {
     const mode: Mode = {
       ...data.modes.bug_swarm,
-      params: { ...data.modes.bug_swarm.params, waveIntervalMs: 60000, bugsFirstWave: 6, bugsPerWave: 6, maxBugs: 100 },
+      // Ticks only (no mosquitoes or titans yet), so every bug has the same base numbers.
+      params: { ...data.modes.bug_swarm.params, waveIntervalMs: 60000, bugsFirstWave: 6, bugsPerWave: 6, maxBugs: 100, mosquitoFromMs: 1e9, titanFromMs: 1e9 },
     };
     const rules = createMode({ data, mode, rng: mulberry32(7) });
     const { world } = makeWorld();
@@ -240,7 +241,7 @@ describe('Bug Swarm scaling', () => {
     const bugs = world.npcs();
     const first = bugs.slice(0, 6);
     const second = bugs.slice(6);
-    const { bugHp = 0, bugDmg = 0, bugSpeed = 0, bugHpPerMin = 0, bugDmgPerMin = 0, bugSpeedVarMin = 0, bugSpeedVarMax = 0 } = mode.params;
+    const { tickHp: bugHp = 0, tickDmg: bugDmg = 0, tickSpeed: bugSpeed = 0, bugHpPerMin = 0, bugDmgPerMin = 0, bugSpeedVarMin = 0, bugSpeedVarMax = 0 } = mode.params;
     expect(second).toHaveLength(12);
     expect(first.every((b) => b.maxHp === bugHp)).toBe(true);
     expect(second.every((b) => b.maxHp === Math.round(bugHp * (1 + bugHpPerMin)))).toBe(true);

@@ -8,23 +8,15 @@ extends Node3D
 ## Size of each model (the spinner is scaled). The game camera is far away (~30 m): real-world sizes would be
 ## a few pixels, so the shots are toy-sized up to roughly the old glyphs (about 0.6-0.9 m across).
 const SCALE: Dictionary = {
-	"lambda": 2.5, "safe_call": 2.7, "go": 1.6, "amp": 1.5, "shr": 1.8, "ushr": 1.8,
-	"tilde": 2.7, "braces": 1.8, "dollar": 1.7, "sigma": 2.6,
+	"lambda": 2.5, "safe_call": 2.7, "amp": 1.5, "shr": 1.8, "ushr": 1.8,
+	"braces": 1.8, "dollar": 1.7, "sigma": 2.6,
 }
-## WorldView flies shots at this height (PROJECTILE_Y); the critter runs on the ground instead.
-const FLY_Y: float = 1.0
-## Half the critter's body height before scaling: its feet touch the floor.
-const CRITTER_HALF_H: float = 0.155
-
-const MODELS: Array[String] = ["lambda", "safe_call", "go", "amp", "shr", "ushr", "tilde", "braces", "dollar", "sigma"]
+const MODELS: Array[String] = ["lambda", "safe_call", "amp", "shr", "ushr", "braces", "dollar", "sigma"]
 
 const WOOD: Color = Color("#8a5a2e")
 const LIGHT_WOOD: Color = Color("#c39a64")
 const STONE: Color = Color("#8e8b84")
 const DARK_STONE: Color = Color("#4b4945")
-const FUR: Color = Color("#7a5230")
-const SNAKE: Color = Color("#4f7d2b")
-const BELLY: Color = Color("#b9c46a")
 const ICE: Color = Color("#d4ecf6")
 const ACORN: Color = Color("#8b5e34")
 const ACORN_CAP: Color = Color("#5a4026")
@@ -32,9 +24,7 @@ const ACORN_CAP: Color = Color("#5a4026")
 var _shape: String = ""
 var _age: float = 0.0
 var _spinner: Node3D          ## spins / tumbles in place
-var _segments: Array[Node3D] = []   ## snake body, head first
 var _spark: MeshInstance3D
-var _ground_y: float = 0.0     ## the critter's spinner height that puts its feet on the floor
 var _scale: float = 1.0
 ## Stones: each one spins at its own rate around its own tilted axis.
 var _spin_axis: Vector3 = Vector3.UP
@@ -54,14 +44,10 @@ func setup(shape: String, owner_color: Color) -> void:
 	match shape:
 		"lambda", "safe_call":
 			_boomerang(LIGHT_WOOD if shape == "safe_call" else WOOD, owner_color)
-		"go":
-			_critter(owner_color)
 		"amp":
 			_bomb(owner_color)
 		"shr", "ushr":
 			_pebble(1.25 if shape == "ushr" else 1.0, owner_color)
-		"tilde":
-			_snake(owner_color)
 		"braces", "dollar":
 			_ice(2 if shape == "dollar" else 1, 1.3 if shape == "dollar" else 1.0, owner_color)
 		"sigma":
@@ -76,20 +62,12 @@ func animate(delta: float) -> void:
 			# spin (and the wind ribbons) carry on smoothly instead of jumping half a turn.
 			_spinner.rotation.y = _age * 14.0 - rotation.y
 			_update_wind(delta)
-		"go":
-			# Little hops while it runs.
-			_spinner.position.y = _ground_y + absf(sin(_age * 14.0)) * 0.18 * _scale
-			_spinner.rotation.z = sin(_age * 14.0) * 0.15
 		"amp":
 			_spinner.rotation = Vector3(_age * 5.0, 0.0, _age * 7.0)
 			if _spark != null:
 				_spark.scale = Vector3.ONE * (0.7 + 0.5 * absf(sin(_age * 40.0)))
 		"shr", "ushr":
 			_spinner.basis = Basis(_spin_axis, _age * _spin_rate).scaled(Vector3.ONE * _scale)
-		"tilde":
-			for i: int in range(_segments.size()):
-				var seg: Node3D = _segments[i]
-				seg.position.z = sin(_age * 12.0 - float(i) * 0.8) * 0.12 * (0.4 + float(i) * 0.12)
 		"braces", "dollar":
 			_spinner.rotation.x = _age * 9.0
 		"sigma":
@@ -182,29 +160,6 @@ func _update_wind(delta: float) -> void:
 		_trail_mesh.surface_end()
 
 
-func _critter(owner_color: Color) -> void:
-	_ground_y = CRITTER_HALF_H * _scale - FLY_Y  # runs on the ground
-	_spinner.position.y = _ground_y
-	var fur: StandardMaterial3D = _mat(FUR, 0.95)
-	var body: MeshInstance3D = _sphere(0.17, fur)
-	body.scale = Vector3(1.35, 0.9, 1.0)
-	_spinner.add_child(body)
-	var head: MeshInstance3D = _sphere(0.11, fur)
-	head.position = Vector3(0.22, 0.08, 0.0)
-	_spinner.add_child(head)
-	for side: float in [-1.0, 1.0]:
-		var ear: MeshInstance3D = _sphere(0.04, fur)
-		ear.position = Vector3(0.2, 0.18, side * 0.06)
-		_spinner.add_child(ear)
-		var eye: MeshInstance3D = _sphere(0.022, _mat(Color("#111111"), 0.2))
-		eye.position = Vector3(0.31, 0.11, side * 0.045)
-		_spinner.add_child(eye)
-	var scarf: MeshInstance3D = _torus(0.09, 0.12, _mat(owner_color, 0.7))
-	scarf.position = Vector3(0.14, 0.04, 0.0)
-	scarf.rotation.z = PI * 0.5
-	_spinner.add_child(scarf)
-
-
 func _bomb(owner_color: Color) -> void:
 	var stone: MeshInstance3D = _sphere(0.22, _mat(DARK_STONE, 1.0))
 	_spinner.add_child(stone)
@@ -268,25 +223,6 @@ func _pebble(size: float, owner_color: Color) -> void:
 	_spin_axis = Vector3(rng.randf_range(-0.5, 0.5), 1.0, rng.randf_range(-0.5, 0.5)).normalized()
 	_spin_rate = rng.randf_range(12.0, 24.0) * (1.0 if rng.randf() < 0.5 else -1.0)
 	_spinner.position = Vector3(0.0, rng.randf_range(-0.4, 1.0) * STONE_LIFT_M, rng.randf_range(-1.0, 1.0) * STONE_SIDE_M)
-
-
-func _snake(owner_color: Color) -> void:
-	var skin: StandardMaterial3D = _mat(SNAKE.lerp(owner_color, 0.15), 0.6)
-	var belly: StandardMaterial3D = _mat(BELLY, 0.7)
-	for i: int in range(9):
-		var seg: Node3D = Node3D.new()
-		seg.position.x = 0.18 - float(i) * 0.085
-		_spinner.add_child(seg)
-		var r: float = 0.075 if i == 0 else 0.065 - float(i) * 0.005
-		var ball: MeshInstance3D = _sphere(r, skin if i % 3 != 2 else belly)
-		if i == 0:
-			ball.scale = Vector3(1.4, 0.8, 1.0)
-		seg.add_child(ball)
-		_segments.append(seg)
-	for side: float in [-1.0, 1.0]:
-		var eye: MeshInstance3D = _sphere(0.016, _mat(Color("#e8d24a"), 0.3))
-		eye.position = Vector3(0.05, 0.035, side * 0.04)
-		_segments[0].add_child(eye)
 
 
 func _ice(count: int, size: float, owner_color: Color) -> void:

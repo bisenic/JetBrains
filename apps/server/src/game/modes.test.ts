@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterId, Mode, ModeId } from '@sb/shared';
-import { TEAM_COLORS } from './colors';
 import { mulberry32 } from './math';
 import { createMode } from './modes';
 import { GLYPH, LANE_Z, STEP_MS, data, geometryOf, makeWorld, place, run, tap } from './testkit';
 import type { World } from './world';
 
-const CHARACTERS: CharacterId[] = ['kodee', 'leo', 'py', 'ferris'];
+const CHARACTERS: CharacterId[] = ['kodee', 'leo', 'idea', 'ferris'];
 
-function rulesFor(id: ModeId, championId?: string, params: Mode['params'] = {}) {
+function rulesFor(id: ModeId, params: Mode['params'] = {}) {
   const mode: Mode = { ...data.modes[id], params: { ...data.modes[id].params, ...params } };
-  return { mode, rules: createMode({ data, mode, rng: mulberry32(7), championId }) };
+  return { mode, rules: createMode({ data, mode, rng: mulberry32(7) }) };
 }
 
 /** Enter the round the way the game does: the mode decides team, size, hp and colour. */
@@ -39,7 +38,7 @@ describe('teams in the world', () => {
     const { world } = makeWorld();
     const shooter = place(world, 'a', 'leo', -4);
     const mate = place(world, 'mate', 'kodee', -2);
-    const foe = place(world, 'foe', 'py', 0);
+    const foe = place(world, 'foe', 'idea', 0);
     shooter.team = mate.team = 0;
     foe.team = 1;
     world.load('a', GLYPH, 'shr', 90, false);
@@ -57,6 +56,8 @@ describe('teams in the world', () => {
       place(world, 'a', 'leo', -4);
       const target = place(world, 'b', 'kodee', 0, LANE_Z + offset + geometryOf('shr', 'projectile').radiusM);
       target.scale = scale;
+      // The snapshot carries the size only when it is not 1.
+      expect(world.snapshot(0).players.find((p) => p.id === 'b')?.scale).toBe(scale === 1 ? undefined : scale);
       world.load('a', GLYPH, 'shr', 90, false);
       world.fireDown('a');
       world.aim('a', 0);
@@ -64,78 +65,6 @@ describe('teams in the world', () => {
       run(world, 600);
       expect(target.hp < target.maxHp).toBe(hit);
     }
-  });
-});
-
-describe('Merge Conflict', () => {
-  it('puts players on the smaller team, in team colours', () => {
-    const { world } = makeWorld();
-    const { rules } = rulesFor('merge_conflict');
-    const teams = ['a', 'b', 'c', 'd', 'e'].map((id, i) => enter(world, rules, id, i).team);
-    expect(teams).toEqual([0, 1, 0, 1, 0]);
-    expect(world.fighter('a')?.color).toBe(TEAM_COLORS[0]);
-    expect(world.fighter('b')?.color).toBe(TEAM_COLORS[1]);
-  });
-
-  it('the team with the most KOs wins and its players are ranked first', () => {
-    const { world } = makeWorld();
-    const { rules } = rulesFor('merge_conflict');
-    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id, i) => enter(world, rules, id, i));
-    if (!a || !b || !c || !d) throw new Error('fighters');
-    a.kos = 1; // team 0: 1 KO
-    b.kos = 2; // team 1: 5 KOs
-    d.kos = 3;
-    const result = rules.result(world);
-    expect(result.teams?.map((t) => [t.team, t.kos])).toEqual([[1, 5], [0, 1]]);
-    expect(result.ranking.map((e) => e.id)).toEqual(['d', 'b', 'a', 'c']);
-    expect(result.ranking[0]?.team).toBe(1);
-    expect(result.winnerId).toBe('d');
-  });
-});
-
-describe('Production Bug', () => {
-  const lives = data.modes.production_bug.params.bugLives ?? 0;
-
-  it('makes the champion big and tough and everyone else one team', () => {
-    const { world } = makeWorld();
-    const { rules, mode } = rulesFor('production_bug', 'champ');
-    const bug = enter(world, rules, 'champ', 0);
-    const h1 = enter(world, rules, 'h1', 1);
-    const h2 = enter(world, rules, 'h2', 2);
-    expect(bug.scale).toBe(mode.params.bugScale);
-    expect(bug.maxHp).toBe(Math.round(bug.character.hp * (1 + (mode.params.bugHpBonus ?? 0))));
-    expect(bug.hp).toBe(bug.maxHp);
-    expect(h1.team).toBe(h2.team);
-    expect(bug.team).not.toBe(h1.team);
-    expect(world.enemiesOf('h1').map((f) => f.id)).toEqual(['champ']);
-    expect(world.snapshot(0).players.find((p) => p.id === 'champ')?.scale).toBe(mode.params.bugScale);
-    expect(world.snapshot(0).players.find((p) => p.id === 'h1')?.scale).toBeUndefined();
-  });
-
-  it('ends early and the hunters win when the Bug is out of lives', () => {
-    const { world } = makeWorld();
-    const { rules } = rulesFor('production_bug', 'champ');
-    const bug = enter(world, rules, 'champ', 0);
-    enter(world, rules, 'h1', 1);
-    expect(lives).toBeGreaterThan(0);
-    expect(rules.finished?.(world)).toBe(false);
-    bug.deaths = lives - 1;
-    expect(rules.finished?.(world)).toBe(false);
-    expect(rules.result(world).bugWon).toBe(true);
-    bug.deaths = lives;
-    expect(rules.finished?.(world)).toBe(true);
-    const result = rules.result(world);
-    expect(result.bugWon).toBe(false);
-    expect(result.ranking[0]?.id).toBe('h1');
-    expect(result.teams?.[0]?.team).toBe(world.fighter('h1')?.team);
-  });
-
-  it('the hunters win if the Bug left the booth', () => {
-    const { world } = makeWorld();
-    const { rules } = rulesFor('production_bug', 'champ');
-    enter(world, rules, 'h1', 1);
-    expect(rules.finished?.(world)).toBe(true);
-    expect(rules.result(world).bugWon).toBe(false);
   });
 });
 
@@ -163,7 +92,7 @@ describe('Bug Swarm', () => {
 
   it('a squashed bug is a KO for the player and disappears', () => {
     const { world } = makeWorld();
-    const { rules, mode } = rulesFor('bug_swarm', undefined, { bugsFirstWave: 1, bugsPerWave: 0, bugSpeed: 0.0001 });
+    const { rules, mode } = rulesFor('bug_swarm', { bugsFirstWave: 1, bugsPerWave: 0, tickSpeed: 0.0001 });
     const player = enter(world, rules, 'a', 1); // leo
     player.x = -4;
     player.z = LANE_Z;
@@ -188,7 +117,7 @@ describe('Bug Swarm', () => {
 
   it('a knocked-out player waits respawnMs, and 15% longer for every full minute played', () => {
     const { world } = makeWorld();
-    const { rules, mode } = rulesFor('bug_swarm', undefined, { bugsFirstWave: 1, bugsPerWave: 0, bugDmg: 0 });
+    const { rules, mode } = rulesFor('bug_swarm', { bugsFirstWave: 1, bugsPerWave: 0, tickDmg: 0, mosquitoFromMs: 1e9, titanFromMs: 1e9 });
     const { respawnMs = 0, respawnPerMin = 0 } = mode.params;
     expect(respawnMs).toBe(15000);
     expect(respawnPerMin).toBe(0.15);
@@ -215,7 +144,7 @@ describe('Bug Swarm', () => {
 
   it('never has more than maxBugs alive', () => {
     const { world } = makeWorld();
-    const { rules } = rulesFor('bug_swarm', undefined, { bugsFirstWave: 5, bugsPerWave: 5, waveIntervalMs: 1000, maxBugs: 8, bugDmg: 0 });
+    const { rules } = rulesFor('bug_swarm', { bugsFirstWave: 5, bugsPerWave: 5, waveIntervalMs: 1000, maxBugs: 8, maxBugsPerMin: 0, tickDmg: 0 });
     enter(world, rules, 'a', 0);
     rules.start?.(world);
     runMode(world, rules, 6000);

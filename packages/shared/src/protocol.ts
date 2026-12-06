@@ -64,23 +64,19 @@ export function decode(raw: string): Envelope | null {
 /** Short id, e.g. "p7". */
 export type PlayerId = string;
 
-export const CHARACTER_IDS = ['kodee', 'gopher', 'ferris', 'leo', 'py', 'storm', 'grip', 'idea', 'air'] as const;
+export const CHARACTER_IDS = ['kodee', 'ferris', 'leo', 'storm', 'grip', 'idea', 'air'] as const;
 export type CharacterId = (typeof CHARACTER_IDS)[number];
 
-export const MODE_IDS = ['deathmatch', 'production_bug', 'merge_conflict', 'bug_swarm'] as const;
+export const MODE_IDS = ['deathmatch', 'bug_swarm'] as const;
 export type ModeId = (typeof MODE_IDS)[number];
 
 export const SHAPE_IDS = [
   'lambda',
   'safe_call',
-  'chan',
-  'go',
   'amp',
   'try',
   'shr',
   'ushr',
-  'tilde',
-  'at',
   'braces',
   'dollar',
   'sigma',
@@ -122,12 +118,26 @@ export type ItemId = (typeof ITEM_IDS)[number];
 export const HEAL_ORB = 'heal_orb';
 export type DropType = ItemId | typeof HEAL_ORB;
 
-/** Py's `@` trap and Grip's wall. */
-export const TRAP_TYPES = ['snake_trap', 'wall'] as const;
+/** Things a fighter places on the ground: Grip's wall. */
+export const TRAP_TYPES = ['wall'] as const;
 export type TrapType = (typeof TRAP_TYPES)[number];
 
 export const PLAYER_STATES = ['alive', 'dead', 'shielded'] as const;
 export type PlayerState = (typeof PLAYER_STATES)[number];
+
+/**
+ * The bugs of Bug Swarm: a `tick` walks up and bites, a `mosquito` flies, keeps its distance and spits, a `titan`
+ * walks up and charges.
+ */
+export const ENEMY_KINDS = ['tick', 'mosquito', 'titan'] as const;
+export type EnemyKind = (typeof ENEMY_KINDS)[number];
+
+/**
+ * What a bug is doing besides moving, so the screen can animate it: `windup` = it is about to charge (titan) or
+ * spit (mosquito), `charge` = a titan's dash, `attack` = it has just bitten or spat.
+ */
+export const ENEMY_ACTS = ['windup', 'charge', 'attack'] as const;
+export type EnemyAct = (typeof ENEMY_ACTS)[number];
 
 /**
  * `chain` = one arc of Storm's lightning: it starts at `playerId` (the fighter or bug it jumps from) and lands
@@ -270,7 +280,7 @@ export interface SnapshotPlayer {
   loaded: { glyphId: string; shape: ShapeId; charges: number }[];
   /** Team modes only: 0 or 1. Absent = free for all. */
   team?: number;
-  /** Size multiplier, present only when it is not 1 (the Production Bug is 2). */
+  /** Size multiplier, present only when it is not 1 (no current mode resizes a player). */
   scale?: number;
 }
 
@@ -278,7 +288,7 @@ export interface SnapshotPlayer {
  * A flying shot, or a lingering attack area that the screen draws from the attack's `geometry`:
  * - `beam` (Idea's laser): `x`/`z` = where the beam ends (its range, or the first obstacle), `rot` = its direction.
  *   It starts at the owner, so it follows them while it lasts.
- * - `spin` (Air's tornado) and `cone` (Gopher's slash): `x`/`z` = the owner's centre, `rot` = the aim direction.
+ * - `spin` (Air's tornado) and `cone` (Grip's slam): `x`/`z` = the owner's centre, `rot` = the aim direction.
  */
 export interface SnapshotProjectile {
   id: string;
@@ -288,8 +298,11 @@ export interface SnapshotProjectile {
   z: number;
   rot: number;
   ownerId: PlayerId;
-  /** Present only for a shot that is not a drawing: the `rocket` item. `glyphId` is then empty. */
-  kind?: 'rocket';
+  /**
+   * Present only for a shot that is not a drawing: the `rocket` item, or a mosquito's `spit` (`ownerId` is then
+   * that bug's id). `glyphId` is then empty.
+   */
+  kind?: 'rocket' | 'spit';
 }
 
 /** Bug Swarm: an item flying to `ownerId` (only they can take it), or a healing orb anyone can take. */
@@ -316,11 +329,10 @@ export interface SnapshotEnemy {
   rot: number;
   hp: number;
   maxHp: number;
-}
-
-/** A creature a player summoned (Py's snake): it has its own HP and fights for `ownerId`. */
-export interface SnapshotSummon extends SnapshotEnemy {
-  ownerId: PlayerId;
+  /** Which bug it is. Absent = a plain one (a practice dummy). */
+  kind?: EnemyKind;
+  /** Present only while the bug is doing it. */
+  act?: EnemyAct;
 }
 
 export interface SnapshotTrap {
@@ -341,8 +353,6 @@ export interface Snapshot {
   projectiles: SnapshotProjectile[];
   pickups: SnapshotPickup[];
   traps: SnapshotTrap[];
-  /** Present only while at least one summoned creature is on the field. */
-  summons?: SnapshotSummon[];
   /** Bug Swarm only; absent in the other modes. */
   enemies?: SnapshotEnemy[];
   /** Bug Swarm only; absent in the other modes. */

@@ -9,10 +9,7 @@ import { knockback } from './knockback';
 import { poison } from './poison';
 import { quake } from './quake';
 import { reflect } from './reflect';
-import { slash } from './slash';
 import { steal } from './steal';
-import { summon } from './summon';
-import { trap } from './trap';
 import { wall } from './wall';
 import { whirlwind } from './whirlwind';
 
@@ -20,7 +17,7 @@ const PLAIN: EffectHooks = {};
 
 /** Effect id (data/attacks.json `effect.id`) -> factory. */
 const registry = new Map<string, EffectFactory>([
-  ['none', () => PLAIN], // the geometry says it all (Gopher's homing `go`, Idea's laser `||`)
+  ['none', () => PLAIN], // the geometry says it all (Idea's laser `||`)
   ['boomerang', boomerang],
   ['knockback', knockback],
   ['poison', poison],
@@ -28,12 +25,9 @@ const registry = new Map<string, EffectFactory>([
   ['explode', explode],
   ['boomerang_shield', boomerangShield],
   ['reflect', reflect],
-  ['trap', trap],
-  ['summon', summon],
   ['chain', chain],
   ['quake', quake],
   ['wall', wall],
-  ['slash', slash],
   ['whirlwind', whirlwind],
   ['heal', heal],
 ]);

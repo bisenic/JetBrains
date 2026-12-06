@@ -66,7 +66,7 @@ export type AttackSlot = (typeof ATTACK_SLOTS)[number];
  *   end but jumps on to the nearest enemy it has not hit yet (within `bounceRangeM`, else `homing.seekRangeM`,
  *   else `rangeM`, and in sight), at most this many times. Each jump may fly that same reach (not a fresh full
  *   `rangeM`), so a snake that misses its next target fizzles out close by. No such enemy = it ends as usual.
- * - `cone`: instant, hits everything within `rangeM` inside `coneDeg` (Gopher's short slash).
+ * - `cone`: instant, hits everything within `rangeM` inside `coneDeg` (Grip's slam, Storm's bolts).
  * - `beam`: a laser held for `ticks` x `tickMs` from the shooter's centre along the aim direction, `rangeM` long
  *   (or up to the first obstacle) and `widthM` wide. Every tick (the first one at once) hits every enemy whose
  *   body touches it. The beam follows the shooter and the shooter cannot fire anything else while it is on.
@@ -75,8 +75,6 @@ export type AttackSlot = (typeof ATTACK_SLOTS)[number];
  * - `spin`: a tornado around the shooter, `radiusM` around its centre, for `ticks` x `tickMs`. Every tick (the
  *   first one at once) hits every enemy whose body touches it. It moves with the shooter, who cannot fire anything
  *   else while it spins. Held FIRE chains the charges one after another, like the laser.
- * - `spot`: placed `rangeM` in front. A trap triggers within `radiusM`; a summoned creature (Py's snake) appears
- *   there with a body of `radiusM`.
  * - `wall`: placed `rangeM` in front, `lengthM` across the aim direction, `thicknessM` thick.
  * - `self`: no reach (heal, reflect).
  */
@@ -115,7 +113,6 @@ export const attackGeometrySchema = z.discriminatedUnion('type', [
     turnRateDeg: z.number().positive().optional(),
   }),
   z.strictObject({ type: z.literal('spin'), radiusM: z.number().positive(), ticks: count, tickMs: ms }),
-  z.strictObject({ type: z.literal('spot'), rangeM: metres, radiusM: z.number().positive() }),
   z.strictObject({
     type: z.literal('wall'),
     rangeM: metres,

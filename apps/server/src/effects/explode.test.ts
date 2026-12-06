@@ -9,7 +9,7 @@ describe('effect: explode (Ferris & bomb)', () => {
     const ferris = place(world, 'ferris', 'ferris', -4);
     const target = place(world, 'target', 'kodee', 0);
     const near = place(world, 'near', 'leo', 0.5, LANE_Z + 1.5);
-    const far = place(world, 'far', 'py', 0, LANE_Z + blastM! + 3);
+    const far = place(world, 'far', 'idea', 0, LANE_Z + blastM! + 3);
     world.load('ferris', GLYPH, 'amp', 80, false);
     const dmg = ferris.loaded[0]?.shots[0]?.dmg ?? 0;
     expect(dmg).toBeGreaterThanOrEqual(data.attacks.amp.dmg.min);

@@ -60,9 +60,9 @@ describe('/api/calibrate', () => {
 
   it('serves templates, shapes and the scoring numbers', async () => {
     const { base } = await start();
-    await post(`${base}/tilde`, { glyph });
+    await post(`${base}/sigma`, { glyph });
     const info = (await (await fetch(base)).json()) as CalibrateInfo;
-    expect(info.templates).toEqual({ tilde: [glyph] });
+    expect(info.templates).toEqual({ sigma: [glyph] });
     expect(info.shapes).toHaveLength(SHAPE_IDS.length);
     expect(info.shapes.find((s) => s.shape === 'lambda')?.symbol).toBe('λ');
     expect(info.characters.find((c) => c.id === 'leo')?.shapes).toEqual(['shr', 'ushr']);

@@ -52,6 +52,11 @@ func _ready() -> void:
 	laser.call("update_beam", Vector3(0.0, -200.0, 0.0), Vector3(3.0, -200.0, 0.0), 1.0)
 	laser.call("release")  # it removes itself
 	_bolt(Vector3(0.0, -200.0, 0.0), Vector3(3.0, -200.0, 0.0), false)  # and for Storm's lightning
+	# And one hit, so the star's shader is compiled before the first real one.
+	var impact: ImpactView = ImpactView.new()
+	impact.position = Vector3(0.0, -200.0, 0.0)
+	add_child(impact)
+	impact.setup(1.0, WHITE, null)
 
 
 func on_fx(d: Dictionary) -> void:
@@ -68,13 +73,16 @@ func on_fx(d: Dictionary) -> void:
 			_blast(pos, maxf(Config.largest_blast(), 1.2))
 		Protocol.FX_HIT:
 			_pop("-%d" % value if value > 0 else "hit", pos, WHITE, 120 + mini(value, 40) * 2, true)
-			_dust(pos, 0.7, 5, false)
+			if _is_enemy(d):
+				_dust(pos, 0.7, 5, false)
+			else:
+				_impact(d, pos, value)
 		Protocol.FX_KO when _is_enemy(d):
 			# A squashed bug: smaller than a player KO, there can be many at once.
 			_pop("squashed!", pos, YELLOW, 96, true)
 			if text != "":
 				_pop(text, pos + Vector3(0, -0.4, 0), WHITE, 56, false)
-			_dust(pos, 1.0, 7, true)
+			# No dust here: the bug itself crumbles to black dust (EnemyView.die).
 		Protocol.FX_KO:
 			_pop("KO!", pos + Vector3(0, 0.4, 0), RED, 200, true)
 			if text != "":
@@ -129,6 +137,16 @@ func _pop(text: String, pos: Vector3, color: Color, font_size: int, punch: bool)
 	tween.tween_property(l, "modulate:a", 0.0, LIFE_S * 0.4).set_delay(LIFE_S * 0.6)
 	tween.tween_property(l, "outline_modulate:a", 0.0, LIFE_S * 0.4).set_delay(LIFE_S * 0.6)
 	tween.chain().tween_callback(l.queue_free)
+
+
+## A person took damage: the impact burst on their body (ImpactView), sized by the damage.
+func _impact(d: Dictionary, pos: Vector3, value: int) -> void:
+	var id: String = str(d.get("playerId", "")) if d.get("playerId") != null else ""
+	var view: CharacterView = world.fighter_view(id) if world != null and id != "" else null
+	var impact: ImpactView = ImpactView.new()
+	impact.position = Vector3(view.position.x, 0.0, view.position.z) if view != null else Vector3(pos.x, 0.0, pos.z)
+	add_child(impact)
+	impact.setup(float(value), view.color if view != null else WHITE, view)
 
 
 ## A bomb blast `radius` metres wide: a shockwave ring on the floor and a fireball above it.

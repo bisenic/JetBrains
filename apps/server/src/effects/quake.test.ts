@@ -9,7 +9,7 @@ describe('effect: quake (Grip Σ ground slam)', () => {
     const { world, fx } = makeWorld();
     const grip = place(world, 'grip', 'grip', -6);
     const front = place(world, 'front', 'kodee', -6 + rangeM - 0.5);
-    const near = place(world, 'near', 'py', -4.5, LANE_Z + 0.4);
+    const near = place(world, 'near', 'idea', -4.5, LANE_Z + 0.4);
     const behind = place(world, 'behind', 'leo', -8);
     const far = place(world, 'far', 'ferris', -6 + rangeM + 1.5);
     world.load('grip', GLYPH, 'sigma', 80, false);

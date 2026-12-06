@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'dev.syntaxbrawl.controller',
-  appName: 'Syntax Brawl',
+  appId: 'dev.jetpit.controller',
+  appName: 'JetPit',
   webDir: 'dist',
   server: {
     // The page is served from http://localhost inside the WebView, so ws:// to the LAN server is not mixed content.

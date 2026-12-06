@@ -1,9 +1,7 @@
 [
   { "kind": "character", "ref": "kodee", "text": "IntelliJ IDEA can convert an anonymous class to a Kotlin lambda from the quick-fix menu.", "win": "Alt+Enter", "mac": "⌥⏎", "verified": false },
-  { "kind": "character", "ref": "gopher", "text": "GoLand jumps from an interface straight to its implementations.", "win": "Ctrl+Alt+B", "mac": "⌘⌥B", "verified": false },
   { "kind": "character", "ref": "ferris", "text": "RustRover shows the inferred type of any expression, so you see what the borrow checker sees.", "win": "Ctrl+Shift+P", "mac": "⌃⇧P", "verified": false },
   { "kind": "character", "ref": "leo", "text": "CLion renames a symbol across the whole project.", "win": "Shift+F6", "mac": "⇧F6", "verified": false },
-  { "kind": "character", "ref": "py", "text": "PyCharm reformats your code to PEP 8.", "win": "Ctrl+Alt+L", "mac": "⌘⌥L", "verified": false },
   { "kind": "character", "ref": "storm", "text": "WebStorm converts a string concatenation to a template literal from the quick-fix menu.", "win": "Alt+Enter", "mac": "⌥⏎", "verified": false },
   { "kind": "character", "ref": "grip", "text": "DataGrip runs the statement under the caret.", "win": "Ctrl+Enter", "mac": "⌘⏎", "verified": false },
   { "kind": "character", "ref": "idea", "text": "The most useful shortcut in every JetBrains IDE: show quick-fixes and intention actions.", "win": "Alt+Enter", "mac": "⌥⏎", "verified": false },

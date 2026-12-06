@@ -19,13 +19,16 @@ export const data: GameData = {
   event: { ...realData.event, arena: TEST_ARENA, drawing: { ...realData.event.drawing, ammoMultiplier: 1 } },
 };
 /**
- * `data` with Py's `~` as a flying snake again (it is a summon now): a homing projectile that bounces between
- * targets and poisons them. No attack in data/attacks.json uses `bounces`, `lifeMs`, `fovDeg` or the `poison`
- * effect at the moment, so their tests run on this.
+ * `data` with Leo's `>>` turned into a seeker: a homing projectile that bounces between targets and poisons them.
+ * No attack in data/attacks.json uses `homing`, `bounces`, `lifeMs`, `fovDeg` or the `poison` effect at the
+ * moment, so their tests run on this.
  */
-export function flyingSnakeData(change: { lifeMs?: number; bounces?: number; bounceRangeM?: number } = {}): GameData {
-  const tilde: GameData['attacks'][ShapeId] = {
-    ...data.attacks.tilde,
+export function seekerData(change: { lifeMs?: number; bounces?: number; bounceRangeM?: number } = {}): GameData {
+  const shr: GameData['attacks'][ShapeId] = {
+    ...data.attacks.shr,
+    kind: 'stack',
+    charges: 3,
+    intervalMs: 600,
     dmg: { min: 8, max: 14 },
     geometry: {
       type: 'projectile', rangeM: 16, radiusM: 0.5, speedMps: 11, lifeMs: 5000, bounces: 5, bounceRangeM: 6,
@@ -34,7 +37,7 @@ export function flyingSnakeData(change: { lifeMs?: number; bounces?: number; bou
     },
     effect: { id: 'poison', params: { poisonDps: 2, poisonMs: 3000 } },
   };
-  return { ...data, attacks: { ...data.attacks, tilde } };
+  return { ...data, attacks: { ...data.attacks, shr } };
 }
 
 export const GLYPH: Glyph = { strokes: [[0, 0, 255, 255]] };

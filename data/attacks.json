@@ -8,15 +8,6 @@
     "geometry": { "type": "projectile", "rangeM": 13, "radiusM": 0.6, "speedMps": 30, "returnSpeedMps": 30, "turnMinSpeedPct": 0.15 },
     "effect": { "id": "boomerang_shield", "params": { "pullM": 1, "shieldMs": 3000 } } },
 
-  { "shape": "chan", "name": "Channel Slash", "symbol": "<-", "character": "gopher", "slot": "base", "strokes": 2, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 450,
-    "dmg": { "min": 15, "max": 23 },
-    "geometry": { "type": "cone", "rangeM": 3.2, "coneDeg": 120 },
-    "effect": { "id": "slash", "params": { "knockbackM": 1 } } },
-  { "shape": "go", "name": "Goroutines", "symbol": "go", "character": "gopher", "slot": "boost", "strokes": 2, "tier": 3, "kind": "burst", "charges": 3, "intervalMs": 250,
-    "dmg": { "min": 6, "max": 10 },
-    "geometry": { "type": "projectile", "rangeM": 16, "radiusM": 0.5, "speedMps": 10, "homing": { "seekRangeM": 9, "turnRateDeg": 360 } },
-    "effect": { "id": "none", "params": {} } },
-
   { "shape": "amp", "name": "Borrow Bomb", "symbol": "&", "character": "ferris", "slot": "base", "strokes": 1, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 600,
     "dmg": { "min": 14, "max": 21 },
     "geometry": { "type": "projectile", "rangeM": 10, "radiusM": 0.6, "speedMps": 8 },
@@ -34,15 +25,6 @@
     "dmg": { "min": 10, "max": 16 },
     "geometry": { "type": "projectile", "rangeM": 15, "radiusM": 0.5, "speedMps": 22 },
     "effect": { "id": "knockback", "params": { "distanceM": 2.5, "wallStunMs": 500 } } },
-
-  { "shape": "tilde", "name": "Snake", "symbol": "~", "character": "py", "slot": "base", "strokes": 1, "tier": 1, "kind": "stack", "charges": 3, "intervalMs": 600,
-    "dmg": { "min": 5, "max": 8 },
-    "geometry": { "type": "spot", "rangeM": 1.2, "radiusM": 0.4 },
-    "effect": { "id": "summon", "params": { "hp": 30, "lifeMs": 15000, "biteMs": 600, "slitherMps": 4 } } },
-  { "shape": "at", "name": "Decorator Trap", "symbol": "@", "character": "py", "slot": "boost", "strokes": 1, "tier": 3, "kind": "stack", "charges": 1, "intervalMs": 500,
-    "dmg": { "min": 25, "max": 25 },
-    "geometry": { "type": "spot", "rangeM": 1.5, "radiusM": 1 },
-    "effect": { "id": "trap", "params": { "durationMs": 6000, "rootMs": 1000 } } },
 
   { "shape": "braces", "name": "Callback Bolts", "symbol": "{}", "character": "storm", "slot": "base", "strokes": 2, "tier": 2, "kind": "burst", "charges": 6, "intervalMs": 150,
     "dmg": { "min": 4, "max": 7 },

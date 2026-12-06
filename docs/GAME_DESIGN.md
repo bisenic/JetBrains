@@ -1,4 +1,4 @@
-# Syntax Brawl: Game Design
+# JetPit: Game Design
 
 > Working title. Booth party game for the JetBrains Air hackathon.
 > Phones are controllers, one big screen is the stage, a round lasts at most 2 minutes.
@@ -13,7 +13,7 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
 
 1. Scan the QR code on the big screen. No app, no account.
 2. Pick 1 of 3 random characters (characters are unique within a match).
-3. Vote for a game mode (3 options, 10 s).
+3. Vote for a game mode (both modes that can start with the players, 10 s; skipped when only one can).
 4. Play a round of at most 120 s: move, draw, fire.
 5. Results, plus a 5 s "Did you know?" card with a real JetBrains IDE tip. Then the next round.
 
@@ -65,9 +65,9 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
   - It shows the attack that fires next (the head of the loaded queue) at its **real size**: a faint band in the
     player's colour as long as the attack's real range and as wide as its real hit width, with a thin dashed
     centre line, fading in/out in 100 ms. It is never longer, shorter or narrower than the real shot.
-  - Fan and cone attacks (Grip, Gopher) also show two faint edge ticks at the real angle, as long as the range.
+  - Fan and cone attacks (Grip, Storm) also show two faint edge ticks at the real angle, as long as the range.
   - Idea's lasers show their real band (9 m x 0.9 m). Air's tornado is all around Air, so it shows no line.
-  - Attacks that do not travel (heal, reflect, trap, wall) show nothing.
+  - Attacks that do not travel (heal, reflect, wall) show nothing.
   - A thin line also tells opponents which way you will shoot. That is accepted: it is a skill trade-off.
   - If the server stops getting `aim` updates for `aimTimeoutMs`, the indicator disappears.
   - The sizes come from the attack's `geometry` in `data/attacks.json`, the same numbers the server simulates
@@ -83,9 +83,9 @@ the big screen as a boomerang, exactly as you drew it. Draw it sloppily and you 
 
 | Tier | What | Damage range (per hit, before accuracy) |
 |------|------|------------------------------------------|
-| T1 | 1 simple stroke (`~`, `Σ`, `✓`) | 8 – 14 |
-| T2 | 1 complex stroke or 2 simple ones (`λ`, `<-`, `&`, `{}`, `||`, `@`) | 12 – 20 (lasers and tornadoes: per tick, less) |
-| T3 | 2 complex strokes (boost shapes: `?.`, `go`, `$`, `∅`, `@`...) | 16 – 28 |
+| T1 | 1 simple stroke (`Σ`, `✓`) | 8 – 14 |
+| T2 | 1 complex stroke or 2 simple ones (`λ`, `&`, `{}`, `||`, `@`) | 12 – 20 (lasers and tornadoes: per tick, less) |
+| T3 | 2 complex strokes (boost shapes: `?.`, `$`, `∅`, `∞`...) | 16 – 28 |
 
 - **Accuracy 0–100** comes from the shape recognizer (see §8).
   - `< 40` → **fizzle**: nothing is loaded and `Syntax error!` pops over the character on the big screen.
@@ -114,8 +114,7 @@ All characters are **chibi humanoids** (big head, short body) on **one shared sk
 one animation set (idle, run, cast, hit, death, victory). Each one is clearly recognizable through
 silhouette, colours and props. A colored ring under the feet and a floating name tag identify each player.
 
-> Licensing: **Ferris** is CC0 (public domain). **Go gopher** is CC BY 4.0, so credit Renee French on the
-> credits screen. **Kodee** follows the official Kotlin mascot guidelines (assets on kotlinlang.org).
+> Licensing: **Ferris** is CC0 (public domain). **Kodee** follows the official Kotlin mascot guidelines (assets on kotlinlang.org).
 > The other characters are original designs inspired by the JetBrains IDE they represent.
 
 Stats are starting values: tune them in `data/characters.json`, not in code.
@@ -133,18 +132,7 @@ HP 100 · speed 1.0 · maxLoaded 3
 3D morph: purple `λ` spinning flat like a boomerang, with a trail.
 Tip card: *"Kotlin lambdas: IntelliJ IDEA can convert anonymous classes to lambdas with Alt+Enter."*
 
-### 6.2 Gopher: Go / GoLand (slasher)
-HP 110 · speed 1.05 · maxLoaded 2
-
-| | Shape | Strokes / tier | Type | Damage | Effect |
-|-|-------|----------------|------|--------|--------|
-| Base | `<-` **Channel Slash** | 2 / T2 | STACK ×2 | 15–23 | **Short melee slash**: a quick blade swing across a 120° cone 3.2 m in front of Gopher. Every enemy in it is hit and shoved 1 m away. |
-| Boost | `go` **Goroutines** | 2 / T3 | BURST ×3 | 6–10 each | Each shot releases a **mini gopher** that runs to the nearest enemy and bites. |
-
-3D morph: a bright blade sweeping across the cone, leaving an arc of light (the real reach shows on the floor).
-Tip: *"GoLand: Ctrl+Alt+B jumps to an interface's implementations."*
-
-### 6.3 Ferris: Rust / RustRover (tank)
+### 6.2 Ferris: Rust / RustRover (tank)
 HP 150 · speed 0.8 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
@@ -155,7 +143,7 @@ HP 150 · speed 0.8 · maxLoaded 2
 3D morph: orange `&` becomes a snapping crab claw.
 Tip: *"RustRover shows inferred types inline, so you can see what the borrow checker sees."*
 
-### 6.4 Leo: C/C++ / CLion (pusher)
+### 6.3 Leo: C/C++ / CLion (pusher)
 HP 100 · speed 1.0 · maxLoaded 2 clips
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
@@ -166,19 +154,7 @@ HP 100 · speed 1.0 · maxLoaded 2 clips
 3D morph: small glowing chevrons (`>`) flying in a line.
 Tip: *"CLion: Shift+F6 renames a symbol across the whole project."*
 
-### 6.5 Py: Python / PyCharm (snake charmer, summoner)
-HP 90 · speed 1.05 · maxLoaded 3
-
-| | Shape | Strokes / tier | Type | Damage | Effect |
-|-|-------|----------------|------|--------|--------|
-| Base | `~` **Snake** | 1 / T1 | STACK ×3, one every 0.6 s | 5–8 per bite | **Summon**: a snake with **30 HP** of its own appears in front of Py. It slithers (4 m/s) to the nearest enemy and bites it every 0.6 s; the damage and the KO count as Py's. Enemies can shoot it, and it also takes their shots for Py. It is gone after **15 s**, when it is killed (no KO point for that), or when Py is knocked out. There is no limit on how many snakes Py has out at once. |
-| Boost | `@` **Decorator Trap** | 1 / T3* | STACK ×1 | 25 | Places a **coiled snake trap** on the ground (6 s). The first enemy to step on it is bitten and **rooted** for 1 s. |
-
-\* `@` is one stroke but complex, so it counts as T3.
-3D morph: a little green-yellow snake slithering on the ground, with an HP bar in Py's colour.
-Tip: *"PyCharm: Ctrl+Alt+L reformats your code to PEP 8."*
-
-### 6.6 Storm: JS/TS / WebStorm (rapid fire)
+### 6.4 Storm: JS/TS / WebStorm (rapid fire)
 HP 85 · speed 1.15 · maxLoaded 1 clip
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
@@ -189,7 +165,7 @@ HP 85 · speed 1.15 · maxLoaded 1 clip
 3D morph: cyan `{ }` crackling lightning.
 Tip: *"WebStorm: Alt+Enter on a string → convert to template literal."*
 
-### 6.7 Grip: SQL / DataGrip (ground slam + walls)
+### 6.5 Grip: SQL / DataGrip (ground slam + walls)
 HP 110 · speed 0.95 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
@@ -200,7 +176,7 @@ HP 110 · speed 0.95 · maxLoaded 2
 3D morph: fissures tear through the ground and rock spikes burst out of it; the wall is a spreadsheet-like slab.
 Tip: *"DataGrip: Ctrl+Enter runs the statement under the caret."*
 
-### 6.8 Idea: IntelliJ IDEA inventor, lightbulb head (support / control)
+### 6.6 Idea: IntelliJ IDEA inventor, lightbulb head (support / control)
 HP 95 · speed 1.0 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
@@ -212,7 +188,7 @@ HP 95 · speed 1.0 · maxLoaded 2
 3D morph: two thin eye lasers in Idea's colour that pulse on every tick and cast shadows, and a green checkmark burst for the heal.
 Tip: *"Alt+Enter is the most useful shortcut in every JetBrains IDE: it shows quick-fixes."*
 
-### 6.9 Air: AI agents / JetBrains Air (tornado)
+### 6.7 Air: AI agents / JetBrains Air (tornado)
 HP 105 · speed 1.05 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
@@ -221,7 +197,6 @@ HP 105 · speed 1.05 · maxLoaded 2
 | Boost | `∞` **Agent Loop** | 1 / T3 | STACK ×1 | 6–9 per tick, 7 ticks | A bigger tornado (3.4 m, about 2.3 s, a hit every 0.33 s) that **pulls** enemies 0.5 m in on every tick instead. |
 
 3D morph: a spinning funnel of wind rings, streaks and debris; the real radius glows on the floor.
-Air's `@` is the same drawing as Py's `@`: they belong to different characters, so it never matters.
 Tip: *"Search Everywhere (Shift Shift) finds any file, symbol, action or setting."*
 
 ---
@@ -230,7 +205,7 @@ Tip: *"Search Everywhere (Shift Shift) finds any file, symbol, action or setting
 knockback, boost `[]` "Attribute" shield wall.
 
 ### Character selection
-- With 9 characters and at most 6 players per match, each new player is offered **3 random characters
+- With 7 characters and at most 6 players per match, each new player is offered **3 random characters
   not taken yet** in that match. Pick within 10 s or one is auto-picked.
 - A late joiner gets 3 from the remaining pool. If fewer than 3 are free, show what is left.
 
@@ -270,18 +245,21 @@ On pickup, the big screen shows the real shortcut (*"Multi-cursor: Alt+Click in 
 3. **MVP:** the screen renders the glyph **exactly as drawn** as a glowing neon line in the player's
    colour. While loaded it floats above the character's head (`x2`); when fired it flies as the projectile.
 4. **Polish (phase 3, documented now, built later):** right after firing, the neon glyph **morphs into a
-   3D object** (dissolve + particles, about 0.2 s): `~` → snake, `λ` → boomerang, `&` → crab claw,
+   3D object** (dissolve + particles, about 0.2 s): `λ` → boomerang, `&` → crab claw,
    `>` → chevrons, `{}` → lightning. **On hit:** an impact effect (sparks, a damage number, a short
    camera shake on big hits). **At max range:** the projectile fades and dissolves. No hit effect.
 
-## 10. Game modes (pick 3 random for the vote; max 120 s each, except Bug Swarm, which is endless)
+## 10. Game modes (vote between the ones that can start; max 120 s each, except Bug Swarm, which is endless)
 
 | Mode | Players | Late join | Win condition |
 |------|---------|-----------|---------------|
 | **Deathmatch** | 2–6 FFA | ✅ (2 s spawn shield) | Most KOs when time runs out. Respawn after 3 s. |
-| **Production Bug** | 3–6 | ❌ (queue) | Last round's winner is the **Bug**: 2× size, +60% HP. Everyone else teams up against it. Max 3 reigns, then Hall of Fame. |
-| **Merge Conflict** | 4–6, 2 teams | ✅ (joins the smaller team) | The team with the most KOs wins. |
 | **Bug Swarm** | 1–6 co-op | ✅ | Survive waves of bug enemies, with a shared team score. **No timer:** the round ends when every player is knocked out at the same moment. Good for kids and strangers. |
+
+**The vote.** The server offers every enabled mode (`data/event.json` → `enabledModes`) that can start with the
+ready players (`minPlayers` in `data/modes.json`), in random order. With 2+ players that is both modes and
+everyone gets 10 s to vote; the most votes wins, a tie (or no votes) is settled at random. With one player only
+Bug Swarm can start, so the vote is skipped and the round begins right away.
 
 ### Bug Swarm: items and scaling (`data/items.json`, `data/modes.json`)
 
@@ -304,9 +282,26 @@ On pickup, the big screen shows the real shortcut (*"Multi-cursor: Alt+Click in 
   | 🚀 Rocket | auto-fires a rocket at the nearest bug: 3 damage to every enemy it flies through |
   | 📦 Cardboard Box | 5% chance an item drop is two items |
 
-- **Scaling.** Bugs spawned later are tougher: **+15% HP and +7% bite damage per minute** (compound, from the
-  round clock), and each wave is bigger than the last. Every bug walks **10–20% faster or slower** than the base
-  speed, so a wave spreads out instead of arriving as one blob.
+- **Three bugs** (all numbers in `data/modes.json` → `bug_swarm.params`, prefixed `tick…`, `mosquito…`, `titan…`):
+
+  | Bug | What it does |
+  |-----|--------------|
+  | 🕷️ **Tick** | Small and weak. Walks up to the nearest player and bites. The only bug in the first 30 s. |
+  | 🦟 **Mosquito** | Flies (over rocks and water). Keeps its distance, strafes, and **spits venom**: a slow glob you can dodge. Backs off when you come close. Low HP. |
+  | 🪲 **Titan** | Big, slow and tough. When it gets within 5 m it paws the ground (a red lane shows where it will go), then **charges** in a straight line: everyone in the way is hit and thrown aside. **30% of the time it charges a second time** right after. Then it rests for a moment: that is when to hit it. A stun or root breaks the wind-up; a rock stops the dash. |
+
+- **Who comes when.** The first 30 s are ticks only. Then a wave has the odd mosquito (`mosquitoFromMs`), and
+  after 75 s the odd titan (`titanFromMs`). Their share of each wave grows every minute (`…SharePerMin`) up to
+  a cap (`…ShareMax`); ticks fill the rest.
+
+- **Scaling.** Bugs spawned later are tougher: **+15% HP and +7% damage per minute** (compound, from the
+  round clock). Each wave is bigger than the last, and the limit of bugs alive at once also grows
+  (`maxBugs` + `maxBugsPerMin` per minute, up to `maxBugsCap`). Every bug moves **10–20% faster or slower**
+  than its base speed, so a wave spreads out instead of arriving as one blob.
+
+- **On the screen.** The bugs have no baked animations: walking, running and wing beats are procedural
+  (`apps/screen/scripts/bug_rig.gd`), driven by how far the bug really moved, so feet never slide. A squashed
+  bug chars, crumbles into shards and blows away as black dust.
 
 - **Endless, slow respawn.** The round has no time limit (`"endless": 1`); the screen clock counts up. A
   knocked-out player comes back after **15 s** (`respawnMs`), and that wait grows by **15% at every full minute**
@@ -342,3 +337,9 @@ On pickup, the big screen shows the real shortcut (*"Multi-cursor: Alt+Click in 
 - The state survives crashes. The server snapshots to disk every 2 s and on round end, and restores on start.
   Phones auto-reconnect with their token.
 - **Offline mode:** everything runs on the booth laptop over its own hotspot. No internet needed.
+- **Hit feedback (built):** when a player takes damage the screen shows a spiky star burst and sparks on the body,
+  a ring in the fighter's colour on the floor and a short white flash of the model. A heavy hit (about 17 damage
+  or more) also shakes the picture for a moment. All of it is sized by the damage. Bugs keep their own dust puff.
+- **Music:** the screen plays the tracks in `assets/music` in random order (never the same one twice in a row):
+  moderate in the lobby (`lobbyDb`), quieter during a round (`gameDb`), with a soft fade between the two. The
+  levels and the track list live in `assets/sounds/sounds.json` → `music`. `M` or `--mute` silences everything.

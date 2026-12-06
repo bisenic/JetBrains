@@ -1,11 +1,11 @@
 {
-  "eventName": "Syntax Brawl",
+  "eventName": "JetPit",
   "adminPin": "1234",
   "difficulty": "normal",
   "roundSeconds": 120,
   "maxPlayers": 6,
-  "enabledModes": ["deathmatch", "production_bug", "merge_conflict", "bug_swarm"],
-  "enabledCharacters": ["kodee", "leo", "py", "ferris", "gopher", "storm", "grip", "idea", "air"],
+  "enabledModes": ["deathmatch", "bug_swarm"],
+  "enabledCharacters": ["kodee", "leo", "ferris", "storm", "grip", "idea", "air"],
   "prizes": [
     { "minScore": 300, "label": "Sticker" },
     { "minScore": 800, "label": "T-shirt" }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Syntax Brawl: one-click start for booth staff (macOS). Double-click in Finder.
+# JetPit: one-click start for booth staff (macOS). Double-click in Finder.
 # Installs dependencies if needed, builds, then opens the big screen. The screen starts the game server
 # itself and stops it when you quit the game. Extra arguments go to the screen, e.g. ./start.command --windowed
 cd "$(dirname "$0")" || exit 1
@@ -30,8 +30,8 @@ if [ ! -x tools/cloudflared ] && ! command -v cloudflared >/dev/null; then
 fi
 
 # The exported screen if there is one, else Godot itself on the project.
-if [ -d "dist/screen/SyntaxBrawl.app" ]; then
-  open "dist/screen/SyntaxBrawl.app" --args -- "$@"
+if [ -d "dist/screen/JetPit.app" ]; then
+  open "dist/screen/JetPit.app" --args -- "$@"
 else
   GODOT="${GODOT_BIN:-$(command -v godot)}"
   [ -z "$GODOT" ] && [ -x "/Applications/Godot.app/Contents/MacOS/Godot" ] && GODOT="/Applications/Godot.app/Contents/MacOS/Godot"

@@ -60,8 +60,6 @@ const PHASE_TIP: String = "tip"
 
 ## ModeId (`phase.mode`, `lobby.votes` keys).
 const MODE_DEATHMATCH: String = "deathmatch"
-const MODE_PRODUCTION_BUG: String = "production_bug"
-const MODE_MERGE_CONFLICT: String = "merge_conflict"
 const MODE_BUG_SWARM: String = "bug_swarm"
 
 const STATE_ALIVE: String = "alive"
@@ -83,6 +81,20 @@ const FX_CHAIN: String = "chain"
 const DROP_HEAL_ORB: String = "heal_orb"
 ## `snapshot.projectiles[].kind`, present only for a shot that is not a drawing.
 const PROJECTILE_ROCKET: String = "rocket"
+## A mosquito's spit; `ownerId` is that bug's id.
+const PROJECTILE_SPIT: String = "spit"
+
+# snapshot.enemies[].kind: which bug it is. Absent = a plain one (a practice dummy).
+const ENEMY_TICK: String = "tick"
+const ENEMY_MOSQUITO: String = "mosquito"
+const ENEMY_TITAN: String = "titan"
+# snapshot.enemies[].act: present only while the bug does it.
+## About to charge (titan) or spit (mosquito).
+const ACT_WINDUP: String = "windup"
+## A titan's dash.
+const ACT_CHARGE: String = "charge"
+## It has just bitten or spat.
+const ACT_ATTACK: String = "attack"
 
 ## Glyph coordinates are quantized to 0..255 (y down, like the phone canvas).
 const GLYPH_QUANT_MAX: float = 255.0

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reachOf } from '@sb/shared';
 import { touchesShape } from './math';
-import { GLYPH, LANE_Z, aimed, data, flyingSnakeData, geometryOf, makeWorld, place, run, tap } from './testkit';
+import { GLYPH, LANE_Z, aimed, data, seekerData, geometryOf, makeWorld, place, run, tap } from './testkit';
 
 const { attacks, event } = data;
 const normal = event.scoring.difficulties.normal;
@@ -89,7 +89,7 @@ describe('firing', () => {
     const { world } = makeWorld();
     place(world, 'k', 'kodee', -4, LANE_Z, 0);
     place(world, 'ahead', 'leo', 0, LANE_Z + 1.5);
-    place(world, 'behind', 'py', -6, LANE_Z);
+    place(world, 'behind', 'idea', -6, LANE_Z);
     world.load('k', GLYPH, 'lambda', 80, false);
     tap(world, 'k');
     expect(world.projectiles[0]?.angle).toBeCloseTo(Math.PI); // the one behind is nearer
@@ -107,7 +107,7 @@ describe('firing', () => {
     const { world } = makeWorld(1, { ...data, event: { ...event, fire: { ...event.fire, autoAimConeDeg: 60 } } });
     place(world, 'k', 'kodee', -4, LANE_Z, 0);
     place(world, 'inCone', 'leo', 0, LANE_Z + 1.5);
-    place(world, 'behind', 'py', -6, LANE_Z);
+    place(world, 'behind', 'idea', -6, LANE_Z);
     world.load('k', GLYPH, 'lambda', 80, false);
     world.load('k', GLYPH, 'lambda', 80, false);
     tap(world, 'k');
@@ -231,11 +231,11 @@ describe('projectiles, damage and KO', () => {
 
     const blocked = makeWorld();
     place(blocked.world, 'l', 'leo', 2, -1.5, 0); // rock at (6, -1.5)
-    place(blocked.world, 'hidden', 'py', 8.5, -1.5);
+    place(blocked.world, 'hidden', 'idea', 8.5, -1.5);
     blocked.world.load('l', GLYPH, 'shr', 80, false);
     aimed(blocked.world, 'l', 0);
     run(blocked.world, 1000);
-    expect(blocked.world.fighter('hidden')?.hp).toBe(data.characters.py.hp);
+    expect(blocked.world.fighter('hidden')?.hp).toBe(data.characters.idea.hp);
   });
 
   it('fast projectiles do not tunnel through a target between ticks', () => {
@@ -251,9 +251,9 @@ describe('projectiles, damage and KO', () => {
   it('KO gives the shooter a point, then the victim respawns with a shield', () => {
     const { world, fx } = makeWorld();
     const leo = place(world, 'l', 'leo', -4);
-    const target = place(world, 't', 'py', -1);
+    const target = place(world, 't', 'idea', -1);
     target.hp = 5;
-    world.load('t', GLYPH, 'tilde', 80, false);
+    world.load('t', GLYPH, 'bang', 80, false);
     world.load('l', GLYPH, 'shr', 80, false);
     tap(world, 'l');
     run(world, 300);
@@ -278,13 +278,13 @@ describe('projectiles, damage and KO', () => {
     const { world } = makeWorld();
     const a = place(world, 'a', 'kodee', -4);
     const b = place(world, 'b', 'leo', 0);
-    const c = place(world, 'c', 'py', 4);
+    const c = place(world, 'c', 'idea', 4);
     a.dmgDealt = 500;
     b.kos = 1;
     c.kos = 1;
     c.dmgDealt = 40;
     expect(world.ranking(100, 1)).toEqual([
-      { id: 'c', name: 'c', character: 'py', kos: 1, score: 140 },
+      { id: 'c', name: 'c', character: 'idea', kos: 1, score: 140 },
       { id: 'b', name: 'b', character: 'leo', kos: 1, score: 100 },
       { id: 'a', name: 'a', character: 'kodee', kos: 0, score: 500 },
     ]);
@@ -324,7 +324,7 @@ describe('movement', () => {
   it('spawns fighters apart, inside the arena, off the obstacles', () => {
     const { world } = makeWorld(7);
     const ids = ['a', 'b', 'c', 'd'];
-    const characters = ['kodee', 'leo', 'py', 'ferris'] as const;
+    const characters = ['kodee', 'leo', 'idea', 'ferris'] as const;
     const fighters = ids.map((id, i) => world.addFighter({ id, name: id, color: '#fff', character: data.characters[characters[i]!] }));
     for (const f of fighters) {
       expect(Math.abs(f.x)).toBeLessThan(event.arena.halfWidthM);
@@ -343,7 +343,7 @@ describe('arena shapes', () => {
     const midZ = (wall.z + (wall.toZ ?? wall.z)) / 2;
     const { world } = makeWorld();
     const leo = place(world, 'l', 'leo', wall.x - 3, midZ);
-    const target = place(world, 't', 'py', wall.x + 2, midZ);
+    const target = place(world, 't', 'idea', wall.x + 2, midZ);
     world.setInput('l', 1, 0);
     run(world, 2000);
     expect(leo.x).toBeCloseTo(wall.x - wall.radiusM - event.arena.playerRadiusM);
@@ -351,14 +351,14 @@ describe('arena shapes', () => {
     world.load('l', GLYPH, 'shr', 80, false);
     aimed(world, 'l', 0);
     run(world, 1000);
-    expect(target.hp).toBe(data.characters.py.hp);
+    expect(target.hp).toBe(data.characters.idea.hp);
   });
 
   it('water stops feet but not shots', () => {
     const pond = event.arena.water[0]!;
     const { world } = makeWorld();
     const leo = place(world, 'l', 'leo', pond.x - 4, pond.z);
-    const target = place(world, 't', 'py', pond.x + 2.5, pond.z);
+    const target = place(world, 't', 'idea', pond.x + 2.5, pond.z);
     world.setInput('l', 1, 0);
     run(world, 600);
     world.setInput('l', 0, 0);
@@ -367,7 +367,7 @@ describe('arena shapes', () => {
     world.load('l', GLYPH, 'shr', 80, false);
     aimed(world, 'l', 0);
     run(world, 1000);
-    expect(target.hp).toBeLessThan(data.characters.py.hp);
+    expect(target.hp).toBeLessThan(data.characters.idea.hp);
   });
 });
 
@@ -484,11 +484,11 @@ describe('balance switches and line of sight', () => {
   });
 
   it('a homing shot with `fovDeg` only chases what is inside its field of view', () => {
-    const { world } = makeWorld(1, flyingSnakeData());
-    place(world, 'py', 'py', -8, LANE_Z, 0);
+    const { world } = makeWorld(1, seekerData());
+    place(world, 'shooter', 'leo', -8, LANE_Z, 0);
     place(world, 'beside', 'leo', -8, LANE_Z + 4); // 90 degrees off the throw: outside a 100 degree view
-    world.load('py', GLYPH, 'tilde', 80, false);
-    aimed(world, 'py', 0);
+    world.load('shooter', GLYPH, 'shr', 80, false);
+    aimed(world, 'shooter', 0);
     run(world, 300);
     expect(world.projectiles[0]?.angle).toBeCloseTo(0);
   });

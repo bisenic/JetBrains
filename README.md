@@ -1,4 +1,4 @@
-# Syntax Brawl
+# JetPit
 
 **Scan · Draw code · Smash.** A booth party game for the JetBrains hackathon: phones are controllers,
 the big screen is a 3D arena. Draw code symbols (`λ`, `&`, `>>`, `~`...) on your phone and they fly
@@ -95,19 +95,18 @@ or virtual adapters. If the pick is wrong, set `lanHost` in `screen_config.json`
   pnpm android:build -- --debug  # force the debug-signed APK
   ```
 
-  Output: `apps/controller/android/syntax-brawl.apk` (gitignored, this is the file the server serves).
+  Output: `apps/controller/android/jetpit.apk` (gitignored, this is the file the server serves).
   It is debug-signed unless `apps/controller/android/keystore.properties` exists (keys `storeFile`, `storePassword`,
   `keyAlias`, `keyPassword`); then the release variant is built and signed. Create a keystore once, and never commit it
   (`*.jks`, `*.keystore` and `keystore.properties` are gitignored):
   `keytool -genkeypair -keystore apps/controller/android/sb-release.jks -alias sb -keyalg RSA -keysize 2048 -validity 10000`
 - **Install**: the server serves the APK at `http://<laptop-ip>:3000/app.apk` (404 until it is built). Open that on the
-  phone in Chrome and allow "install unknown apps", or run `adb install -r apps/controller/android/syntax-brawl.apk`.
+  phone in Chrome and allow "install unknown apps", or run `adb install -r apps/controller/android/jetpit.apk`.
   Android browsers also show a small "Get the Android app" link on the name screen.
 - **iPhone**: no app. Open the join URL in Safari, then Share > Add to Home Screen (a hint shows on the name screen) for
   the fullscreen PWA. The icons are placeholders made by `pnpm tsx scripts/make-icons.ts`.
 
 ## Credits
 
-- Go gopher by Renee French, CC BY 4.0.
 - Ferris the Rustacean by Karen Rustad Tölva, CC0.
 - Kodee: the Kotlin mascot by JetBrains, used per the Kotlin mascot guidelines.

@@ -82,7 +82,7 @@ export async function pickServer(): Promise<ServerTarget> {
     const root = document.createElement('section');
     root.className = 'server-pick';
     root.innerHTML = `
-      <h1>Syntax Brawl</h1>
+      <h1>JetPit</h1>
       <p class="muted">Join the game at the booth</p>
       <button type="button" class="btn" data-scan>Scan booth QR</button>
       <form class="name-form" data-form>

@@ -47,3 +47,9 @@ the raw files must not be shared on their own. Keep this repository private, or 
 | Clips | Source |
 |---|---|
 | `laser_heat_ray`, `laser_heat_ray_loop` | Cut by `scripts/make-shot-sounds.py` from a "heat ray eyes" sound effect the team supplied (not in the repo). Its licence is unknown: check it, or replace the clip, before publishing the game. |
+
+## Music (`assets/music`)
+
+| Tracks | Source |
+|---|---|
+| `track_1`, `track_2`, `track_3` | The three songs of the team's own game *Humanity's Final Hour* (`muzika_1`-`muzika_3` there), made by a friend of the author. Ask him before publishing the game outside the team. |

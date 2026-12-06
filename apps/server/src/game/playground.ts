@@ -1,4 +1,6 @@
 import { CHARACTER_IDS, MODE_IDS, type Character, type CharacterId, type GameData, type ModeId } from '@sb/shared';
+import { bugFighter } from './bugs';
+import type { BugKind } from './types';
 import type { NewFighter } from './world';
 
 /**
@@ -15,7 +17,7 @@ export type PlaygroundAction =
   | { action: 'enter' }
   /** Play as this fighter, right where you stand. */
   | { action: 'character'; id: CharacterId }
-  /** Restart the playground in this mode. In Production Bug whoever asked is the Bug. */
+  /** Restart the playground in this mode. */
   | { action: 'mode'; mode: ModeId }
   /** Let `count` bugs walk in (the Bug Swarm ones), in any mode. */
   | { action: 'bugs'; count: number }
@@ -67,7 +69,7 @@ export function parsePlaygroundAction(raw: unknown): PlaygroundAction | null {
   }
 }
 
-/** Bug Swarm's own bugs are team 1 and so is one side of the team modes: there the playground's bugs get their own. */
+/** Bug Swarm's own bugs are team 1; in the other modes the playground's bugs get a team of their own. */
 const SWARM_TEAM = 1;
 const LONE_BUGS_TEAM = 2;
 
@@ -99,23 +101,15 @@ export function playgroundDummy(data: GameData, modeId: ModeId, index: number): 
   };
 }
 
-const BUG_COLOR = '#7bd88f';
+/** The playground lets in every kind in turn: two ticks, a mosquito, two ticks, a titan. */
+const PLAYGROUND_BUG_ORDER: readonly BugKind[] = ['tick', 'tick', 'mosquito', 'tick', 'tick', 'titan'];
 
 /**
- * A Bug Swarm bug as it walks in at the start of a round (`data/modes.json`, `bug_swarm` params), for the
- * playground round of `modeId`. Outside Bug Swarm it is everybody's enemy.
+ * A Bug Swarm bug as it comes in at the start of a round (`data/modes.json`, `bug_swarm` params), for the
+ * playground round of `modeId`. `index` counts the bugs let in so far and picks the kind. Outside Bug Swarm it
+ * is everybody's enemy.
  */
-export function playgroundBug(data: GameData, modeId: ModeId, id: string): NewFighter {
-  const { params } = data.modes.bug_swarm;
-  const template = data.characters[data.event.enabledCharacters[0] ?? 'kodee'];
-  const character: Character = { ...template, hp: params.bugHp ?? 1, speed: params.bugSpeed ?? 1, maxLoaded: 0 };
-  return {
-    id,
-    name: 'Bug',
-    color: BUG_COLOR,
-    character,
-    maxHp: character.hp,
-    team: modeId === 'bug_swarm' ? SWARM_TEAM : LONE_BUGS_TEAM,
-    npc: { contactDmg: params.bugDmg ?? 0, hitMs: params.bugHitMs ?? 1000 },
-  };
+export function playgroundBug(data: GameData, modeId: ModeId, id: string, index: number): NewFighter {
+  const kind = PLAYGROUND_BUG_ORDER[index % PLAYGROUND_BUG_ORDER.length] ?? 'tick';
+  return bugFighter(data, data.modes.bug_swarm, { id, kind, team: modeId === 'bug_swarm' ? SWARM_TEAM : LONE_BUGS_TEAM });
 }

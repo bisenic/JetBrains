@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Syntax Brawl</string>
-    <string name="title_activity_main">Syntax Brawl</string>
-    <string name="package_name">dev.syntaxbrawl.controller</string>
-    <string name="custom_url_scheme">dev.syntaxbrawl.controller</string>
+    <string name="app_name">JetPit</string>
+    <string name="title_activity_main">JetPit</string>
+    <string name="package_name">dev.jetpit.controller</string>
+    <string name="custom_url_scheme">dev.jetpit.controller</string>
 </resources>

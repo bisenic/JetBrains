@@ -31,7 +31,7 @@ A dev-only round for trying out fighters and attacks: no timer, no player limits
 On a server that has it, every joined phone shows a 🧪 button (top right) that opens the tester panel:
 
 - **Fighter**: switch to any fighter, right where you stand (the same fighter may be played twice).
-- **Mode**: restart the playground in another mode (in Production Bug whoever tapped is the Bug).
+- **Mode**: restart the playground in the other mode (Deathmatch or Bug Swarm).
 - **Bugs**: let 1 / 5 / 20 Bug Swarm bugs walk in, in any mode, or clear them.
 - **Me**: heal (or respawn now), switch the boost shape on / off, exit to the lobby.
 

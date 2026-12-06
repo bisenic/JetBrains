@@ -40,12 +40,6 @@ function arc(cx: number, cy: number, rx: number, ry: number, from: number, to: n
 const mirrorX = (strokes: readonly Stroke[]): Stroke[] => strokes.map((s) => s.map(({ x, y }) => p(1 - x, y)));
 const rotate180 = (strokes: readonly Stroke[]): Stroke[] => strokes.map((s) => s.map(({ x, y }) => p(1 - x, 1 - y)));
 
-/** A straight stroke across the box, tilted by `deg` (y down). */
-const slanted = (deg: number): Stroke => {
-  const t = Math.tan((deg * Math.PI) / 180) / 2;
-  return line([0, 0.5 + t], [1, 0.5 - t]);
-};
-
 export const DECOY_SHAPES: Readonly<Partial<Record<ShapeId, Stroke[][]>>> = {
   // `λ` drawn the wrong way round, and an `X` (two crossing lines).
   lambda: [
@@ -54,16 +48,6 @@ export const DECOY_SHAPES: Readonly<Partial<Record<ShapeId, Stroke[][]>>> = {
     [line([0, 0], [1, 1]), line([1, 0], [0, 1])],
     [line([0.1, 0], [0.9, 1]), line([0.7, 0.1], [0.2, 0.95])],
     [line([0.25, 0], [0.75, 1]), line([0.75, 0], [0.25, 1])],
-  ],
-  // `~` must wave: a straight line (any small slope) or a single arch is not a tilde.
-  tilde: [
-    [slanted(0)],
-    [slanted(6)],
-    [slanted(-6)],
-    [slanted(14)],
-    [slanted(-14)],
-    [arc(0.5, 0.75, 0.5, 0.3, 180, 360)], // ⌒
-    [arc(0.5, 0.25, 0.5, 0.3, 180, 0)], // ⌣
   ],
   // `{ }` needs the pointy middle and the hooks: plain round brackets are not braces.
   braces: [

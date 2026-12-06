@@ -38,7 +38,7 @@ describe('aim indicator geometry = what the server really hits', () => {
 
     if (!aim) {
       it(`${shape}: no indicator, and nothing travels`, () => {
-        expect(['spot', 'wall', 'self', 'spin']).toContain(g.type);
+        expect(['wall', 'self', 'spin']).toContain(g.type);
         const { world } = makeWorld(1, open);
         place(world, 'shooter', attack.character, 0, 0, 0);
         world.load('shooter', GLYPH, shape, 80, false);

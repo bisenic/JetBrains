@@ -1,4 +1,4 @@
-package dev.syntaxbrawl.controller;
+package dev.jetpit.controller;
 
 import android.os.Bundle;
 import android.view.View;

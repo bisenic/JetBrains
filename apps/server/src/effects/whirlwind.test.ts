@@ -10,7 +10,7 @@ describe('effect: whirlwind (Air @ and ∞)', () => {
     const { world } = makeWorld();
     const air = place(world, 'air', 'air', 0);
     const near = place(world, 'near', 'kodee', 1.2);
-    const behind = place(world, 'behind', 'py', -1);
+    const behind = place(world, 'behind', 'idea', -1);
     const out = place(world, 'out', 'leo', 0, LANE_Z + whirl.radiusM + R + 0.3);
     world.load('air', GLYPH, 'whirl', 80, false);
     const dmg = air.loaded[0]?.shots[0]?.dmg ?? 0;

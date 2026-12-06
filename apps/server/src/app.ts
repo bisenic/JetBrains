@@ -127,7 +127,7 @@ export async function startApp(options: AppOptions): Promise<App> {
   if (dev) {
     registerCalibrate(web, options.data); // /calibrate page API (T2): writes data/templates, dev only
     web.get('/', (_req, res) => {
-      res.type('text').send(`Syntax Brawl server (dev).\nController: ${joinUrl()}\nAdmin: ${adminUrl()}\n`);
+      res.type('text').send(`JetPit server (dev).\nController: ${joinUrl()}\nAdmin: ${adminUrl()}\n`);
     });
   } else {
     const controller = dist('controller');

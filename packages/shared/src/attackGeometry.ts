@@ -59,7 +59,6 @@ export function fanAngles(geometry: ProjectileGeometry, angle: number): number[]
 export function reachOf(geometry: AttackGeometry, targetRadiusM: number): number {
   switch (geometry.type) {
     case 'projectile':
-    case 'spot':
       return geometry.rangeM + geometry.radiusM + targetRadiusM;
     case 'cone':
       return geometry.rangeM + targetRadiusM;

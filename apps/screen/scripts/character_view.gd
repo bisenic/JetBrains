@@ -2,20 +2,37 @@ class_name CharacterView
 extends Node3D
 ## A fighter: its rigged model (CharacterModel) when the character has one, else a placeholder (capsule body +
 ## sphere head in the player colour). Around it: a glowing ring under the feet,
-## a name tag, an HP bar, the loaded glyphs floating above the head (first one = next shot, with xN),
-## a shield bubble and the aim indicator. Pure view: WorldView feeds it interpolated snapshot values.
-## `set_size` follows the snapshot's `scale` (the Production Bug is bigger): body, ring and shield grow by the
+## an arrow pointing down at the head (it fades out toward the fighter) with a small name above it, an HP bar,
+## the loaded glyphs floating above that (first one = next shot, with xN), a shield bubble and the aim indicator.
+## Coming back to life (and the first appearance) plays a short spawn effect: a beam of light, a ring on the
+## ground and the body popping up. Pure view: WorldView feeds it interpolated snapshot values.
+## `set_size` follows the snapshot's `scale` (absent = 1): body, ring and shield grow by the
 ## full factor, the overhead tag moves up with the head and grows a little less so it stays readable.
 
 const BODY_RADIUS: float = 0.34
 const BODY_HEIGHT: float = 1.1
 const HEAD_RADIUS: float = 0.27
-const OVERHEAD_Y: float = 2.05
+## The overhead tag hangs off the middle of the body and rises along the CAMERA's up axis, not the world's: a point
+## straight up in the world is nearer the camera, so away from the screen centre it drifts sideways. Along the
+## camera's up it stays exactly above the fighter on screen, wherever they stand.
+const TAG_ANCHOR_Y: float = 1.0
+const TAG_RISE_M: float = 0.55
 const HP_W: float = 1.0
 const HP_H: float = 0.11
 const GLYPH_SIZE: float = 0.85
 const SMALL_GLYPH_SIZE: float = 0.45
 const MAX_SHOWN_LOADED: int = 3
+## The marker arrow over the head: its tip is at the overhead origin, the name sits above its wide end.
+const ARROW_W: float = 0.65
+const ARROW_H: float = 0.44
+const NAME_Y: float = 0.64
+const NAME_FONT_SIZE: int = 57
+const HP_Y: float = 0.94
+const LOADED_Y: float = 1.55
+## Spawn effect (decoration only).
+const SPAWN_S: float = 0.6
+const SPAWN_BEAM_H: float = 5.0
+const SPAWN_RING_M: float = 1.7
 ## Share of the size factor applied to the overhead tag (name, HP bar, loaded glyphs): 0 = never grows.
 const OVERHEAD_GROWTH: float = 0.5
 ## The aim indicator starts this far outside the body, so it does not hide under the character.
@@ -42,7 +59,12 @@ var _body_mat: StandardMaterial3D
 var _ring_mat: StandardMaterial3D
 var _ring: MeshInstance3D
 var _overhead: Node3D    ## faces the camera
+var _cam_up: Vector3 = Vector3.UP
 var _name: Label3D
+var _arrow: MeshInstance3D
+var _arrow_mat: StandardMaterial3D
+var _was_dead: bool = true   ## true at first, so the first appearance plays the spawn effect too
+var _pop: Tween
 var _hp_fg: MeshInstance3D
 var _hp_fg_mat: StandardMaterial3D
 var _shield: MeshInstance3D
@@ -142,8 +164,9 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	# Everything above the head faces the camera (the camera never yaws, so one fixed basis works).
 	_overhead = Node3D.new()
 	_overhead.name = "Overhead"
-	_overhead.position.y = OVERHEAD_Y
+	_cam_up = camera_basis.y.normalized()
 	_overhead.basis = camera_basis
+	_place_overhead()
 	add_child(_overhead)
 
 	var hp_bg_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -152,21 +175,36 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	hp_bg_mat.no_depth_test = true
 	hp_bg_mat.render_priority = 1
 	var hp_bg: MeshInstance3D = _quad(Vector2(HP_W + 0.06, HP_H + 0.06), hp_bg_mat)
+	hp_bg.position.y = HP_Y
 	_overhead.add_child(hp_bg)
 	_hp_fg_mat = StandardMaterial3D.new()
 	_hp_fg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_hp_fg_mat.no_depth_test = true
 	_hp_fg_mat.render_priority = 2
 	_hp_fg = _quad(Vector2(HP_W, HP_H), _hp_fg_mat)
-	_hp_fg.position.z = 0.01
+	_hp_fg.position = Vector3(0.0, HP_Y, 0.01)
 	_overhead.add_child(_hp_fg)
 
-	_name = _label(64, 0.0055)
-	_name.position.y = 0.32
+	_arrow_mat = StandardMaterial3D.new()
+	_arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_arrow_mat.vertex_color_use_as_albedo = true
+	_arrow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_arrow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_arrow_mat.no_depth_test = true
+	_arrow_mat.render_priority = 1
+	_arrow = MeshInstance3D.new()
+	_arrow.mesh = _arrow_mesh()
+	_arrow.material_override = _arrow_mat
+	_arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_overhead.add_child(_arrow)
+
+	_name = _label(NAME_FONT_SIZE, 0.0055)
+	_name.outline_size = 10
+	_name.position.y = NAME_Y
 	_overhead.add_child(_name)
 
 	_loaded_root = Node3D.new()
-	_loaded_root.position.y = 1.0
+	_loaded_root.position.y = LOADED_Y
 	_overhead.add_child(_loaded_root)
 	for i: int in range(MAX_SHOWN_LOADED):
 		var m: MeshInstance3D = MeshInstance3D.new()
@@ -192,6 +230,7 @@ func set_color(c: Color) -> void:
 	_hp_fg_mat.albedo_color = c.lerp(Color.WHITE, 0.15)
 	_shield_mat.albedo_color = Color(c.r, c.g, c.b, 0.22)
 	_name.modulate = c.lerp(Color.WHITE, 0.55)
+	_arrow_mat.albedo_color = c.lerp(Color.WHITE, 0.15)
 	aim.set_color(c)
 
 
@@ -203,8 +242,12 @@ func set_size(factor: float) -> void:
 	size_factor = factor
 	_sized.scale = Vector3.ONE * factor
 	aim.set_start(Config.player_radius() * factor + AIM_START_GAP_M)
-	_overhead.position.y = OVERHEAD_Y * factor
+	_place_overhead()
 	_overhead.basis = _overhead.basis.orthonormalized().scaled(Vector3.ONE * (1.0 + (factor - 1.0) * OVERHEAD_GROWTH))
+
+
+func _place_overhead() -> void:
+	_overhead.position = (Vector3.UP * TAG_ANCHOR_Y + _cam_up * TAG_RISE_M) * size_factor
 
 
 func set_display_name(text: String) -> void:
@@ -281,6 +324,10 @@ func apply(pos: Vector3, rot: float, hp: float, max_hp: float, state: String, lo
 			_model.hit()
 	_last_pos = pos
 	_last_hp = hp
+	if _was_dead and not dead:
+		_play_spawn()
+	_was_dead = dead
+	_arrow.visible = not dead
 	_body.visible = not dead or _model != null
 	_ring.visible = not dead
 	_shield.visible = state == Protocol.STATE_SHIELDED
@@ -291,7 +338,7 @@ func apply(pos: Vector3, rot: float, hp: float, max_hp: float, state: String, lo
 
 	_bob += delta
 	_loaded_root.visible = not dead and not loaded.is_empty()
-	_loaded_root.position.y = 1.0 + sin(_bob * 3.0) * 0.06
+	_loaded_root.position.y = LOADED_Y + sin(_bob * 3.0) * 0.06
 	var x: float = 0.0
 	for i: int in range(MAX_SHOWN_LOADED):
 		var node: MeshInstance3D = _loaded_nodes[i]
@@ -328,6 +375,76 @@ func apply(pos: Vector3, rot: float, hp: float, max_hp: float, state: String, lo
 
 func update_aim(has_aim: bool, angle: float, aim_shape: Dictionary, delta: float) -> void:
 	aim.update_aim(has_aim, angle, aim_shape, delta)
+
+
+## Back to life: the body pops up from small, a beam of light in the player's colour thins out and fades, and a
+## ring spreads on the ground. All of it removes itself.
+func _play_spawn() -> void:
+	if _pop != null and _pop.is_valid():
+		_pop.kill()
+	_body.scale = Vector3.ONE * 0.2
+	_pop = _body.create_tween()
+	_pop.tween_property(_body, "scale", Vector3.ONE, SPAWN_S * 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	var glow: Color = color.lerp(Color.WHITE, 0.35)
+	var beam_mat: StandardMaterial3D = _spawn_mat(Color(glow.r, glow.g, glow.b, 0.65))
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = 0.55
+	cyl.bottom_radius = 0.55
+	cyl.height = SPAWN_BEAM_H
+	cyl.radial_segments = 16
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	var beam: MeshInstance3D = MeshInstance3D.new()
+	beam.mesh = cyl
+	beam.material_override = beam_mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position.y = SPAWN_BEAM_H * 0.5
+	_sized.add_child(beam)
+	var bt: Tween = beam.create_tween().set_parallel(true)
+	bt.tween_property(beam, "scale", Vector3(0.05, 1.0, 0.05), SPAWN_S).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	bt.tween_property(beam_mat, "albedo_color:a", 0.0, SPAWN_S).set_ease(Tween.EASE_IN)
+	bt.chain().tween_callback(beam.queue_free)
+
+	var ring_mat: StandardMaterial3D = _spawn_mat(Color(glow.r, glow.g, glow.b, 0.9))
+	var torus: TorusMesh = TorusMesh.new()
+	torus.inner_radius = 0.88
+	torus.outer_radius = 1.0
+	torus.rings = 40
+	torus.ring_segments = 4
+	var ring: MeshInstance3D = MeshInstance3D.new()
+	ring.mesh = torus
+	ring.material_override = ring_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position.y = 0.06
+	ring.scale = Vector3(0.25, 0.05, 0.25)
+	_sized.add_child(ring)
+	var rt: Tween = ring.create_tween().set_parallel(true)
+	rt.tween_property(ring, "scale", Vector3(SPAWN_RING_M, 0.05, SPAWN_RING_M), SPAWN_S).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	rt.tween_property(ring_mat, "albedo_color:a", 0.0, SPAWN_S).set_ease(Tween.EASE_IN)
+	rt.chain().tween_callback(ring.queue_free)
+
+
+static func _spawn_mat(c: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = c
+	return m
+
+
+## A triangle pointing down at the head: solid along its wide top edge, fading to nothing at the tip.
+static func _arrow_mesh() -> ArrayMesh:
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-ARROW_W * 0.5, ARROW_H, 0.0),
+		Vector3(ARROW_W * 0.5, ARROW_H, 0.0), Vector3(0.0, 0.0, 0.0)])
+	arrays[Mesh.ARRAY_COLOR] = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 static func _quad(size: Vector2, mat: Material) -> MeshInstance3D:

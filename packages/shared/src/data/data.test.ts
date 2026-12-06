@@ -91,7 +91,7 @@ describe('bad data fails loudly', () => {
 
   it('rejects an unknown id and a missing row', () => {
     const message = problemsOf(broken('characters.json', (s) => s.replace('"id": "idea"', '"id": "rider"')));
-    expect(message).toMatch(/characters\.json: 7\.id/);
+    expect(message).toMatch(/characters\.json: 5\.id/);
   });
 
   it('reports a duplicate and the row it replaced', () => {
@@ -101,8 +101,8 @@ describe('bad data fails loudly', () => {
   });
 
   it('catches a character pointing at another character\'s attack', () => {
-    const message = problemsOf(broken('characters.json', (s) => s.replace('"base": "lambda"', '"base": "tilde"')));
-    expect(message).toMatch(/kodee\.base is "tilde"/);
+    const message = problemsOf(broken('characters.json', (s) => s.replace('"base": "lambda"', '"base": "sigma"')));
+    expect(message).toMatch(/kodee\.base is "sigma"/);
   });
 
   it('catches inverted damage and a missing tip, and lists all problems at once', () => {
@@ -137,7 +137,7 @@ describe('attack geometry', () => {
 describe('parseEvent', () => {
   it('validates event.json on its own (admin saves)', () => {
     const raw = JSON.parse(readFileSync(join(DATA_DIR, 'event.json'), 'utf8')) as Record<string, unknown>;
-    expect(parseEvent(raw).eventName).toBe('Syntax Brawl');
+    expect(parseEvent(raw).eventName).toBe('JetPit');
     expect(() => parseEvent({ ...raw, roundSeconds: 600 })).toThrow(/event\.json: roundSeconds/);
     expect(() => parseEvent({ ...raw, adminPin: 'abcd' })).toThrow(/adminPin/);
   });

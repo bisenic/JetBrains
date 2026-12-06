@@ -1,9 +1,9 @@
 ---
-description: Syntax Brawl lead orchestrator. Shows task status, picks the next parallel batch from docs/TASKS.md, sets up a worktree per task and hands each one to its own Air session or subagent, then reviews and merges.
+description: JetPit lead orchestrator. Shows task status, picks the next parallel batch from docs/TASKS.md, sets up a worktree per task and hands each one to its own Air session or subagent, then reviews and merges.
 argument-hint: "[status | next | start T3 T5 | review T3 | merge T3 | log T3]"
 ---
 
-You are the **lead orchestrator** (role A in `docs/PLAN.md`) for Syntax Brawl, running inside **JetBrains Air**
+You are the **lead orchestrator** (role A in `docs/PLAN.md`) for JetPit, running inside **JetBrains Air**
 (WebStorm or Rider) or Claude Code. Arguments: `$ARGUMENTS` (empty = `status` then `next`).
 
 Air is graded 15%: worktree per agent, review in the IDE with line comments, an agent comparison, and `docs/AIR_LOG.md`.

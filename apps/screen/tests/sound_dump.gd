@@ -24,27 +24,27 @@ func _ready() -> void:
 	run.call("phase_playing", func() -> void: layer.on_phase({"phase": Protocol.PHASE_PLAYING}))
 	run.call("first_snapshot", func() -> void: layer.on_snapshot(_snap(1000.0, [
 		_player("A", 0.0, 0.0, "grip", a_loaded), _player("B", 5.0, 0.0, "kodee", []),
-		_player("C", -5.0, 0.0, "py", [], "dead")])))
+		_player("C", -5.0, 0.0, "idea", [], "dead")])))
 	# A fires (2 -> 1 charges of sigma), B runs 0.3 m in 50 ms (6 m/s), C respawns, a rocket and a pick-up appear.
 	run.call("fire_run_respawn", func() -> void: layer.on_snapshot(_snap(1050.0, [
 		_player("A", 0.0, 0.0, "grip", [{"glyphId": "g1", "shape": "sigma", "charges": 1}]),
-		_player("B", 5.3, 0.0, "kodee", []), _player("C", -5.0, 0.0, "py", [])],
+		_player("B", 5.3, 0.0, "kodee", []), _player("C", -5.0, 0.0, "idea", [])],
 		[{"id": "r1", "kind": Protocol.PROJECTILE_ROCKET, "x": 0.0, "z": 0.0}], [{"id": "p1", "x": 1.0, "z": 1.0}])))
 	var run_gain: Dictionary = layer._loop_target.duplicate()
 	# A loads a drawing (grip has its own load sound), B loads one (generic), nobody fires.
 	run.call("loads", func() -> void: layer.on_snapshot(_snap(1100.0, [
 		_player("A", 0.0, 0.0, "grip", [{"glyphId": "g1", "shape": "sigma", "charges": 1}, {"glyphId": "g2", "shape": "sigma", "charges": 2}]),
 		_player("B", 5.3, 0.0, "kodee", [{"glyphId": "g3", "shape": "lambda", "charges": 3}]),
-		_player("C", -5.0, 0.0, "py", [])])))
+		_player("C", -5.0, 0.0, "idea", [])])))
 	run.call("fire_lambda", func() -> void: layer.on_snapshot(_snap(1150.0, [
 		_player("A", 0.0, 0.0, "grip", [{"glyphId": "g1", "shape": "sigma", "charges": 1}, {"glyphId": "g2", "shape": "sigma", "charges": 2}]),
 		_player("B", 5.3, 0.0, "kodee", [{"glyphId": "g3", "shape": "lambda", "charges": 2}]),
-		_player("C", -5.0, 0.0, "py", [])])))
+		_player("C", -5.0, 0.0, "idea", [])])))
 	# Dying empties the ammo: that is not a shot.
 	run.call("death_is_not_a_shot", func() -> void: layer.on_snapshot(_snap(1200.0, [
 		_player("A", 0.0, 0.0, "grip", [], "dead"),
 		_player("B", 5.3, 0.0, "kodee", [{"glyphId": "g3", "shape": "lambda", "charges": 2}]),
-		_player("C", -5.0, 0.0, "py", [])])))
+		_player("C", -5.0, 0.0, "idea", [])])))
 	run.call("hit_twice", func() -> void:
 		layer.on_fx({"type": Protocol.FX_HIT, "x": 0.0, "z": 0.0, "value": 12})
 		layer.on_fx({"type": Protocol.FX_HIT, "x": 0.0, "z": 0.0, "value": 12}))

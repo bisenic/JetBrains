@@ -33,7 +33,7 @@ import { World } from './world';
 import type { Fighter } from './types';
 
 /** Modes this server can run. */
-export const IMPLEMENTED_MODES: readonly ModeId[] = ['deathmatch', 'production_bug', 'merge_conflict', 'bug_swarm'];
+export const IMPLEMENTED_MODES: readonly ModeId[] = ['deathmatch', 'bug_swarm'];
 
 export const TICK_MS = 1000 / TICK_RATE_HZ;
 /** After a stall (laptop lid, debugger) skip ahead instead of simulating the whole gap. */
@@ -84,14 +84,6 @@ export interface Member {
   lastMe: string;
 }
 
-/** Last round's winner. Production Bug makes them the Bug, at most `maxReigns` rounds in a row. */
-export interface Champion {
-  memberId: string;
-  name: string;
-  /** Rounds won as the Bug. */
-  reigns: number;
-}
-
 /** Phone events dropped while the round is paused. */
 const PAUSED_ACTIONS: ReadonlySet<keyof PhoneToServer> = new Set(['draw', 'fireDown', 'aim', 'fireUp']);
 
@@ -112,9 +104,6 @@ export class Game {
   mode: ModeId | undefined;
   world: World | null = null;
   readonly members = new Map<string, Member>();
-  champion: Champion | undefined;
-  /** Bugs that reigned the maximum number of rounds, oldest first (T15 shows the wall, T9 persists it). */
-  readonly hallOfFame: { name: string; reigns: number }[] = [];
 
   private readonly data: GameData;
   private readonly out: Outbox;
@@ -269,7 +258,6 @@ export class Game {
       this.members.delete(member.id);
       this.byToken.delete(member.token);
       this.world?.removeFighter(member.id);
-      if (this.champion?.memberId === member.id) this.champion = undefined;
       changed = true;
     }
     if (!changed) return;
@@ -398,17 +386,8 @@ export class Game {
   private availableModes(): ModeId[] {
     const count = this.contenders().length;
     return this.data.event.enabledModes.filter(
-      (id) =>
-        IMPLEMENTED_MODES.includes(id) &&
-        count >= this.data.modes[id].minPlayers &&
-        (id !== 'production_bug' || this.bugCandidate() !== undefined),
+      (id) => IMPLEMENTED_MODES.includes(id) && count >= this.data.modes[id].minPlayers,
     );
-  }
-
-  /** The champion, if they are here and ready to be the Bug. */
-  private bugCandidate(): Member | undefined {
-    const member = this.champion ? this.members.get(this.champion.memberId) : undefined;
-    return member && this.contenders().includes(member) ? member : undefined;
   }
 
   /** Who plays if the operator starts now: here, with a fighter, and ready. Longest wait first. */
@@ -466,20 +445,12 @@ export class Game {
   }
 
   /**
-   * Start a round of `this.mode` with the first of `line` that fit. The Bug must be in its own round.
+   * Start a round of `this.mode` with the first of `line` that fit.
    * Everyone already has a fighter (chosen in the lobby), so the fight starts right away.
    */
   private beginRound(line: Member[]): void {
-    let mode = this.modeConfig();
-    if (mode?.id === 'production_bug' && !line.some((member) => member.id === this.champion?.memberId)) {
-      // The Bug walked away: play a plain free for all instead, if that is allowed.
-      this.mode = this.data.event.enabledModes.includes('deathmatch') ? 'deathmatch' : undefined;
-      mode = this.modeConfig();
-    }
-    const bugId = mode?.id === 'production_bug' ? this.champion?.memberId : undefined;
-    const players = [...line]
-      .sort((a, b) => Number(b.id === bugId) - Number(a.id === bugId))
-      .slice(0, this.capacity());
+    const mode = this.modeConfig();
+    const players = line.slice(0, this.capacity());
     if (!mode || players.length < mode.minPlayers) {
       this.reset(); // people walked away in the meantime
       return;
@@ -496,7 +467,7 @@ export class Game {
       member.playing = true;
       member.queuedSince = 0;
     }
-    this.rules = createMode({ data: this.data, mode, rng: this.rng, championId: this.champion?.memberId });
+    this.rules = createMode({ data: this.data, mode, rng: this.rng });
     this.world = new World({
       data: this.data,
       now: this.now,
@@ -748,7 +719,6 @@ export class Game {
     const result = world && this.rules ? this.rules.result(world) : { ranking: [] as RankingEntry[] };
     const { ranking } = result;
     this.lastRoundEnd.clear();
-    this.crown(result.winnerId, result.bugWon);
     this.out.toScreens('roundEnd', { ranking, ...(result.teams ? { teams: result.teams } : {}) });
     ranking.forEach((entry, index) => {
       const fighter = world?.fighter(entry.id);
@@ -759,24 +729,6 @@ export class Game {
     for (const member of this.members.values()) member.again = false;
     this.enter('results', null); // waits for the players: play again, or back to the lobby
     this.sendLobby();
-  }
-
-  /**
-   * Who is the champion after this round. A Bug that survived keeps the crown and counts a reign; after
-   * `maxReigns` it retires to the Hall of Fame so somebody else gets a turn.
-   */
-  private crown(winnerId: string | undefined, bugWon: boolean | undefined): void {
-    const winner = winnerId ? this.members.get(winnerId) : undefined;
-    if (bugWon && this.champion && winner?.id === this.champion.memberId) {
-      this.champion.reigns += 1;
-      this.champion.name = winner.name;
-      if (this.champion.reigns >= (this.data.modes.production_bug.params.maxReigns ?? 1)) {
-        this.hallOfFame.push({ name: this.champion.name, reigns: this.champion.reigns });
-        this.champion = undefined;
-      }
-      return;
-    }
-    this.champion = winner ? { memberId: winner.id, name: winner.name, reigns: 0 } : undefined;
   }
 
   private tipFor(character: CharacterId): string {
@@ -880,7 +832,8 @@ export class Game {
         world.hasNpcs = true; // snapshots carry `enemies` from now on, in any mode
         const room = PLAYGROUND_MAX_BUGS - this.playgroundBugs().length;
         for (let i = 0; i < Math.min(action.count, room); i += 1) {
-          world.addFighter(playgroundBug(this.data, mode.id, `pbug${this.nextPlaygroundBug++}`));
+          const index = this.nextPlaygroundBug++;
+          world.addFighter(playgroundBug(this.data, mode.id, `pbug${index}`, index - 1));
         }
         break;
       }
@@ -901,7 +854,7 @@ export class Game {
     return true;
   }
 
-  /** (Re)start the playground round in `modeId`. `by` asked for it: in Production Bug they are the Bug. */
+  /** (Re)start the playground round in `modeId`. `by` asked for it and enters first. */
   private openPlayground(modeId: ModeId, by: Member): void {
     this.mode = modeId;
     this.playgroundOn = true;
@@ -913,7 +866,7 @@ export class Game {
       member.vote = undefined;
       member.lastMe = '';
     }
-    this.rules = createMode({ data: this.data, mode: this.data.modes[modeId], rng: this.rng, championId: by.id });
+    this.rules = createMode({ data: this.data, mode: this.data.modes[modeId], rng: this.rng });
     this.world = new World({
       data: this.data,
       now: this.now,

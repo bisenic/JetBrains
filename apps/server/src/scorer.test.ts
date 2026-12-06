@@ -18,7 +18,7 @@ describe('recognizerScorer', () => {
   });
 
   it('ignores a high localScore for a drawing of the wrong shape', () => {
-    const glyph = templates.tilde?.[0];
+    const glyph = templates.bang?.[0];
     expect(glyph).toBeDefined();
     if (!glyph) return;
     const result = score({ ...base, glyph, target: 'lambda', localScore: 100 });

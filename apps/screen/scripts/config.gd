@@ -45,7 +45,7 @@ var tips: Array = []
 ## Only used when data/event.json cannot be found, so the screen never crashes at the booth.
 ## The real numbers live in data/event.json.
 const FALLBACK_EVENT: Dictionary = {
-	"eventName": "Syntax Brawl",
+	"eventName": "JetPit",
 	"aim": { "opacity": 0.12, "fadeMs": 100.0, "dashM": 0.25, "gapM": 0.2, "centreWidthM": 0.05,
 		"centreOpacity": 0.3, "coneTickOpacity": 0.2, "edgeWidthM": 0.06, "edgeOpacity": 0.75 },
 	"arena": { "halfWidthM": 15.0, "halfDepthM": 12.5, "playerRadiusM": 0.5, "obstacles": [], "water": [] },
@@ -217,6 +217,20 @@ func player_radius() -> float:
 	return float(arena().get("playerRadiusM", 0.5))
 
 
+## A number of the Bug Swarm mode (`data/modes.json`, `bug_swarm.params`).
+func bug_param(key: String, fallback: float) -> float:
+	var mode: Variant = modes.get(Protocol.MODE_BUG_SWARM, {})
+	var params: Variant = (mode as Dictionary).get("params", {}) if mode is Dictionary else {}
+	if params is Dictionary and (params as Dictionary).get(key) != null:
+		return float((params as Dictionary)[key])
+	return fallback
+
+
+## How big a bug of `kind` is next to a fighter (its body radius = this times `player_radius()`).
+func bug_scale(kind: String) -> float:
+	return bug_param(kind + "Scale", 1.0)
+
+
 func obstacles() -> Array:
 	var o: Variant = arena().get("obstacles", [])
 	return o if o is Array else []
@@ -360,7 +374,7 @@ func geometry(shape: String) -> Dictionary:
 	return g if g is Dictionary else {}
 
 
-## "projectile", "cone", "beam", "spin", "spot", "wall", "self", or "" when unknown.
+## "projectile", "cone", "beam", "spin", "wall", "self", or "" when unknown.
 func geometry_type(shape: String) -> String:
 	return str(geometry(shape).get("type", ""))
 

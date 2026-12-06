@@ -1,4 +1,4 @@
-# Agent instructions: Syntax Brawl
+# Agent instructions: JetPit
 
 Booth party game for a JetBrains hackathon. Phones are controllers: a web page for iOS, plus the same page
 wrapped as an Android app with Capacitor. The big screen is a **Godot 4** 3D arena. A Node server is authoritative,

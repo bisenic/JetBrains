@@ -73,7 +73,7 @@ function samplesOf(shape: ShapeId): Glyph[] {
   return samples;
 }
 
-// Melee attacks (Gopher's slash, Air's tornado) only land up close, so a bot holding one walks in that far.
+// Melee attacks (Grip's slam, Air's tornado) only land up close, so a bot holding one walks in that far.
 const attacks = new Map<ShapeId, Attack>(
   (JSON.parse(readFileSync(new URL('../data/attacks.json', import.meta.url), 'utf8')) as Attack[]).map((a) => [a.shape, a]),
 );
@@ -82,8 +82,7 @@ const BODY_M = 0.5;
 function rangeFor(shape: ShapeId | undefined): { keepAway: number; fireWithin: number } {
   const attack = shape ? attacks.get(shape) : undefined;
   const reach = attack ? reachOf(attack.geometry, BODY_M) : 0;
-  // A summon (Py's snake) walks to the enemy by itself: no need to get close.
-  if (!attack || reach === 0 || reach > 6 || attack.effect.id === 'summon') return { keepAway: 4, fireWithin: Infinity };
+  if (!attack || reach === 0 || reach > 6) return { keepAway: 4, fireWithin: Infinity };
   return { keepAway: Math.max(1.2, reach * 0.55), fireWithin: reach };
 }
 

@@ -1,10 +1,11 @@
 class_name Hud
 extends CanvasLayer
 ## The lobby (attract) stays until the operator starts the round from the Esc menu (menu.gd).
-## 2D layer: round timer, scoreboard, join QR + URL, connection status, and the full-screen
-## lobby / vote / pick / results / tip screens with huge text (readable from 10 m).
-## Modes: the mode name heading the scoreboard, per-mode vote rows, team results (Merge Conflict, Production Bug,
-## Bug Swarm) read from `roundEnd.teams`. Nothing here decides a winner: it only words the payload.
+## 2D layer: round timer with the round's kill count under it (skull + number), join QR + URL (hidden while a
+## round is played), connection status, and the full-screen lobby / vote / pick / results / tip screens with huge
+## text (readable from 10 m). During a round the screen stays clear: no mode name and no player list.
+## Modes: per-mode vote rows, team results (Bug Swarm) read from `roundEnd.teams`.
+## Nothing here decides a winner: it only words the payload.
 ## Layout is designed for 1920x1080; the project stretches canvas items to any resolution.
 
 const QR_PATH: String = "/qr.png"
@@ -44,8 +45,7 @@ var _ranking: Array = []
 var _teams: Array = []             ## roundEnd.teams (winner first), empty outside team modes
 var _round_mode: String = ""       ## mode of the round being played / just played
 var _round_players: Dictionary = {}  ## id -> last snapshot player, frozen at roundEnd (colours, team, scale)
-var _kos: Dictionary = {}          ## display name -> KOs this round (tallied from `ko` fx, display only)
-var _squashed: int = 0             ## Bug Swarm: bugs squashed this round (tallied from `ko` fx, display only)
+var _kills: int = 0                ## knock-outs this round: bugs in Bug Swarm, else people (from `ko` fx, display only)
 var _tip: String = ""
 
 var _qr_texture: Texture2D
@@ -53,7 +53,8 @@ var _http: HTTPRequest
 var _qr_retry_s: float = 0.0
 
 var _timer: Label
-var _scoreboard: VBoxContainer
+var _kill_row: HBoxContainer       ## skull + kill count, centred under the timer
+var _kill_count: Label
 var _corner: VBoxContainer
 var _corner_qr: TextureRect
 var _corner_url: Label
@@ -73,7 +74,6 @@ var _big_qr_box: VBoxContainer
 var _big_qr: TextureRect
 var _big_url: Label
 var _countdown: Label
-var _scoreboard_refresh: float = 0.0
 var _phase_box: HBoxContainer      ## title/text column + the big QR
 var _stage: HBoxContainer          ## lobby_stage.gd: the players' fighters on pedestals (lobby only)
 
@@ -95,10 +95,25 @@ func _ready() -> void:
 	_timer.offset_bottom = 136
 	root.add_child(_timer)
 
-	_scoreboard = VBoxContainer.new()
-	_scoreboard.position = Vector2(32, 28)
-	_scoreboard.add_theme_constant_override("separation", 6)
-	root.add_child(_scoreboard)
+	_kill_row = HBoxContainer.new()
+	_kill_row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_kill_row.offset_left = -200
+	_kill_row.offset_right = 200
+	_kill_row.offset_top = 128
+	_kill_row.offset_bottom = 184
+	_kill_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_kill_row.add_theme_constant_override("separation", 12)
+	_kill_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kill_row.visible = false
+	root.add_child(_kill_row)
+	var skull: Skull = Skull.new()
+	skull.custom_minimum_size = Vector2(50, 50)
+	skull.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	skull.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kill_row.add_child(skull)
+	_kill_count = _label(50, TEXT, 10)
+	_kill_count.text = "0"
+	_kill_row.add_child(_kill_count)
 
 	_corner = VBoxContainer.new()
 	_corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -276,8 +291,7 @@ func on_phase(d: Dictionary) -> void:
 	if _mode != "" and phase != Protocol.PHASE_VOTE:
 		_round_mode = _mode
 	if phase == Protocol.PHASE_PLAYING and _phase != Protocol.PHASE_PLAYING:
-		_kos.clear()
-		_squashed = 0
+		_kills = 0
 	if phase == Protocol.PHASE_TIP:
 		var winner_char: String = ""
 		if not _ranking.is_empty() and _ranking[0] is Dictionary:
@@ -305,7 +319,7 @@ func on_round_end(d: Dictionary) -> void:
 
 
 func on_fx(d: Dictionary) -> void:
-	# Display-only KO tally for the scoreboard (the snapshot carries no score yet).
+	# Display-only KO tally for the kill count (the snapshot carries no score yet).
 	# A `ko` can name a Bug Swarm bug as the victim (`playerId` = "bug12", `text` = who squashed it), and a
 	# player KO'd by a bug has `text` = "Bug": only people who knock out an enemy count.
 	if str(d.get("type", "")) == Protocol.FX_KO and d.get("text") != null:
@@ -313,11 +327,11 @@ func on_fx(d: Dictionary) -> void:
 		var victim: String = str(d.get("playerId", "")) if d.get("playerId") != null else ""
 		var victim_is_player: bool = world == null or victim == "" or world.is_player(victim)
 		if not victim_is_player:
-			_squashed += 1
+			_kills += 1
 		elif world != null and world.has_enemies:
 			return  # Bug Swarm is co-op: a person can only be knocked out by a bug
-		if killer != "":
-			_kos[killer] = int(_kos.get(killer, 0)) + 1
+		elif killer != "":
+			_kills += 1
 
 
 func on_connection(up: bool) -> void:
@@ -368,75 +382,13 @@ func _process(delta: float) -> void:
 			_start_in.text = "or press Enter"
 			_start_in.label_settings.font_color = DIM
 
-	_scoreboard_refresh -= delta
-	if _scoreboard_refresh <= 0.0:
-		_scoreboard_refresh = 0.25
-		_refresh_scoreboard()
+	_kill_row.visible = playing and world != null
+	_kill_count.text = "%d" % _kills
 
 	if _qr_texture == null and Net.connected:
 		_qr_retry_s -= delta
 		if _qr_retry_s <= 0.0:
 			_request_qr()
-
-
-func _refresh_scoreboard() -> void:
-	for c: Node in _scoreboard.get_children():
-		c.queue_free()
-	_scoreboard.visible = _phase == Protocol.PHASE_PLAYING and world != null
-	if not _scoreboard.visible:
-		return
-	# The mode name heads the scoreboard (top left, clear of the timer and the arena's back edge).
-	if _round_mode != "":
-		var mode: Label = _label(36, DIM, 8)
-		mode.text = Config.mode_name(_round_mode).to_upper()
-		_scoreboard.add_child(mode)
-	if world.has_enemies:
-		var swarm: Label = _label(40, ACCENT2, 8)
-		swarm.text = "Bugs squashed  %d" % _squashed
-		_scoreboard.add_child(swarm)
-	var rows: Array = []
-	for id: String in world.current_players:
-		var p: Dictionary = world.current_players[id]
-		var pname: String = world.display_name(id, str(p.get("character", "")))
-		var big: bool = p.get("scale") != null and float(p.get("scale")) > 1.0
-		rows.append({ "name": pname + ("  (Bug)" if big else ""), "color": WorldView.parse_color(p.get("color", "#fff")),
-			"hp": float(p.get("hp", 0.0)), "maxHp": float(p.get("maxHp", 1.0)),
-			"team": int(p.get("team")) if p.get("team") != null else -1,
-			"dead": str(p.get("state", "")) == Protocol.STATE_DEAD, "kos": int(_kos.get(pname, 0)) })
-	# Team modes: teammates stay together; within a team (or free for all) most KOs first.
-	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if int(a["team"]) != int(b["team"]):
-			return int(a["team"]) < int(b["team"])
-		return int(a["kos"]) > int(b["kos"]) if int(a["kos"]) != int(b["kos"]) else str(a["name"]) < str(b["name"]))
-	for r: Dictionary in rows:
-		var row: HBoxContainer = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		var swatch: ColorRect = ColorRect.new()
-		swatch.color = r["color"]
-		swatch.custom_minimum_size = Vector2(22, 40)
-		row.add_child(swatch)
-		var n: Label = _label(40, TEXT if not r["dead"] else DIM, 8)
-		n.text = str(r["name"])
-		n.custom_minimum_size = Vector2(250, 0)
-		n.clip_text = true
-		row.add_child(n)
-		var bar: ProgressBar = ProgressBar.new()
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(140, 18)
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		bar.max_value = maxf(1.0, float(r["maxHp"]))
-		bar.value = float(r["hp"])
-		var fill: StyleBoxFlat = StyleBoxFlat.new()
-		fill.bg_color = r["color"]
-		bar.add_theme_stylebox_override("fill", fill)
-		var back: StyleBoxFlat = StyleBoxFlat.new()
-		back.bg_color = Color(0, 0, 0, 0.6)
-		bar.add_theme_stylebox_override("background", back)
-		row.add_child(bar)
-		var k: Label = _label(40, ACCENT2, 8)
-		k.text = "KO %d" % int(r["kos"])
-		row.add_child(k)
-		_scoreboard.add_child(row)
 
 
 # --- phase screens -----------------------------------------------------------------------
@@ -446,7 +398,8 @@ func _show_phase() -> void:
 		return
 	var playing: bool = _phase == Protocol.PHASE_PLAYING
 	_overlay.visible = not playing
-	_corner.visible = _phase != Protocol.PHASE_ATTRACT and _phase != ""
+	# The lobby has the big QR; during a round the screen stays clear, so the corner QR is for the screens between.
+	_corner.visible = _phase != Protocol.PHASE_ATTRACT and _phase != "" and not playing
 	_big_qr_box.visible = false
 	_stage.visible = false
 	_phase_box.offset_top = 70
@@ -495,7 +448,7 @@ func _show_phase() -> void:
 			_subtitle.text = _winner_text() if headline.is_empty() else str(headline["title"])
 			_body.text = _tip
 		_:
-			_title.text = _event_name if _event_name != "" else str(Config.event.get("eventName", "Syntax Brawl"))
+			_title.text = _event_name if _event_name != "" else str(Config.event.get("eventName", "JetPit"))
 			_subtitle.visible = false
 			_tagline.visible = true
 			_body.text = _attract_text()
@@ -637,19 +590,6 @@ func _team_headline() -> Dictionary:
 			var kos: int = int(first.get("kos", 0))
 			return { "title": "SWARM SCORE %d" % int(first.get("score", 0)),
 				"subtitle": "%d bug%s squashed together" % [kos, "" if kos == 1 else "s"], "color": ACCENT2 }
-		Protocol.MODE_PRODUCTION_BUG:
-			# The Bug is the player with `scale` in the last snapshot.
-			var bug_id: String = ""
-			for id: String in _round_players:
-				var p: Dictionary = _round_players[id]
-				if p.get("scale") != null and float(p.get("scale")) > 1.0:
-					bug_id = id
-			if bug_id != "" and _team_of(bug_id) == first_team:
-				return { "title": "THE BUG SURVIVED", "subtitle": "%s held the hunters off" % _name_of(bug_id),
-					"color": ACCENT }
-			# No Bug in the last snapshot means it left: the hunters win (the server also says so in `teams`).
-			return { "title": "BUG SQUASHED", "subtitle": "The hunters win" if bug_id == "" else
-				"The hunters beat %s" % _name_of(bug_id), "color": ACCENT2 }
 	var parts: PackedStringArray = PackedStringArray()
 	for t: Variant in _teams:
 		if t is Dictionary:
@@ -702,14 +642,7 @@ func _team_of(id: String) -> int:
 	return -1
 
 
-func _name_of(id: String) -> String:
-	for r: Variant in _ranking:
-		if r is Dictionary and str((r as Dictionary).get("id", "")) == id:
-			return str((r as Dictionary).get("name", id))
-	return world.display_name(id, "") if world != null else id
-
-
-## The colour the team's players wore (in Merge Conflict that is the team colour).
+## The colour the team's players wore.
 func _team_color(team: int) -> Color:
 	for id: String in _round_players:
 		if _team_of(id) == team:
@@ -802,6 +735,25 @@ static func _qr_rect(size: int) -> TextureRect:
 	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	return r
+
+
+## A small cartoon skull, drawn (no emoji font needed): marks the kill count.
+class Skull extends Control:
+	func _draw() -> void:
+		var s: float = minf(size.x, size.y)
+		var dark: Color = Color(0, 0, 0, 0.9)
+		var bone: Color = Color("#ffffff")
+		var head: Vector2 = Vector2(s * 0.5, s * 0.42)
+		draw_circle(head, s * 0.44, dark)
+		draw_rect(Rect2(s * 0.24, s * 0.52, s * 0.52, s * 0.46), dark)
+		draw_circle(head, s * 0.36, bone)
+		draw_rect(Rect2(s * 0.32, s * 0.6, s * 0.36, s * 0.3), bone)
+		draw_circle(Vector2(s * 0.35, s * 0.44), s * 0.105, dark)
+		draw_circle(Vector2(s * 0.65, s * 0.44), s * 0.105, dark)
+		draw_colored_polygon(PackedVector2Array([Vector2(s * 0.5, s * 0.55), Vector2(s * 0.44, s * 0.67),
+			Vector2(s * 0.56, s * 0.67)]), dark)
+		for x: float in [0.44, 0.56]:
+			draw_line(Vector2(s * x, s * 0.76), Vector2(s * x, s * 0.9), dark, s * 0.045)
 
 
 static func _button_box(fill: Color, border: Color) -> StyleBoxFlat:

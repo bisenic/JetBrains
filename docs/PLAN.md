@@ -1,6 +1,6 @@
-# Syntax Brawl: plan za 24h
+# JetPit: plan za 24h
 
-> Radni naziv igre je **Syntax Brawl** (lako se menja).
+> Radni naziv igre je **JetPit** (lako se menja).
 > Dizajn: [`GAME_DESIGN.md`](GAME_DESIGN.md) · Protokol: [`PROTOCOL.md`](PROTOCOL.md) · Zadaci za agente: [`TASKS.md`](TASKS.md)
 > Hakaton se završava oko **11:00 u nedelju**. Proverite tačno vreme predaje i pomerite satnicu ako treba.
 

@@ -1,6 +1,6 @@
 // pnpm android:build [--debug]
 // Builds the controller, syncs Capacitor, assembles the APK with Gradle and copies it to
-// apps/controller/android/syntax-brawl.apk (the file the server serves at /app.apk).
+// apps/controller/android/jetpit.apk (the file the server serves at /app.apk).
 // Release when apps/controller/android/keystore.properties exists, otherwise debug-signed.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
@@ -52,7 +52,7 @@ if (!apk) {
   console.error(`No APK found in ${dir}`);
   process.exit(1);
 }
-const out = join(android, 'syntax-brawl.apk');
+const out = join(android, 'jetpit.apk');
 copyFileSync(join(dir, apk), out);
 console.log(`\nAPK: ${out} (${(statSync(out).size / 1048576).toFixed(1)} MB)`);
 console.log('Start the server and open /app.apk on the phone, or: adb install -r the file above.');

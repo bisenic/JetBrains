@@ -37,13 +37,13 @@ Time: server ms (`Date.now()`). The server sends `serverTime` so clients can com
 
 ```ts
 type PlayerId = string;           // short id, e.g. "p7"
-type CharacterId = 'kodee'|'gopher'|'ferris'|'leo'|'py'|'storm'|'grip'|'idea'|'air';
-type ModeId = 'deathmatch'|'production_bug'|'merge_conflict'|'bug_swarm';
-type ShapeId = 'lambda'|'safe_call'|'chan'|'go'|'amp'|'try'|'shr'|'ushr'
-             |'tilde'|'at'|'braces'|'dollar'|'sigma'|'empty_set'|'bang'|'check'|'whirl'|'loop';
+type CharacterId = 'kodee'|'ferris'|'leo'|'storm'|'grip'|'idea'|'air';
+type ModeId = 'deathmatch'|'bug_swarm';
+type ShapeId = 'lambda'|'safe_call'|'amp'|'try'|'shr'|'ushr'
+             |'braces'|'dollar'|'sigma'|'empty_set'|'bang'|'check'|'whirl'|'loop';
 type AttackKind = 'stack'|'burst';
 type PickupId = 'refactor'|'code_completion'|'multi_cursor'|'ctrl_z'|'debugger';
-type TrapType = 'snake_trap'|'wall';   // Py's @ trap, Grip's wall
+type TrapType = 'wall';   // Grip's wall
 type ItemId = 'knife'|'shield'|'apple'|'clover'|'tent'|'vampire_fangs'|'baseball_bat'
             |'winged_boots'|'boxing_gloves'|'rocket'|'cardboard_box';   // Bug Swarm drops, data/items.json
 type DropType = ItemId | 'heal_orb';
@@ -144,18 +144,20 @@ type Snapshot = {
              loaded: { glyphId: string, shape: ShapeId, charges: number }[] /* FIFO, next shot first; `shape` =
                         which attack fires next, so the aim indicator never depends on a `glyph` the screen missed */,
              team?: number  /* team modes only: 0 or 1 */,
-             scale?: number /* size multiplier, present only when not 1 (Production Bug) */ }[];
+             scale?: number /* size multiplier, present only when not 1 (no current mode resizes a player) */ }[];
   projectiles: { id, glyphId, shape: ShapeId, x, z, rot, ownerId,
-                 kind?: 'rocket' /* an item's shot, not a drawing: `glyphId` is '' and `shape` means nothing */ }[];
+                 kind?: 'rocket'|'spit' /* not a drawing: the rocket item's shot, or a mosquito's spit (`ownerId` =
+                                           that bug). `glyphId` is '' and `shape` means nothing */ }[];
   /* Also attacks that stay on the field for a while; the screen draws them from the attack's `geometry`:
      `beam` (Idea's laser): x/z = where the beam ends (its range or the first obstacle), rot = its direction,
-     and it starts at the owner. `spin` (Air's tornado) and `cone` (Gopher's slash): x/z = the owner's centre,
+     and it starts at the owner. `spin` (Air's tornado) and `cone` (Grip's slam): x/z = the owner's centre,
      rot = the aim direction. */
   pickups: { id, type: PickupId, x, z }[];
   traps: { id, type: TrapType, x, z, ownerId }[];
-  summons?: { id, x, z, rot, hp, maxHp, ownerId }[];   // creatures a player summoned (Py's snakes): own HP, fight
-                                                       // for `ownerId`. Absent while there are none
-  enemies?: { id, x, z, rot, hp, maxHp }[];   // Bug Swarm only: server-driven bugs, absent in other modes
+  enemies?: { id, x, z, rot, hp, maxHp,       // Bug Swarm only: server-driven bugs, absent in other modes
+               kind?: 'tick'|'mosquito'|'titan' /* which bug; absent = a plain one (practice dummy) */,
+               act?: 'windup'|'charge'|'attack' /* present only while it does it: `windup` = about to charge
+                        (titan) or spit (mosquito), `charge` = a titan's dash, `attack` = it just bit or spat */ }[];
   drops?: { id, type: DropType, x, z, ownerId? }[];   // Bug Swarm only. An item flies to `ownerId` (only they
                                                       // get it); a `heal_orb` has no owner, anyone can take it
 };

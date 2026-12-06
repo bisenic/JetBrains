@@ -9,7 +9,7 @@ data/runtime/
 .env
 *.tsbuildinfo
 # Android app (T16): build outputs, the APK and signing secrets are never committed
-apps/controller/android/syntax-brawl.apk
+apps/controller/android/jetpit.apk
 apps/controller/android/keystore.properties
 *.apk
 *.aab

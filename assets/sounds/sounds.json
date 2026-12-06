@@ -1,18 +1,15 @@
 {
-  "_doc": "Big screen sounds (apps/screen/scripts/sound_layer.gd). Each event plays one random clip of `clips` (assets/sounds/<clip>.ogg) at `db` (+ masterDb), pitch random in `pitch`, at most `voices` at once and not again within `cooldownMs`. `fire.<shape>` = a fighter used that attack (its ammo went down), `load` = a drawing was loaded, `load.<character>` overrides it. `hit.bug` = a Bug Swarm bug took damage (else `hit`). `shotLoops.<shape>` = a looping clip that flies with each shot of that shape and fades out when it is gone; `speedPitch`/`topSpeedMps` bend its pitch with the shot speed, `wobble` drifts it, `turnEvent` plays when the shot turns around. `spareClips` = on disk (built by make-sounds.py) but not played right now. Attack sounds may go up to +3 dB. Loops: `db` is the level with one mover, each doubling of movers adds `perDoublingDb`, up to `maxDb`. Clips are built by scripts/make-sounds.py; sources in CREDITS.md.",
+  "_doc": "Big screen sounds (apps/screen/scripts/sound_layer.gd). Each event plays one random clip of `clips` (assets/sounds/<clip>.ogg) at `db` (+ masterDb), pitch random in `pitch`, at most `voices` at once and not again within `cooldownMs`. `fire.<shape>` = a fighter used that attack (its ammo went down), `load` = a drawing was loaded, `load.<character>` overrides it. `hit.bug` = a Bug Swarm bug took damage (else `hit`). `shotLoops.<shape>` = a looping clip that flies with each shot of that shape and fades out when it is gone; `speedPitch`/`topSpeedMps` bend its pitch with the shot speed, `wobble` drifts it, `turnEvent` plays when the shot turns around. `spareClips` = on disk (built by make-sounds.py) but not played right now. Attack sounds may go up to +3 dB. Loops: `db` is the level with one mover, each doubling of movers adds `perDoublingDb`, up to `maxDb`. Clips are built by scripts/make-sounds.py; sources in CREDITS.md. `music`: the tracks in `dir` (.ogg) play one after another in random order (never the same one twice in a row) with `gapS` [min, max] seconds of silence between them, at `lobbyDb` everywhere except in a round, where they drop to `gameDb`; the level glides over `fadeS`.",
   "masterDb": 0,
-  "spareClips": ["tornado", "laser_beam_1", "laser_beam_2", "laser_beam_3"],
+  "music": { "dir": "assets/music", "tracks": ["track_1", "track_2", "track_3"], "lobbyDb": -12, "gameDb": -22, "fadeS": 1.2, "gapS": [2, 5] },
+  "spareClips": ["tornado", "laser_beam_1", "laser_beam_2", "laser_beam_3", "slash_1", "slash_2", "critter_voice", "snake_hiss_long", "trap_hiss", "snake_hiss", "snake_hiss_loop"],
   "events": {
     "fire.lambda": { "clips": ["swish_light_1", "swish_light_2"], "db": 0.5, "pitch": [0.9, 1.1], "cooldownMs": 60 },
     "fire.safe_call": { "clips": ["swish_light_1", "swish_light_2"], "db": 0.5, "pitch": [1.05, 1.2], "cooldownMs": 60 },
-    "fire.chan": { "clips": ["slash_1", "slash_2"], "db": -0.5, "pitch": [0.9, 1.1], "cooldownMs": 60 },
-    "fire.go": { "clips": ["critter_voice"], "db": -3.5, "pitch": [0.95, 1.35], "cooldownMs": 90, "voices": 3 },
     "fire.amp": { "clips": ["swish_heavy_1", "swish_heavy_2"], "db": -1.5, "pitch": [0.75, 0.9], "cooldownMs": 60 },
     "fire.try": { "clips": ["shield_up"], "db": -2.5, "pitch": [0.95, 1.05], "cooldownMs": 150 },
     "fire.shr": { "clips": ["swish_light_1", "swish_light_2"], "db": -3.5, "pitch": [1.2, 1.4], "cooldownMs": 50 },
     "fire.ushr": { "clips": ["swish_heavy_1", "swish_heavy_2"], "db": -2.5, "pitch": [1.1, 1.25], "cooldownMs": 50 },
-    "fire.tilde": { "clips": ["snake_hiss_long"], "db": 1.5, "pitch": [0.92, 1.08], "cooldownMs": 80, "voices": 3 },
-    "fire.at": { "clips": ["trap_hiss", "snake_hiss"], "db": -1.5, "pitch": [0.85, 1.0], "cooldownMs": 150 },
     "fire.braces": { "clips": ["ice_1", "ice_2"], "db": -3.5, "pitch": [1.0, 1.25], "cooldownMs": 45, "voices": 4 },
     "fire.dollar": { "clips": ["ice_1", "ice_2"], "db": -2.5, "pitch": [0.8, 0.95], "cooldownMs": 45, "voices": 4 },
     "fire.sigma": { "clips": ["shotgun_1", "shotgun_2"], "db": -1.5, "pitch": [0.6, 0.7], "cooldownMs": 120 },
@@ -50,8 +47,7 @@
   "shotLoops": {
     "lambda": { "clip": "boomerang_whirr_loop", "db": -3.5, "pitch": [0.95, 1.05], "max": 4, "speedPitch": [0.7, 1.15], "topSpeedMps": 30, "wobble": 0.04, "turnEvent": "boomerang.turn" },
     "safe_call": { "clip": "boomerang_whirr_loop", "db": -3.5, "pitch": [1.08, 1.18], "max": 4, "speedPitch": [0.7, 1.15], "topSpeedMps": 30, "wobble": 0.04, "turnEvent": "boomerang.turn" },
-    "bang": { "clip": "laser_heat_ray_loop", "db": -3, "pitch": [0.97, 1.03], "max": 4 },
-    "tilde": { "clip": "snake_hiss_loop", "db": -2.5, "pitch": [0.92, 1.08], "max": 3, "wobble": 0.05 }
+    "bang": { "clip": "laser_heat_ray_loop", "db": -3, "pitch": [0.97, 1.03], "max": 4 }
   },
   "movement": { "walkMinMps": 0.5, "runMinMps": 2.6, "fadeS": 0.25 }
 }

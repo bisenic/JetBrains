@@ -1,5 +1,5 @@
 extends Node3D
-## Gopher's slash (`<-`, geometry `cone`): a stylized sword-slash crescent (`shaders/slash.gdshader`) sweeps
+## The swing of a `cone` attack that has no view of its own: a stylized sword-slash crescent (`shaders/slash.gdshader`) sweeps
 ## across the real cone (`rangeM`, `coneDeg`) in front of the fighter, tearing up clumps of grass and dirt that fly
 ## out and fall, and leaving a scuffed patch of earth over the cone's real reach.
 ## The server already dealt the damage when it fired; this lives as long as the server keeps the swing.

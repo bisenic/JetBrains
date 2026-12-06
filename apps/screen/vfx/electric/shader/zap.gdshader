@@ -29,7 +29,7 @@ float sample_noise(vec2 uv) {
 }
 
 void vertex(){
-	// Syntax Brawl: along the bolt itself, not world height, so a bolt lying between two fighters still zigzags.
+	// JetPit: along the bolt itself, not world height, so a bolt lying between two fighters still zigzags.
 	float y = VERTEX.y;
 	
 	float motion = TIME * 0.1;
@@ -44,7 +44,7 @@ void vertex(){
 	vec2 offset = vec2(wave1 + wave2, wave3 + wave4);
 	
 	float mask = pow(1.0 - (UV.y * 2.0), 0.5);
-	// Syntax Brawl: an arc between two bodies is held at both ends.
+	// JetPit: an arc between two bodies is held at both ends.
 	mask = mix(mask, sqrt(max(sin(PI * UV.y * 2.0), 0.0)), both_ends);
 	
 	VERTEX.xz += offset * amplitude * mask * (1.0 + (1.0 - COLOR.a));

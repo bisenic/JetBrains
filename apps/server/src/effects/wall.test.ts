@@ -65,7 +65,7 @@ describe('effect: wall (Grip ∅)', () => {
 
   it('Leo >>> into the wall stuns (it counts as a wall for the knockback)', () => {
     const { world, fx } = raise();
-    const target = place(world, 'target', 'py', -3.5);
+    const target = place(world, 'target', 'idea', -3.5);
     place(world, 'leo', 'leo', -1, LANE_Z, Math.PI);
     world.load('leo', GLYPH, 'ushr', 80, false);
     world.fireDown('leo');

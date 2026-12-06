@@ -471,7 +471,7 @@ function nameScreenExtra(): HTMLElement | undefined {
   if (/Android/i.test(ua)) {
     const link = h('a', 'link-btn', 'Get the Android app') as HTMLAnchorElement;
     link.href = '/app.apk';
-    link.setAttribute('download', 'syntax-brawl.apk');
+    link.setAttribute('download', 'jetpit.apk');
     return link;
   }
   const iOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

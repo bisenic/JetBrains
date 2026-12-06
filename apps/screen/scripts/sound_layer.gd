@@ -7,6 +7,7 @@ extends Node3D
 ##     dead -> alive = respawn, a new rocket, a new pick-up on the field; and how many fighters walk / run and
 ##     how many bugs crawl, for three footstep loops.
 ##   - phases: round start and round end.
+##   - music: the tracks of `music` in sounds.json, one after another; moderate in the lobby, quieter in a round.
 ## Which clip plays for what, and how loud: assets/sounds/sounds.json. Clips are .ogg files in assets/sounds,
 ## loaded at runtime (no Godot import step), like the terrain models. Missing files are skipped with a warning.
 ## M toggles mute. `--mute` on the command line starts muted.
@@ -44,6 +45,15 @@ var _shot_loops_cfg: Dictionary = {} ## shape -> {clip, db, pitch, max}: a sound
 var _shot_loops: Dictionary = {}     ## projectile id -> AudioStreamPlayer3D (fading out once the shot is gone)
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
+# Music: one player, tracks in random order, the level follows the phase.
+var _music_cfg: Dictionary = {}
+var _music_tracks: Array[AudioStream] = []
+var _music: AudioStreamPlayer
+var _music_last: int = -1
+var _music_wait: float = 0.0        ## seconds of silence left before the next track
+var _music_in_round: bool = false
+var _music_gain: float = 0.0        ## current linear level (glides to the phase's level)
+
 # Previous snapshot, for the diffs.
 var _prev_t: float = -1.0
 var _prev_players: Dictionary = {}   ## id -> {x, z, state, ammo, character}
@@ -79,6 +89,10 @@ func _ready() -> void:
 		add_child(lp)
 		_loops[loop_name] = lp
 		_loop_target[loop_name] = 0.0
+	if not _music_tracks.is_empty():
+		_music = AudioStreamPlayer.new()
+		_music.volume_db = SILENT_DB
+		add_child(_music)
 
 
 func _exit_tree() -> void:
@@ -100,6 +114,7 @@ func has_event(event_name: String) -> bool:
 
 func on_phase(d: Dictionary) -> void:
 	var phase: String = str(d.get("phase", ""))
+	_music_in_round = phase == Protocol.PHASE_PLAYING
 	if phase == Protocol.PHASE_PLAYING:
 		play("round_start")
 	elif phase == Protocol.PHASE_RESULTS:
@@ -254,6 +269,46 @@ func _process(delta: float) -> void:
 		if not lp.playing:
 			lp.play(_rng.randf() * lp.stream.get_length())  # start anywhere, so it never sounds the same
 	_fade_shot_loops(delta)
+	_tick_music(delta)
+
+
+# --- music -----------------------------------------------------------------------------------------
+
+## Which track plays now ("" = none), for tests and `--verbose`.
+func music_track() -> String:
+	if _music == null or not _music.playing or _music.stream == null:
+		return ""
+	var at: int = _music_tracks.find(_music.stream)
+	return str(_list(_music_cfg.get("tracks", []))[at]) if at >= 0 else ""
+
+
+## The music level right now, in dB (SILENT_DB while muted or between tracks).
+func music_db() -> float:
+	return _music.volume_db if _music != null and _music.playing else SILENT_DB
+
+
+func _tick_music(delta: float) -> void:
+	if _music == null:
+		return
+	var want_db: float = float(_music_cfg.get("gameDb", -22.0)) if _music_in_round else float(_music_cfg.get("lobbyDb", -12.0))
+	var want: float = 0.0 if muted else db_to_linear(want_db + _master_db)
+	var k: float = 1.0 - exp(-delta / maxf(float(_music_cfg.get("fadeS", 1.2)), 0.01))
+	_music_gain = lerpf(_music_gain, want, k)
+	_music.volume_db = linear_to_db(maxf(_music_gain, 0.0001))
+	if _music.playing:
+		return
+	# Between two tracks: a short silence, then another one (never the same twice in a row).
+	_music_wait -= delta
+	if _music_wait > 0.0:
+		return
+	var pick: int = _rng.randi_range(0, _music_tracks.size() - 1)
+	if _music_tracks.size() > 1 and pick == _music_last:
+		pick = (pick + 1 + _rng.randi_range(0, _music_tracks.size() - 2)) % _music_tracks.size()
+	_music_last = pick
+	_music.stream = _music_tracks[pick]
+	_music.play()
+	var gap: Array = _list(_music_cfg.get("gapS", [2.0, 5.0]))
+	_music_wait = _rng.randf_range(float(gap[0]), float(gap[1])) if gap.size() >= 2 else 3.0
 
 
 # --- playing ---------------------------------------------------------------------------------------
@@ -331,7 +386,7 @@ func _crowd_gain(loop_name: String, count: int) -> float:
 	return db_to_linear(minf(db, float(cfg.get("maxDb", -6.0))) + _master_db)
 
 
-## A boomerang whirrs and a snake hisses for as long as it flies: one looping voice per shot that follows it,
+## A boomerang whirrs for as long as it flies: one looping voice per shot that follows it,
 ## fades in at the throw and out when the shot is gone (`shotLoops` in sounds.json, by shape).
 ## `speedPitch` [slow, fast] (up to `topSpeedMps`): the pitch follows the shot's speed, so a boomerang's whirr
 ## sinks as it brakes and rises again on the way home; `wobble` adds a slow drift on top. `turnEvent` plays once
@@ -451,6 +506,14 @@ func _load_manifest() -> void:
 			_streams[clip] = stream
 		else:
 			push_warning("[Sound] missing clip %s.ogg" % clip)
+	_music_cfg = manifest.get("music", {}) if manifest.get("music") is Dictionary else {}
+	var music_dir: String = root.path_join(str(_music_cfg.get("dir", "assets/music")))
+	for track: Variant in _list(_music_cfg.get("tracks", [])):
+		var song: AudioStream = _load_clip(music_dir.path_join(str(track) + ".ogg"), false)
+		if song != null:
+			_music_tracks.append(song)
+		else:
+			push_warning("[Sound] missing music track %s.ogg" % str(track))
 
 
 static func _load_clip(path: String, loop: bool) -> AudioStream:

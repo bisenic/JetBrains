@@ -1,6 +1,6 @@
 class_name WorldView
 extends Node3D
-## Renders the snapshot stream: fighters, projectiles, pickups, traps, summoned creatures and server-driven
+## Renders the snapshot stream: fighters, projectiles, pickups, traps and server-driven
 ## enemies (Bug Swarm).
 ## Snapshots are buffered and rendered INTERP_DELAY_MS behind the estimated server clock, interpolating
 ## between the two snapshots around that time. Nothing here decides anything about the game: positions,
@@ -21,7 +21,7 @@ const MAX_GLYPHS: int = 400
 const AIM_FOLLOW_HZ: float = 30.0
 
 ## Attacks that stay on the field instead of flying (they come in `snapshot.projectiles` too): Idea's laser,
-## Air's tornado, Gopher's slash and Grip's ground slam. Drawn from the attack's geometry, not as a flying glyph.
+## Air's tornado, a cone attack's swing and Grip's ground slam. Drawn from the attack's geometry, not as a flying glyph.
 const LaserView: GDScript = preload("res://scripts/laser_view.gd")
 const TornadoView: GDScript = preload("res://scripts/tornado_view.gd")
 const SlashView: GDScript = preload("res://scripts/slash_view.gd")
@@ -32,9 +32,8 @@ const EFFECT_QUAKE: String = "quake"
 const EFFECT_CHAIN: String = "chain"
 ## The `fx: stun` text the server sends for a knock-up; `value` = how long, in ms.
 const KNOCK_UP_TEXT: String = "Knock-up!"
-## Flying shots as real objects (wood, stone, ice, a snake...) instead of the neon drawing.
+## Flying shots as real objects (wood, stone, ice...) instead of the neon drawing.
 const NatureShot = preload("res://scripts/nature_shot.gd")
-const SummonView = preload("res://scripts/summon_view.gd")
 
 var camera_basis: Basis = Basis.IDENTITY
 ## PlayerId -> display name (from `lobby`).
@@ -57,7 +56,9 @@ var _projectiles: Dictionary = {}   ## projectile id -> Node3D
 var _pickups: Dictionary = {}       ## pickup id -> Node3D
 var _traps: Dictionary = {}         ## trap id -> Node3D
 var _enemies: Dictionary = {}       ## enemy id -> EnemyView
-var _summons: Dictionary = {}       ## summon id -> SummonView (Py's snakes)
+## Bugs that were squashed: they crumble on their own and are not drawn from the snapshots any more. An id
+## leaves this list once the snapshots have dropped it too (a practice dummy comes back under the same id).
+var _squashed: Dictionary = {}      ## enemy id -> true
 var _drops: Dictionary = {}         ## drop id -> Node3D (Bug Swarm items and healing orbs)
 var _aim_shown: Dictionary = {}     ## PlayerId -> smoothed aim angle on screen (absent = not aiming)
 
@@ -97,7 +98,6 @@ func on_snapshot(d: Dictionary) -> void:
 		"pickups": _index(d.get("pickups", [])),
 		"traps": _index(d.get("traps", [])),
 		"enemies": _index(d.get("enemies", [])),
-		"summons": _index(d.get("summons", [])),
 		"drops": _index(d.get("drops", [])),
 	})
 	has_enemies = d.has("enemies")
@@ -108,8 +108,12 @@ func on_snapshot(d: Dictionary) -> void:
 		_buffer.pop_front()
 
 
-## A knock-up (Grip's slam) throws the fighter or bug into the air for as long as the server says.
+## A knock-up (Grip's slam) throws the fighter or bug into the air for as long as the server says. A KO of a bug
+## starts its death right away (the snapshots would only drop it a moment later).
 func on_fx(d: Dictionary) -> void:
+	if str(d.get("type", "")) == Protocol.FX_KO:
+		_squash(str(d.get("playerId", "")))
+		return
 	if str(d.get("type", "")) != Protocol.FX_STUN or str(d.get("text", "")) != KNOCK_UP_TEXT or d.get("value") == null:
 		return
 	var id: String = str(d.get("playerId", ""))
@@ -159,10 +163,14 @@ func clear_round() -> void:
 	has_enemies = false
 	_glyphs.clear()
 	_glyph_order.clear()
-	for dict: Dictionary in [_players, _projectiles, _pickups, _traps, _enemies, _summons, _drops]:
+	for dict: Dictionary in [_players, _projectiles, _pickups, _traps, _enemies, _drops]:
 		for node: Variant in dict.values():
 			(node as Node).queue_free()
 		dict.clear()
+	_squashed.clear()
+	for child: Node in get_children():
+		if child is EnemyView or child is SpitView:
+			child.queue_free()   # a bug still crumbling, a spit still splashing
 
 
 func has_snapshot() -> bool:
@@ -181,14 +189,17 @@ func is_player(id: String) -> bool:
 	return names.has(id) or _players.has(id) or last_players.has(id)
 
 
+## A fighter's view, or null when that id is not a fighter on the field.
+func fighter_view(id: String) -> CharacterView:
+	return _players.get(id)
+
+
 ## Where a fighter or a bug stands on screen right now, or null when it is not on the field.
 func body_position(id: String) -> Variant:
 	if _players.has(id):
 		return (_players[id] as Node3D).position
 	if _enemies.has(id):
 		return (_enemies[id] as Node3D).position
-	if _summons.has(id):
-		return (_summons[id] as Node3D).position
 	return null
 
 
@@ -239,8 +250,7 @@ func _process(delta: float) -> void:
 	_render_projectiles(s0["projectiles"], s1["projectiles"], alpha, delta)
 	_render_static(_pickups, s0["pickups"], _make_pickup)
 	_render_static(_traps, s0["traps"], _make_trap)
-	_render_enemies(s0["enemies"], s1["enemies"], alpha)
-	_render_summons(s0["summons"], s1["summons"], alpha, delta)
+	_render_enemies(s0["enemies"], s1["enemies"], alpha, delta)
 	_render_drops(s0["drops"], s1["drops"], alpha)
 
 
@@ -306,53 +316,41 @@ func _render_players(p0s: Dictionary, p1s: Dictionary, newest: Dictionary, alpha
 		view.update_aim(has_aim and str(a.get("state", "")) != Protocol.STATE_DEAD, aim_angle, aim_shape, delta)
 
 
-## Bug Swarm bugs: interpolated exactly like the fighters, removed when they leave the snapshot.
-func _render_enemies(e0s: Dictionary, e1s: Dictionary, alpha: float) -> void:
+## A bug is gone: it crumbles to dust where it stands and removes itself when that is over.
+func _squash(id: String) -> void:
+	var view: EnemyView = _enemies.get(id)
+	if view == null:
+		return
+	_enemies.erase(id)
+	_squashed[id] = true
+	view.die()
+
+
+## Bug Swarm bugs: interpolated exactly like the fighters. One that leaves the snapshot was squashed.
+func _render_enemies(e0s: Dictionary, e1s: Dictionary, alpha: float, delta: float) -> void:
 	for id: String in _enemies.keys():
 		if not e0s.has(id):
-			(_enemies[id] as Node).queue_free()
-			_enemies.erase(id)
+			_squash(id)
+	for id: String in _squashed.keys():
+		if not e0s.has(id):
+			_squashed.erase(id)
 	for id: String in e0s:
+		if _squashed.has(id):
+			continue
 		var a: Dictionary = e0s[id]
 		var b: Dictionary = e1s.get(id, a)
 		var view: EnemyView = _enemies.get(id)
 		if view == null:
 			view = EnemyView.new()
 			add_child(view)
-			view.setup(id, camera_basis)
+			view.setup(id, str(a.get("kind", "")) if a.get("kind") != null else "", camera_basis)
 			_enemies[id] = view
 		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), 0.0, float(a.get("z", 0.0)))
 		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), 0.0, float(b.get("z", 0.0)))
 		var pos: Vector3 = pa.lerp(pb, alpha) if pa.distance_to(pb) < TELEPORT_M else (pa if alpha < 0.5 else pb)
 		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
 		var hp: float = lerpf(float(a.get("hp", 0.0)), float(b.get("hp", 0.0)), alpha)
-		view.apply(pos, rot, hp, float(a.get("maxHp", 1.0)))
-
-
-## Summoned creatures (Py's snakes): interpolated like the bugs, removed when they leave the snapshot.
-func _render_summons(s0s: Dictionary, s1s: Dictionary, alpha: float, delta: float) -> void:
-	for id: String in _summons.keys():
-		if not s0s.has(id):
-			(_summons[id] as Node).queue_free()
-			_summons.erase(id)
-	for id: String in s0s:
-		var a: Dictionary = s0s[id]
-		var b: Dictionary = s1s.get(id, a)
-		var view: Node3D = _summons.get(id)
-		if view == null:
-			var owner_view: CharacterView = _players.get(str(a.get("ownerId", "")))
-			view = SummonView.new()
-			add_child(view)
-			view.call("setup", id, owner_view.color if owner_view != null else Color.WHITE, camera_basis)
-			_summons[id] = view
-			if owner_view != null:
-				owner_view.play_cast()
-		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), 0.0, float(a.get("z", 0.0)))
-		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), 0.0, float(b.get("z", 0.0)))
-		var pos: Vector3 = pa.lerp(pb, alpha) if pa.distance_to(pb) < TELEPORT_M else (pa if alpha < 0.5 else pb)
-		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
-		var hp: float = lerpf(float(a.get("hp", 0.0)), float(b.get("hp", 0.0)), alpha)
-		view.call("apply", pos, rot, hp, float(a.get("maxHp", 1.0)), delta)
+		view.apply(pos, rot, hp, float(a.get("maxHp", 1.0)), str(a.get("act", "")) if a.get("act") != null else "", delta)
 
 
 func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: float) -> void:
@@ -467,7 +465,14 @@ func _make_projectile(p: Dictionary) -> Node3D:
 	var shooter: CharacterView = _players.get(str(p.get("ownerId", "")))
 	if shooter != null and str(p.get("kind", "")) != Protocol.PROJECTILE_ROCKET:
 		shooter.play_cast()
-	if NatureShot.has_model(shape):
+	# `kind` comes first: a spit or an item's shot carries a `shape` it does not use (see PROTOCOL.md).
+	if str(p.get("kind", "")) == Protocol.PROJECTILE_SPIT:
+		# A mosquito's spit: it animates itself and splashes when the server drops it (`release`).
+		var spit: SpitView = SpitView.new()
+		spit.setup()
+		spit.set_meta("nature", true)
+		return spit
+	if NatureShot.has_model(shape) and str(p.get("kind", "")) == "":
 		var owner_view: CharacterView = _players.get(str(p.get("ownerId", "")))
 		var shot: Node3D = NatureShot.new()
 		shot.call("setup", shape, owner_view.color if owner_view != null else Color.WHITE)
@@ -614,7 +619,7 @@ func _make_pickup(it: Dictionary) -> Node3D:
 	return root
 
 
-## Traps in the nature style: Grip's wall is a stack of logs, Py's trap is a coiled snake. A thin band in the
+## Things placed on the ground, in the nature style: Grip's wall is a stack of logs. A thin band in the
 ## owner's colour says whose it is. Lit by the sun, casting shadows.
 func _make_trap(it: Dictionary) -> Node3D:
 	var root: Node3D = Node3D.new()
@@ -654,44 +659,6 @@ func _make_trap(it: Dictionary) -> Node3D:
 		band.material_override = _shaded(c, 0.7)
 		band.position.y = 0.58
 		root.add_child(band)
-	else:
-		var skin: StandardMaterial3D = _shaded(Color("#4f7d2b"), 0.6)
-		var coil: MeshInstance3D = MeshInstance3D.new()
-		var torus: TorusMesh = TorusMesh.new()
-		torus.inner_radius = 0.42
-		torus.outer_radius = 0.62
-		coil.mesh = torus
-		coil.material_override = skin
-		coil.scale = Vector3(1.0, 0.8, 1.0)
-		coil.position.y = 0.08
-		coil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(coil)
-		var inner: MeshInstance3D = MeshInstance3D.new()
-		var inner_torus: TorusMesh = TorusMesh.new()
-		inner_torus.inner_radius = 0.18
-		inner_torus.outer_radius = 0.36
-		inner.mesh = inner_torus
-		inner.material_override = _shaded(Color("#5c8e33"), 0.6)
-		inner.position.y = 0.2
-		inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(inner)
-		var head: MeshInstance3D = MeshInstance3D.new()
-		var sphere: SphereMesh = SphereMesh.new()
-		sphere.radius = 0.12
-		sphere.height = 0.2
-		head.mesh = sphere
-		head.material_override = skin
-		head.position = Vector3(0.0, 0.36, 0.0)
-		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(head)
-		var collar: MeshInstance3D = MeshInstance3D.new()
-		var collar_mesh: TorusMesh = TorusMesh.new()
-		collar_mesh.inner_radius = 0.1
-		collar_mesh.outer_radius = 0.14
-		collar.mesh = collar_mesh
-		collar.material_override = _shaded(c, 0.7)
-		collar.position.y = 0.28
-		root.add_child(collar)
 	return root
 
 

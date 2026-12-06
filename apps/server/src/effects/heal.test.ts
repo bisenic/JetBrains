@@ -29,7 +29,7 @@ describe('effect: heal (Idea ✓)', () => {
     const idea = place(world, 'idea', 'idea', 0);
     const near = place(world, 'near', 'kodee', teamRadiusM! - 0.5);
     const away = place(world, 'away', 'leo', teamRadiusM! + 2);
-    const foe = place(world, 'foe', 'py', -1);
+    const foe = place(world, 'foe', 'idea', -1);
     idea.team = near.team = away.team = 0;
     foe.team = 1;
     for (const f of [idea, near, away, foe]) f.hp = 40;

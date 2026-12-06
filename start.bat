@@ -1,5 +1,5 @@
 @echo off
-rem Syntax Brawl: one-click start for booth staff (Windows).
+rem JetPit: one-click start for booth staff (Windows).
 rem Installs dependencies if needed, builds, then opens the big screen. The screen starts the game server
 rem itself and stops it when you close the game. Extra arguments go to the screen, e.g.  start.bat --windowed
 setlocal
@@ -37,8 +37,8 @@ if not exist "tools\cloudflared.exe" (
 )
 
 rem The exported screen if there is one, else Godot itself on the project.
-if exist "dist\screen\SyntaxBrawl.exe" (
-  start "" "dist\screen\SyntaxBrawl.exe" -- %*
+if exist "dist\screen\JetPit.exe" (
+  start "" "dist\screen\JetPit.exe" -- %*
   goto done
 )
 set "GODOT=%GODOT_BIN%"
@@ -50,7 +50,7 @@ if not defined GODOT (
   goto fail
 )
 rem cmd /c with doubled outer quotes: the only quoting that survives a Godot that is a .cmd and a path with spaces.
-start "Syntax Brawl" /min cmd /c ""%GODOT%" --path "%~dp0apps\screen" -- %*"
+start "JetPit" /min cmd /c ""%GODOT%" --path "%~dp0apps\screen" -- %*"
 
 :done
 echo.

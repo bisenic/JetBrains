@@ -18,6 +18,7 @@ import type {
 import { HEAL_ORB, channelMs, fanAngles, reachOf } from '@sb/shared';
 import { buildEffects } from '../effects';
 import { NO_ITEMS, itemStats, orbHeal, rollItem, rollKillsToItem } from './items';
+import { steerNpc } from './npc';
 import {
   angleTo,
   clamp,
@@ -40,9 +41,10 @@ import type {
   FireInfo,
   FireState,
   LoadedEntry,
-  NewSummon,
   NewTrap,
+  NpcSpec,
   Projectile,
+  SpitSpec,
   Trap,
   Volley,
   Zone,
@@ -75,10 +77,8 @@ export interface NewFighter {
   scale?: number;
   /** Overrides `character.hp`. */
   maxHp?: number;
-  /** A server-driven enemy: bites on contact, never respawns, is not a player. */
-  npc?: { contactDmg: number; hitMs: number };
-  /** A summoned creature (needs `npc`): where it appears, whom it fights for and until when. */
-  summon?: { ownerId: string; until: number; x: number; z: number; rot: number };
+  /** A server-driven enemy: never respawns, is not a player. How it fights is in `npc.ts`. */
+  npc?: NpcSpec;
 }
 
 /** A shove is applied in steps this long so it cannot jump through an obstacle. */
@@ -86,7 +86,7 @@ const PUSH_STEP_M = 0.25;
 /** Float slack when comparing travelled distance with the range. */
 const RANGE_EPSILON_M = 1e-9;
 const SPAWN_RING = 0.65;
-/** How long the screen shows an instant cone (Gopher's slash, Grip's slam). Picture only: the damage was dealt on fire. */
+/** How long the screen shows an instant cone (Grip's slam). Picture only: the damage was dealt on fire. */
 const CONE_FX_MS = 250;
 /** A laser is traced in steps this long to find the first obstacle that stops it. */
 const BEAM_STEP_M = 0.05;
@@ -113,7 +113,7 @@ const idleFire = (): FireState => ({
 export class World implements EffectContext {
   readonly fighters = new Map<string, Fighter>();
   readonly projectiles: Projectile[] = [];
-  /** Py's snake traps and Grip's walls. */
+  /** Things placed on the ground: Grip's walls. */
   readonly traps: Trap[] = [];
   /** Bug Swarm: items flying to their owners and healing orbs on the ground. */
   readonly drops: Drop[] = [];
@@ -137,7 +137,6 @@ export class World implements EffectContext {
   private nextTrap = 1;
   private nextDrop = 1;
   private nextZone = 1;
-  private nextSummon = 1;
 
   constructor(options: WorldOptions) {
     this.data = options.data;
@@ -153,7 +152,7 @@ export class World implements EffectContext {
 
   // --- roster ---------------------------------------------------------------
 
-  addFighter({ id, name, color, character, team = null, scale = 1, maxHp = character.hp, npc, summon }: NewFighter): Fighter {
+  addFighter({ id, name, color, character, team = null, scale = 1, maxHp = character.hp, npc }: NewFighter): Fighter {
     const fighter: Fighter = {
       id,
       name,
@@ -190,8 +189,7 @@ export class World implements EffectContext {
       bestScore: 0,
       team,
       scale,
-      npc: npc ? { ...npc, nextHitAt: 0 } : null,
-      summon: summon ? { ownerId: summon.ownerId, until: summon.until } : null,
+      npc: npc ? { ...npc, nextHitAt: 0, act: null, face: null, strafe: this.rng() < 0.5 ? -1 : 1 } : null,
       items: new Map(),
       stats: NO_ITEMS,
       baseMaxHp: maxHp,
@@ -202,23 +200,13 @@ export class World implements EffectContext {
       nextRocketAt: 0,
     };
     this.fighters.set(id, fighter);
-    if (summon) {
-      fighter.x = summon.x;
-      fighter.z = summon.z;
-      fighter.rot = summon.rot;
-      this.resolve(fighter);
-    } else {
-      this.spawn(fighter);
-    }
+    this.spawn(fighter);
     return fighter;
   }
 
   removeFighter(id: string): void {
     this.fighters.delete(id);
-    for (const fighter of this.fighters.values()) if (fighter.summon?.ownerId === id) this.fighters.delete(fighter.id);
-    for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
-      if (this.projectiles[i]?.ownerId === id) this.projectiles.splice(i, 1);
-    }
+    this.dropProjectilesOf(id);
     for (let i = this.traps.length - 1; i >= 0; i -= 1) {
       if (this.traps[i]?.ownerId === id) this.traps.splice(i, 1);
     }
@@ -236,13 +224,10 @@ export class World implements EffectContext {
 
   /** Everyone alive the owner can hurt: all others in a free for all, the other team in team modes. */
   enemiesOf(ownerId: string): Fighter[] {
-    const self = this.fighters.get(ownerId);
-    const team = self?.team ?? null;
-    // A summoned creature is on its owner's side: neither hurts the other, nor the owner's other creatures.
-    const side = self?.summon?.ownerId ?? ownerId;
+    const team = this.fighters.get(ownerId)?.team ?? null;
     const out: Fighter[] = [];
     for (const fighter of this.fighters.values()) {
-      if (!fighter.alive || (fighter.summon?.ownerId ?? fighter.id) === side) continue;
+      if (!fighter.alive || fighter.id === ownerId) continue;
       if (team !== null && fighter.team === team) continue; // friendly fire is off
       out.push(fighter);
     }
@@ -255,19 +240,14 @@ export class World implements EffectContext {
     return [...this.fighters.values()].filter((f) => f.id !== ownerId && f.alive && f.team === team);
   }
 
-  /** The people in the round (no server-driven enemies, no summoned creatures). */
+  /** The people in the round (no server-driven enemies). */
   players(): Fighter[] {
     return [...this.fighters.values()].filter((fighter) => !fighter.npc);
   }
 
-  /** Server-driven enemies (bugs, dummies). Not the creatures a player summoned. */
+  /** Server-driven enemies (bugs, dummies). */
   npcs(): Fighter[] {
-    return [...this.fighters.values()].filter((fighter) => fighter.npc && !fighter.summon);
-  }
-
-  /** Summoned creatures, oldest first. With `ownerId`: only that player's. */
-  summons(ownerId?: string): Fighter[] {
-    return [...this.fighters.values()].filter((f) => f.summon && (ownerId === undefined || f.summon.ownerId === ownerId));
+    return [...this.fighters.values()].filter((fighter) => fighter.npc);
   }
 
   radiusOf(fighter: Fighter): number {
@@ -388,19 +368,18 @@ export class World implements EffectContext {
     const dtS = dtMs / 1000;
     for (const fighter of this.fighters.values()) {
       if (!fighter.alive) {
-        if (fighter.npc) this.fighters.delete(fighter.id); // a squashed bug is gone for good
-        else if (this.now >= fighter.respawnAt) this.spawn(fighter);
-        continue;
-      }
-      if (fighter.summon && (this.now >= fighter.summon.until || !this.fighters.get(fighter.summon.ownerId)?.alive)) {
-        this.fighters.delete(fighter.id); // its time is up, or its owner was knocked out
+        if (fighter.npc) {
+          this.fighters.delete(fighter.id); // a squashed bug is gone for good
+          this.dropProjectilesOf(fighter.id); // and its spit with it
+        } else if (this.now >= fighter.respawnAt) this.spawn(fighter);
         continue;
       }
       this.tickPoison(fighter);
       if (!fighter.alive) continue;
-      if (fighter.npc) this.steerNpc(fighter);
+      if (fighter.npc) steerNpc(this, fighter, dtS);
       else this.tickItems(fighter);
       this.move(fighter, dtS);
+      if (fighter.npc && fighter.npc.face !== null) fighter.rot = fighter.npc.face;
       this.autoFire(fighter, dtS);
     }
     this.stepDrops(dtS);
@@ -409,35 +388,47 @@ export class World implements EffectContext {
     this.stepProjectiles(dtS);
   }
 
-  /** A bug walks straight at the nearest enemy and bites when it touches. No pathfinding: obstacles just slide it. */
-  private steerNpc(fighter: Fighter): void {
-    const npc = fighter.npc;
-    if (!npc) return;
-    let target: Fighter | undefined;
-    let nearest = Infinity;
-    for (const enemy of this.enemiesOf(fighter.id)) {
-      const distance = Math.hypot(enemy.x - fighter.x, enemy.z - fighter.z);
-      if (distance < nearest) {
-        nearest = distance;
-        target = enemy;
-      }
+  /** One roll of the round's dice, for the bugs' choices (`npc.ts`). */
+  random(): number {
+    return this.rng();
+  }
+
+  /** True when the spot is on rock (a mosquito hovering there cannot spit: the rock would swallow it). */
+  onObstacle(x: number, z: number, radius: number): boolean {
+    return this.data.event.arena.obstacles.some((shape) => touchesShape(shape, x, z, radius));
+  }
+
+  /** A mosquito's spit: a straight, slow shot that is not a drawing. It hits the first enemy and ends there. */
+  spit(owner: Fighter, angle: number, spec: SpitSpec, dmg: number): void {
+    this.projectiles.push({
+      id: `s${this.nextProjectile++}`,
+      glyphId: '',
+      shape: owner.character.base, // unused: `kind` tells the screen what to draw
+      ownerId: owner.id,
+      x: owner.x,
+      z: owner.z,
+      angle,
+      speed: spec.speedMps,
+      radius: spec.radiusM,
+      range: spec.reachM,
+      travelled: 0,
+      turnedAtM: 0,
+      until: Infinity,
+      bouncesLeft: 0,
+      dmg,
+      geometry: { type: 'projectile', rangeM: spec.reachM, radiusM: spec.radiusM, speedMps: spec.speedMps },
+      volley: { angle, shoved: new Set() },
+      hooks: {},
+      hit: new Set(),
+      returning: false,
+      kind: 'spit',
+    });
+  }
+
+  private dropProjectilesOf(ownerId: string): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
+      if (this.projectiles[i]?.ownerId === ownerId) this.projectiles.splice(i, 1);
     }
-    if (!target) {
-      fighter.moveX = fighter.moveZ = 0;
-      return;
-    }
-    const reach = this.radiusOf(fighter) + this.radiusOf(target);
-    if (nearest <= reach * 1.1) {
-      fighter.moveX = fighter.moveZ = 0;
-      fighter.rot = angleTo(fighter.x, fighter.z, target.x, target.z);
-      if (this.now >= npc.nextHitAt && this.now >= fighter.stunUntil) {
-        npc.nextHitAt = this.now + npc.hitMs;
-        this.damage(target, npc.contactDmg, fighter.summon?.ownerId ?? fighter.id); // a summon bites for its owner
-      }
-      return;
-    }
-    fighter.moveX = (target.x - fighter.x) / nearest;
-    fighter.moveZ = (target.z - fighter.z) / nearest;
   }
 
   private spawn(fighter: Fighter): void {
@@ -506,8 +497,9 @@ export class World implements EffectContext {
     const { arena } = this.data.event;
     const radius = this.radiusOf(fighter);
     let blocked = false;
+    const flying = fighter.npc?.flying === true; // a mosquito flies over rock, water and walls
     // Water stops feet the same way rock does; only shots tell them apart.
-    for (const shape of [...arena.obstacles, ...arena.water]) {
+    for (const shape of flying ? [] : [...arena.obstacles, ...arena.water]) {
       const near = closestOnShape(shape, fighter.x, fighter.z);
       const dx = fighter.x - near.x;
       const dz = fighter.z - near.z;
@@ -524,7 +516,7 @@ export class World implements EffectContext {
     }
     for (const trap of this.traps) {
       const wall = trap.wall;
-      if (!wall) continue;
+      if (!wall || flying) continue;
       const near = closestOnSegment(wall.ax, wall.az, wall.bx, wall.bz, fighter.x, fighter.z);
       const dx = fighter.x - near.x;
       const dz = fighter.z - near.z;
@@ -797,7 +789,7 @@ export class World implements EffectContext {
           // A spawn-shielded target stops the shot but takes nothing: no bonus effect either.
           const keep = dealt > 0 || !target.alive ? p.hooks.onHit?.(this, p, target) : undefined;
           if (keep !== 'keep') {
-            alive = this.bounce(p); // Py's snake jumps on to the next target; everything else ends here
+            alive = this.bounce(p); // a shot with `bounces` jumps on to the next target; everything else ends here
             break;
           }
         }
@@ -842,7 +834,7 @@ export class World implements EffectContext {
     let best = homing.seekRangeM;
     for (const enemy of this.enemiesOf(p.ownerId)) {
       const distance = Math.hypot(enemy.x - p.x, enemy.z - p.z);
-      if (distance > best || p.hit.has(enemy.id)) continue; // a bouncing snake leaves whoever it already bit
+      if (distance > best || p.hit.has(enemy.id)) continue; // a bouncing shot leaves whoever it already hit
       // It only chases what it can see: in front of it, not behind an obstacle.
       if (Math.abs(wrapAngle(angleTo(p.x, p.z, enemy.x, enemy.z) - p.angle)) > halfFov) continue;
       if (!this.lineOfSight(p.x, p.z, enemy.x, enemy.z)) continue;
@@ -1072,22 +1064,10 @@ export class World implements EffectContext {
     }
   }
 
-  /** Traps expire, and a trap with a trigger radius fires on the first enemy of its owner that touches it. */
+  /** Things placed on the ground expire. */
   private stepTraps(): void {
     for (let i = this.traps.length - 1; i >= 0; i -= 1) {
-      const trap = this.traps[i] as Trap;
-      let keep = this.now < trap.until;
-      if (keep && trap.radius > 0 && trap.onEnter) {
-        for (const target of this.enemiesOf(trap.ownerId)) {
-          if (this.now < target.shieldUntil) continue; // spawn shield: walks over it safely
-          if (Math.hypot(target.x - trap.x, target.z - trap.z) > trap.radius + this.radiusOf(target)) continue;
-          if (trap.onEnter(this, trap, target) === 'remove') {
-            keep = false;
-            break;
-          }
-        }
-      }
-      if (!keep) this.traps.splice(i, 1);
+      if (this.now >= (this.traps[i] as Trap).until) this.traps.splice(i, 1);
     }
   }
 
@@ -1133,7 +1113,6 @@ export class World implements EffectContext {
     if (target.hp <= 0.001) {
       target.hp = 0;
       target.alive = false;
-      if (target.summon) return dealt; // a summoned creature just disappears: no KO, no point, no drop
       target.deaths += 1;
       target.respawnAt = this.now + (this.respawnMs ?? this.data.event.timings.respawnMs);
       target.poisons = [];
@@ -1262,21 +1241,6 @@ export class World implements EffectContext {
     return placed;
   }
 
-  summon(owner: Fighter, s: NewSummon): Fighter {
-    const { arena } = this.data.event;
-    return this.addFighter({
-      id: `sn${this.nextSummon++}`,
-      name: owner.name,
-      color: owner.color,
-      // A fighter with no attacks: only hp and speed matter.
-      character: { ...owner.character, hp: s.hp, speed: s.mps / arena.moveSpeedMps, maxLoaded: 0 },
-      team: owner.team,
-      scale: s.radiusM / arena.playerRadiusM,
-      npc: { contactDmg: s.biteDmg, hitMs: s.biteMs },
-      summon: { ownerId: owner.id, until: this.now + s.lifeMs, x: s.x, z: s.z, rot: s.rot },
-    });
-  }
-
   fx(payload: FxPayload): void {
     this.events.fx(payload);
   }
@@ -1290,7 +1254,6 @@ export class World implements EffectContext {
 
   /** `timeLeft`: ms left in the round, or ms played so far in a round without a time limit. */
   snapshot(timeLeft: number): Snapshot {
-    const summons = this.summons();
     return {
       t: this.now,
       timeLeft: Math.max(0, Math.round(timeLeft)),
@@ -1332,9 +1295,6 @@ export class World implements EffectContext {
       ],
       pickups: [], // T7
       traps: this.traps.map((t) => ({ id: t.id, type: t.type, x: round2(t.x), z: round2(t.z), ownerId: t.ownerId })),
-      ...(summons.length > 0
-        ? { summons: summons.map((f) => ({ ...this.enemyView(f), ownerId: f.summon?.ownerId ?? '' })) }
-        : {}),
       ...(this.hasNpcs
         ? {
             enemies: this.npcs().map((f) => this.enemyView(f)),
@@ -1354,7 +1314,17 @@ export class World implements EffectContext {
   hasNpcs = false;
 
   private enemyView(f: Fighter): SnapshotEnemy {
-    return { id: f.id, x: round2(f.x), z: round2(f.z), rot: round2(f.rot), hp: Math.ceil(f.hp), maxHp: f.maxHp };
+    const act = f.npc?.act?.type;
+    return {
+      id: f.id,
+      x: round2(f.x),
+      z: round2(f.z),
+      rot: round2(f.rot),
+      hp: Math.ceil(f.hp),
+      maxHp: f.maxHp,
+      ...(f.npc?.kind ? { kind: f.npc.kind } : {}),
+      ...(act && act !== 'rest' ? { act } : {}), // a resting titan just stands there
+    };
   }
 
   me(fighter: Fighter): MePayload {
