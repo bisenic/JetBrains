@@ -8,7 +8,7 @@ Run (from the repo root, Git Bash, through the shared wrapper; Blender 5.x):
     build       builds the named pieces (default: all of PIECES), exports .glb + .blend, renders previews
     lineup      renders all built pieces of one set side by side at the game camera angle
     mock        renders a 30 x 25 m mock arena: mountains on the top, left and right edges, sea at the bottom,
-                maze pieces inside and 1.7 m capsules (players), from the game camera (40 deg pitch, 38 deg fov)
+                maze pieces inside and 1.7 m capsules (players), from the game camera (75 deg pitch = 15 deg off vertical, 38 deg fov)
     key=value   prev=-          skip the per-piece previews
                 samples=<int>   Cycles samples (default 24)
                 seed=<int>      override the piece's seed (another reproducible variation of the same map)
@@ -40,6 +40,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
+from mathutils.geometry import tessellate_polygon
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 MODE = argv[0] if argv and "=" not in argv[0] else "build"
@@ -60,9 +61,9 @@ def deg(a):
 # Set parameters. Lengths in metres.
 # ---------------------------------------------------------------------------------------------
 SETS = {
-    "maze": dict(cell=0.5, sigma=0.22, grid=0.04, ins=0.13, dins=0.07, wob=0.06, wavelen=(1.2, 3.0),
-                 band=0.72, blen=(0.5, 1.05), depth=(0.42, 0.66), cmax=0.06, lean=0.045, slab=0.26,
-                 rim=0.085, ds_cap=0.14, scree=2.4, pebble=(0.16, 0.36), boulder=(0.3, 0.55)),
+    "maze": dict(cell=0.5, sigma=0.3, grid=0.04, ins=0.16, dins=0.07, wob=0.09, wavelen=(1.0, 2.6),
+                 band=0.62, blen=(0.45, 0.95), depth=(0.42, 0.66), cmax=0.06, lean=0.045, slab=0.26,
+                 rim=0.085, ds_cap=0.14, scree=2.4, pebble=(0.14, 0.3), boulder=(0.3, 0.55)),
     "mountain": dict(cell=1.0, sigma=0.36, grid=0.07, ins=0.2, dins=0.05, wob=0.16, wavelen=(2.5, 6.0),
                      band=1.05, blen=(0.95, 1.9), depth=(0.8, 1.25), cmax=0.10, lean=0.08, slab=0.34,
                      rim=0.12, ds_cap=0.26, scree=1.7, pebble=(0.35, 0.85), boulder=(0.6, 1.1)),
@@ -88,132 +89,124 @@ def arc_map(w, h, cx, cy, r0, r1, r2=None, r3=None):
 
 
 # levels = cap top height of each level (m). skip = outer sides that never face the camera (no blocks there).
-# peaks = rocky spires on top: (x, y, scale). boulders = loose blocks on the grass.
+# Upper levels are always broad (>= 1.5 m, or flush with an edge): no small knobs or spires on top.
 PIECES = {
     # ---- maze: 2 x 3 cells (3 m x 2 m) -------------------------------------------------------------
-    "maze_2x3_01": dict(set="maze", seed=3, levels=[1.7, 2.6], boulders=1, map=[
+    "maze_2x3_01": dict(set="maze", seed=3, levels=[2.0], map=[
         "111111",
-        "122211",
-        "122211",
-        "111111"]),
-    "maze_2x3_02": dict(set="maze", seed=8, levels=[2.0, 3.1], boulders=0, map=[
-        "122221",
-        "122221",
-        "111211",
-        "111111"]),
-    # ---- 2 x 4 cells (4 m x 2 m) ---------------------------------------------------------------------
-    "maze_2x4_01": dict(set="maze", seed=5, levels=[1.5, 2.4, 3.4], boulders=1, map=[
-        "11122111",
-        "11223311",
-        "11223311",
-        "11111111"]),
-    "maze_2x4_02": dict(set="maze", seed=12, levels=[1.4, 2.3, 2.9], boulders=1, map=[
-        "12211111",
-        "12211331",
-        "12211331",
-        "11111111"]),
+        "111111",
+        "111111",
+        "11111."]),
+    "maze_2x3_02": dict(set="maze", seed=8, levels=[3.2], map=[
+        "111111",
+        "111111",
+        "111111",
+        ".11111"]),
+    "maze_2x4_01": dict(set="maze", seed=5, levels=[1.7, 3.0], map=[
+        "11122222",
+        "11122222",
+        "11122222",
+        "11112222"]),
+    "maze_2x4_02": dict(set="maze", seed=12, levels=[1.4, 2.4], map=[
+        "22221111",
+        "22221111",
+        "22222111",
+        "22221111"]),
     # ---- 3 x 4 cells (4 m x 3 m) ---------------------------------------------------------------------
-    "maze_3x4_01": dict(set="maze", seed=21, levels=[1.6, 2.6, 3.8], boulders=1, map=[
-        "11111111",
-        "11222211",
-        "12233221",
-        "12233221",
-        "11222111",
-        "11111111"]),
-    "maze_3x4_02": dict(set="maze", seed=17, levels=[1.8, 2.8], boulders=2, map=[
-        "11112221",
+    "maze_3x4_01": dict(set="maze", seed=21, levels=[1.8, 3.2], map=[
+        "11222222",
+        "11222222",
+        "12222222",
         "11222221",
-        "12222211",
-        "12221111",
         "11111111",
         "11111111"]),
-    # ---- odd shapes ----------------------------------------------------------------------------------
-    "maze_L_01": dict(set="maze", seed=31, levels=[1.6, 2.5], boulders=1, map=[
-        "111...",
-        "121...",
-        "121...",
-        "121111",
-        "122221",
-        "111111"]),
-    "maze_T_01": dict(set="maze", seed=33, levels=[1.5, 2.6], boulders=0, map=[
+    "maze_3x4_02": dict(set="maze", seed=17, levels=[2.2, 3.7], map=[
+        "22222111",
+        "22222111",
+        "22222211",
+        "22222111",
         "11111111",
-        "12222221",
-        "11122111",
+        ".111111."]),
+    "maze_L_01": dict(set="maze", seed=31, levels=[2.6], map=[
+        "111...",
+        "111...",
+        "111...",
+        "111111",
+        "111111",
+        "111111"]),
+    "maze_T_01": dict(set="maze", seed=33, levels=[1.6, 2.8], map=[
+        "22222222",
+        "22222222",
+        "22222222",
         "...11...",
         "...11...",
         "...11..."]),
-    "maze_S_01": dict(set="maze", seed=35, levels=[1.7, 2.7], boulders=1, map=[
-        "111111..",
-        "122211..",
-        "11221111",
-        "..112221",
-        "..111111"]),
-    "maze_U_01": dict(set="maze", seed=37, levels=[1.6, 2.5, 3.3], boulders=0, map=[
+    "maze_S_01": dict(set="maze", seed=35, levels=[3.0], map=[
+        "11111...",
+        "11111...",
         "11111111",
-        "12233221",
-        "12233221",
-        "11....11",
-        "11....11",
-        "11....11"]),
-    "maze_plus_01": dict(set="maze", seed=39, levels=[1.6, 2.8], boulders=0, map=[
+        "11111111",
+        "...11111",
+        "...11111"]),
+    "maze_U_01": dict(set="maze", seed=37, levels=[2.4], map=[
+        "11111111",
+        "11111111",
+        "111..111",
+        "111..111",
+        "111..111",
+        "111..111"]),
+    "maze_plus_01": dict(set="maze", seed=39, levels=[2.2], map=[
         "..11..",
         "..11..",
-        "112211",
-        "112211",
+        "111111",
+        "111111",
         "..11..",
         "..11.."]),
-    "maze_arc_01": dict(set="maze", seed=41, levels=[1.7, 2.6], boulders=1,
-                        map=arc_map(6, 6, 0.0, 0.0, 2.7, 5.4, 3.5, 4.7)),
-    "maze_1x1_01": dict(set="maze", seed=43, levels=[2.2], boulders=0, map=[
+    "maze_arc_01": dict(set="maze", seed=41, levels=[2.1], map=arc_map(8, 8, 0.0, 0.0, 4.2, 7.4)),
+    "maze_1x1_01": dict(set="maze", seed=43, levels=[2.2], map=[
         "11",
         "11"]),
-    "maze_1x2_01": dict(set="maze", seed=45, levels=[1.4, 2.4], boulders=0, map=[
-        "1221",
-        "1221"]),
+    "maze_1x2_01": dict(set="maze", seed=45, levels=[1.8], map=[
+        "1111",
+        "1111"]),
     # ---- edge mountains (1 m cells). Front (last row) faces the arena. -------------------------------
-    "mountain_wall_01": dict(set="mountain", seed=51, levels=[2.0, 3.7, 5.4, 7.2], skip="N",
-                             peaks=[(0.4, 1.4, 1.0)], map=[
-        "33444333",
-        "33343333",
+    "mountain_wall_01": dict(set="mountain", seed=51, levels=[2.4, 4.8, 7.2], skip="N", map=[
+        "33333333",
+        "33333322",
         "22233222",
-        "12222221",
+        "11222221",
         "11111111"]),
-    "mountain_wall_02": dict(set="mountain", seed=53, levels=[1.8, 3.4, 5.0, 6.6], skip="N",
-                             peaks=[(2.4, 1.6, 0.8), (-2.6, 1.8, 0.6)], map=[
-        "33334443",
-        "22334443",
+    "mountain_wall_02": dict(set="mountain", seed=53, levels=[2.0, 4.2, 6.4], skip="N", map=[
+        "33333333",
+        "22333333",
         "22223332",
-        "11222222",
+        "11122222",
         "11111111"]),
-    "mountain_wall_03": dict(set="mountain", seed=55, levels=[2.2, 4.0, 5.9, 7.8], skip="N",
-                             peaks=[], map=[
-        "44333344",
-        "43322344",
+    "mountain_wall_03": dict(set="mountain", seed=55, levels=[2.6, 5.0, 7.6], skip="N", map=[
+        "33333333",
+        "33333333",
         "33222233",
         "22211222",
         "11111111"]),
-    "mountain_corner_01": dict(set="mountain", seed=57, levels=[2.0, 3.8, 5.8, 8.2], skip="NW",
-                               peaks=[(-2.4, 2.6, 1.2), (0.6, 3.0, 0.7)], map=[
-        "44444433",
-        "44443333",
-        "44333222",
-        "43332211",
-        "43322111",
-        "33321...",
+    "mountain_corner_01": dict(set="mountain", seed=57, levels=[2.4, 5.0, 7.8], skip="NW", map=[
+        "33333333",
+        "33333333",
+        "33333222",
+        "33322211",
+        "33221111",
         "33221...",
-        "32211..."]),
-    "mountain_end_left_01": dict(set="mountain", seed=59, levels=[1.4, 2.8, 4.4, 6.0], skip="N",
-                                 peaks=[], map=[
-        "..1223",
-        ".11223",
+        "33221...",
+        "33221..."]),
+    "mountain_end_left_01": dict(set="mountain", seed=59, levels=[1.6, 3.8], skip="N", map=[
+        "..1222",
+        ".11222",
         "111222",
         "111122",
         ".11111"]),
-    "mountain_end_right_01": dict(set="mountain", seed=61, levels=[1.4, 2.8, 4.4, 6.0], skip="N",
-                                  peaks=[], map=[
-        "3221..",
-        "32211.",
-        "322211",
+    "mountain_end_right_01": dict(set="mountain", seed=61, levels=[1.6, 3.8], skip="N", map=[
+        "2221..",
+        "22211.",
+        "222111",
         "221111",
         "11111."]),
 }
@@ -557,6 +550,10 @@ def build_piece(name, cfg):
         return False
 
     loops_by_level = {k: fld.loops(k) for k in range(1, K + 1)}
+    for k in range(2, K + 1):
+        for P0 in loops_by_level[k]:
+            if area(P0) < (0.8 if cfg["set"] == "maze" else 3.0):
+                print(f"[cliffs] WARNING {name}: level {k} has a small top ({area(P0):.2f} m2): widen it in the map")
     nblocks = 0
     for k in range(1, K + 1):
         for P0 in loops_by_level[k]:
@@ -643,8 +640,8 @@ def build_piece(name, cfg):
             tuck = -0.28 * sc
             zt = tops[k - 1]
             rings = []
-            for (off, dz) in prof:
-                offs = expo * off + (1 - expo) * tuck
+            for qi, (off, dz) in enumerate(prof):
+                offs = expo * off + (1 - expo) * (tuck if qi < len(prof) - 1 else -0.1)
                 R_ = offset_loop(Q, Nq, offs)
                 rings.append([B.bm.verts.new((float(x), float(y), zt + dz)) for x, y in R_])
             for a_ in range(len(rings) - 1):
@@ -652,8 +649,16 @@ def build_piece(name, cfg):
                 for i in range(m):
                     j = (i + 1) % m
                     B.face([ra[i], ra[j], rb[j], rb[i]], 0, True)
-            top = B.face(rings[-1], 0, False)
-            bmesh.ops.triangulate(B.bm, faces=[top], quad_method="BEAUTY", ngon_method="BEAUTY")
+            # flat top: concave-safe triangulation (an n-gon split as if convex overlaps itself)
+            ring = rings[-1]
+            for tri in tessellate_polygon([[v.co.copy() for v in ring]]):
+                a_, b_, c_ = (ring[i] for i in tri)
+                if ((b_.co - a_.co).cross(c_.co - a_.co)).z < 0:
+                    b_, c_ = c_, b_
+                try:
+                    B.face([a_, b_, c_], 0, False)
+                except ValueError:
+                    pass
 
     # scree at the foot of level 1
     for P0 in loops_by_level[1]:
@@ -667,13 +672,13 @@ def build_piece(name, cfg):
             if skipped(p[0], p[1], nn[0], nn[1]):
                 continue
             s = rng.uniform(*S["pebble"])
-            q = p + nn * rng.uniform(-0.02, 0.06)
+            q = p + nn * rng.uniform(-0.1, 0.0)        # stays inside the footprint
             B.chunk((s * rng.uniform(1.0, 1.3), s * rng.uniform(0.8, 1.0), s * rng.uniform(0.6, 0.85)),
                     (float(q[0]), float(q[1]), -SINK - 0.03), yaw=rng.uniform(0, 90),
                     tilt=(rng.uniform(-8, 8), rng.uniform(-8, 8)), taper=0.86, chamfer=0.24)
             if rng.random() < 0.5:
                 s2 = s * rng.uniform(0.4, 0.6)
-                q2 = q + nn * s * 0.7 + np.array([-nn[1], nn[0]]) * rng.uniform(-0.6, 0.6) * s
+                q2 = q + nn * s * 0.3 + np.array([-nn[1], nn[0]]) * rng.uniform(-0.6, 0.6) * s
                 B.chunk((s2 * 1.2, s2, s2 * 0.7), (float(q2[0]), float(q2[1]), -SINK - 0.03),
                         yaw=rng.uniform(0, 90), tilt=(rng.uniform(-10, 10), rng.uniform(-10, 10)), taper=0.86,
                         chamfer=0.24)
@@ -842,7 +847,7 @@ def lin(hexs):
     return tuple(c ** 2.2 for c in hexc(hexs))
 
 
-def game_cam(cam, target, dist, fov=38.0, pitch=40.0):
+def game_cam(cam, target, dist, fov=38.0, pitch=75.0):
     cam.data.type = "PERSP"
     cam.data.sensor_fit = "VERTICAL"
     cam.data.angle_y = math.radians(fov)
@@ -1025,8 +1030,19 @@ def do_mock():
     scene, cam = setup_scene(res=(1600, 900), dark=False)
     plane(140, 120, (0, 30, -0.02), lin("#6aaa4c"), "Outside")
     plane(30, 25, (0, 0, 0.0), lin("#7ec45a"), "Arena")
-    plane(140, 60, (0, -43.0, 0.01), lin("#4fb6e8"), "Sea")
-    plane(140, 0.9, (0, -12.95, 0.012), lin("#e8d9a0"), "Beach")
+    shore_dir = set_dir("shore")
+    if os.path.exists(os.path.join(shore_dir, "shore_01.glb")):
+        # bottom edge: shore strips (back edge on the arena edge, y = -12.5), open sea beyond, rocks in the sea
+        for x, n in ((-30, "shore_01"), (-20, "shore_02"), (-10, "shore_01"), (0, "shore_03"), (10, "shore_01"),
+                     (20, "shore_02"), (30, "shore_03")):
+            import_glb(os.path.join(shore_dir, f"{n}.glb"), (x, -16.0, 0), 0)
+        for x in (-30, -10, 10, 30):
+            import_glb(os.path.join(shore_dir, "sea_01.glb"), (x, -29.5, 0), 0)
+        import_glb(os.path.join(shore_dir, "sea_rock_01.glb"), (-8.0, -18.3, 0), 20)
+        import_glb(os.path.join(shore_dir, "sea_rock_02.glb"), (12.5, -19.0, 0), -35)
+    else:
+        plane(140, 60, (0, -43.0, 0.01), lin("#4fb6e8"), "Sea")
+        plane(140, 0.9, (0, -12.95, 0.012), lin("#e8d9a0"), "Beach")
     for (n, x, y, yaw) in mock_layout():
         d = set_dir("maze" if n.startswith("maze") else "mountain")
         import_glb(os.path.join(d, f"{n}.glb"), (x, y, 0), yaw)
@@ -1036,8 +1052,8 @@ def do_mock():
     for (x, y), c in caps:
         capsule((x, y, 0), lin(c))
     out = os.path.join(set_dir("mountain"), "previews")
-    # framed like the game: the whole arena, camera 40 deg down, 38 deg vertical fov
-    game_cam(cam, (0, -0.8, 0), 47.0)
+    # framed like the game: the whole arena, camera 75 deg down (near top-down), 38 deg vertical fov
+    game_cam(cam, (0, -3.0, 0), 58.0)
     render(scene, os.path.join(out, "arena_mock.png"))
     cam.data.type = "ORTHO"
     cam.data.ortho_scale = 46
@@ -1048,12 +1064,13 @@ def do_mock():
     render(scene, os.path.join(out, "arena_mock_side.png"))
 
 
-if MODE == "build":
-    do_build(ARGS or list(PIECES))
-elif MODE == "lineup":
-    do_lineup(ARGS[0] if ARGS else "maze")
-elif MODE == "mock":
-    do_mock()
-else:
-    raise SystemExit(f"unknown mode {MODE}")
-print("[cliffs] done")
+if __name__ == "__main__":        # build_shore.py imports this file for its helpers
+    if MODE == "build":
+        do_build(ARGS or list(PIECES))
+    elif MODE == "lineup":
+        do_lineup(ARGS[0] if ARGS else "maze")
+    elif MODE == "mock":
+        do_mock()
+    else:
+        raise SystemExit(f"unknown mode {MODE}")
+    print("[cliffs] done")
