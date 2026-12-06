@@ -15,6 +15,7 @@ const WHITE: Color = Color("#ffffff")
 const CYAN: Color = Color("#4ae3ff")
 const ORANGE: Color = Color("#ff8a1f")
 
+const LaserView: GDScript = preload("res://scripts/laser_view.gd")
 ## The bomb blast (Ferris's `&`): two stylized explosions from Binbun3D's CC0 pack, played together.
 const BLAST_BURST: PackedScene = preload("res://vfx/explosions/effects/vfx_burst_explosion_01.tscn")
 const BLAST_AIR: PackedScene = preload("res://vfx/explosions/effects/vfx_air_explosion_00.tscn")
@@ -31,6 +32,12 @@ var world: WorldView
 ## Plays both explosions once out of sight, so their shaders and noise textures are ready before the first bomb.
 func _ready() -> void:
 	_blast(Vector3(0.0, -200.0, 0.0), 1.0)
+	# The same for Idea's laser: one out of sight, so the first real one does not stutter.
+	var laser: Node3D = LaserView.new()
+	add_child(laser)
+	laser.call("setup", Color.WHITE, {})
+	laser.call("update_beam", Vector3(0.0, -200.0, 0.0), Vector3(3.0, -200.0, 0.0), 1.0)
+	laser.call("release")  # it removes itself
 
 
 func on_fx(d: Dictionary) -> void:

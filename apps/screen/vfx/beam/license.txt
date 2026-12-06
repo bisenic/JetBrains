@@ -1,0 +1,6 @@
+Beam VFX - Godot 3D (free version) by Binbun, https://binbun3d.itch.io/beam-vfx
+Licensed under Creative Commons Zero (CC0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Free to use for personal, educational and commercial projects with no attribution required.
+Changed here: resource paths point to res://vfx/beam/.
