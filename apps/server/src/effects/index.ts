@@ -11,6 +11,7 @@ import { quake } from './quake';
 import { reflect } from './reflect';
 import { slash } from './slash';
 import { steal } from './steal';
+import { summon } from './summon';
 import { trap } from './trap';
 import { wall } from './wall';
 import { whirlwind } from './whirlwind';
@@ -28,6 +29,7 @@ const registry = new Map<string, EffectFactory>([
   ['boomerang_shield', boomerangShield],
   ['reflect', reflect],
   ['trap', trap],
+  ['summon', summon],
   ['chain', chain],
   ['quake', quake],
   ['wall', wall],

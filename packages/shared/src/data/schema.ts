@@ -75,7 +75,8 @@ export type AttackSlot = (typeof ATTACK_SLOTS)[number];
  * - `spin`: a tornado around the shooter, `radiusM` around its centre, for `ticks` x `tickMs`. Every tick (the
  *   first one at once) hits every enemy whose body touches it. It moves with the shooter, who cannot fire anything
  *   else while it spins. Held FIRE chains the charges one after another, like the laser.
- * - `spot`: placed `rangeM` in front, triggers within `radiusM` (trap).
+ * - `spot`: placed `rangeM` in front. A trap triggers within `radiusM`; a summoned creature (Py's snake) appears
+ *   there with a body of `radiusM`.
  * - `wall`: placed `rangeM` in front, `lengthM` across the aim direction, `thicknessM` thick.
  * - `self`: no reach (heal, reflect).
  */

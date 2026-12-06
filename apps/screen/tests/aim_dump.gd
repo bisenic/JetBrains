@@ -18,7 +18,8 @@ func _ready() -> void:
 		if indicator.visible:
 			var band: AABB = (indicator.get_child(0) as MeshInstance3D).mesh.get_aabb()
 			var centre: AABB = (indicator.get_child(1) as MeshInstance3D).mesh.get_aabb()
-			var tick: MeshInstance3D = indicator.get_child(2) as MeshInstance3D
+			# Children: 0 band, 1 centre line, 2 outline, 3 and 4 the two cone ticks.
+			var tick: MeshInstance3D = indicator.get_child(3) as MeshInstance3D
 			var tick_box: AABB = tick.mesh.get_aabb()
 			entry["band_end"] = band.end.x
 			entry["band_width"] = band.size.z

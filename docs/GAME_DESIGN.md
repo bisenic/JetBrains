@@ -166,16 +166,16 @@ HP 100 · speed 1.0 · maxLoaded 2 clips
 3D morph: small glowing chevrons (`>`) flying in a line.
 Tip: *"CLion: Shift+F6 renames a symbol across the whole project."*
 
-### 6.5 Py: Python / PyCharm (snake charmer, homing)
+### 6.5 Py: Python / PyCharm (snake charmer, summoner)
 HP 90 · speed 1.05 · maxLoaded 3
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `~` **Snake** | 1 / T1 | STACK ×3 | 8–14 | **Homing**: curves toward the nearest enemy it can **see**: inside a 100° view around its heading and not behind an obstacle. Then poisons it for 2 dmg/s over 3 s. After a bite it **bounces** on to the nearest enemy it has not bitten yet (within 6 m, in sight), at most **5 times**, and flies at most 6 m on each jump; with nobody to jump to it ends. It lives at most **5 s**. |
+| Base | `~` **Snake** | 1 / T1 | STACK ×3, one every 0.6 s | 5–8 per bite | **Summon**: a snake with **30 HP** of its own appears in front of Py. It slithers (4 m/s) to the nearest enemy and bites it every 0.6 s; the damage and the KO count as Py's. Enemies can shoot it, and it also takes their shots for Py. It is gone after **15 s**, when it is killed (no KO point for that), or when Py is knocked out. There is no limit on how many snakes Py has out at once. |
 | Boost | `@` **Decorator Trap** | 1 / T3* | STACK ×1 | 25 | Places a **coiled snake trap** on the ground (6 s). The first enemy to step on it is bitten and **rooted** for 1 s. |
 
 \* `@` is one stroke but complex, so it counts as T3.
-3D morph: a little green-yellow snake slithering through the air.
+3D morph: a little green-yellow snake slithering on the ground, with an HP bar in Py's colour.
 Tip: *"PyCharm: Ctrl+Alt+L reformats your code to PEP 8."*
 
 ### 6.6 Storm: JS/TS / WebStorm (rapid fire)

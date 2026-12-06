@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reachOf } from '@sb/shared';
 import { touchesShape } from './math';
-import { GLYPH, LANE_Z, aimed, data, geometryOf, makeWorld, place, run, tap } from './testkit';
+import { GLYPH, LANE_Z, aimed, data, flyingSnakeData, geometryOf, makeWorld, place, run, tap } from './testkit';
 
 const { attacks, event } = data;
 const normal = event.scoring.difficulties.normal;
@@ -483,8 +483,8 @@ describe('balance switches and line of sight', () => {
     expect(world.projectiles[0]?.angle).toBeCloseTo(Math.PI / 2); // straight ahead, not into the rock
   });
 
-  it('the snake only chases what is inside its field of view', () => {
-    const { world } = makeWorld();
+  it('a homing shot with `fovDeg` only chases what is inside its field of view', () => {
+    const { world } = makeWorld(1, flyingSnakeData());
     place(world, 'py', 'py', -8, LANE_Z, 0);
     place(world, 'beside', 'leo', -8, LANE_Z + 4); // 90 degrees off the throw: outside a 100 degree view
     world.load('py', GLYPH, 'tilde', 80, false);

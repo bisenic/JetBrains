@@ -18,6 +18,25 @@ export const data: GameData = {
   ...realData,
   event: { ...realData.event, arena: TEST_ARENA, drawing: { ...realData.event.drawing, ammoMultiplier: 1 } },
 };
+/**
+ * `data` with Py's `~` as a flying snake again (it is a summon now): a homing projectile that bounces between
+ * targets and poisons them. No attack in data/attacks.json uses `bounces`, `lifeMs`, `fovDeg` or the `poison`
+ * effect at the moment, so their tests run on this.
+ */
+export function flyingSnakeData(change: { lifeMs?: number; bounces?: number; bounceRangeM?: number } = {}): GameData {
+  const tilde: GameData['attacks'][ShapeId] = {
+    ...data.attacks.tilde,
+    dmg: { min: 8, max: 14 },
+    geometry: {
+      type: 'projectile', rangeM: 16, radiusM: 0.5, speedMps: 11, lifeMs: 5000, bounces: 5, bounceRangeM: 6,
+      homing: { seekRangeM: 9, turnRateDeg: 180, fovDeg: 100 },
+      ...change,
+    },
+    effect: { id: 'poison', params: { poisonDps: 2, poisonMs: 3000 } },
+  };
+  return { ...data, attacks: { ...data.attacks, tilde } };
+}
+
 export const GLYPH: Glyph = { strokes: [[0, 0, 255, 255]] };
 export const STEP_MS = 50;
 /** A line across the test arena that is clear of every obstacle. */

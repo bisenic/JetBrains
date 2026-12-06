@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { GLYPH, LANE_Z, aimed, data, makeWorld, place, run } from '../game/testkit';
+import { GLYPH, LANE_Z, aimed, flyingSnakeData, makeWorld, place, run } from '../game/testkit';
 
-describe('effect: poison (Py snake)', () => {
+const data = flyingSnakeData();
+
+describe('effect: poison (a flying snake)', () => {
   it('curves into a target a straight shot would miss, then poisons it', () => {
-    const { world } = makeWorld();
+    const { world } = makeWorld(1, data);
     place(world, 'py', 'py', -6);
     const target = place(world, 'target', 'kodee', 0, LANE_Z + 2); // 2 m off the firing line
     world.load('py', GLYPH, 'tilde', 80, false);
@@ -21,7 +23,7 @@ describe('effect: poison (Py snake)', () => {
   });
 
   it('flies straight when nobody is in seek range', () => {
-    const { world } = makeWorld();
+    const { world } = makeWorld(1, data);
     place(world, 'py', 'py', -6);
     place(world, 'far', 'kodee', -6, 8);
     world.load('py', GLYPH, 'tilde', 80, false);
@@ -32,7 +34,7 @@ describe('effect: poison (Py snake)', () => {
   });
 
   it('credits the KO to the snake owner when poison finishes the target', () => {
-    const { world } = makeWorld();
+    const { world } = makeWorld(1, data);
     const py = place(world, 'py', 'py', -6);
     const target = place(world, 'target', 'kodee', -3);
     target.hp = 16;

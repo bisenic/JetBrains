@@ -318,6 +318,11 @@ export interface SnapshotEnemy {
   maxHp: number;
 }
 
+/** A creature a player summoned (Py's snake): it has its own HP and fights for `ownerId`. */
+export interface SnapshotSummon extends SnapshotEnemy {
+  ownerId: PlayerId;
+}
+
 export interface SnapshotTrap {
   id: string;
   type: TrapType;
@@ -336,6 +341,8 @@ export interface Snapshot {
   projectiles: SnapshotProjectile[];
   pickups: SnapshotPickup[];
   traps: SnapshotTrap[];
+  /** Present only while at least one summoned creature is on the field. */
+  summons?: SnapshotSummon[];
   /** Bug Swarm only; absent in the other modes. */
   enemies?: SnapshotEnemy[];
   /** Bug Swarm only; absent in the other modes. */

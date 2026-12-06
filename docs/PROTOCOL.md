@@ -153,6 +153,8 @@ type Snapshot = {
      rot = the aim direction. */
   pickups: { id, type: PickupId, x, z }[];
   traps: { id, type: TrapType, x, z, ownerId }[];
+  summons?: { id, x, z, rot, hp, maxHp, ownerId }[];   // creatures a player summoned (Py's snakes): own HP, fight
+                                                       // for `ownerId`. Absent while there are none
   enemies?: { id, x, z, rot, hp, maxHp }[];   // Bug Swarm only: server-driven bugs, absent in other modes
   drops?: { id, type: DropType, x, z, ownerId? }[];   // Bug Swarm only. An item flies to `ownerId` (only they
                                                       // get it); a `heal_orb` has no owner, anyone can take it

@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GameData } from '@sb/shared';
-import { GLYPH, LANE_Z, aimed, data, geometryOf, makeWorld, place, run } from './testkit';
+import { GLYPH, LANE_Z, aimed, flyingSnakeData as withSnake, makeWorld, place, run } from './testkit';
 
-/** The real data with the snake's geometry changed. */
-function withSnake(change: { lifeMs?: number; bounces?: number; bounceRangeM?: number }): GameData {
-  const tilde = data.attacks.tilde;
-  return { ...data, attacks: { ...data.attacks, tilde: { ...tilde, geometry: { ...geometryOf('tilde', 'projectile'), ...change } } } };
-}
-
-describe('projectile geometry: bounces and lifeMs (Py snake)', () => {
+describe('projectile geometry: bounces and lifeMs (a flying snake)', () => {
   it('bounces from target to target and bites each one once', () => {
-    const { world } = makeWorld();
+    const { world } = makeWorld(1, withSnake());
     place(world, 'py', 'py', -8);
     const targets = [-4, 0, 4].map((x, i) => place(world, `t${i}`, 'kodee', x));
     world.load('py', GLYPH, 'tilde', 80, false);
@@ -26,7 +19,7 @@ describe('projectile geometry: bounces and lifeMs (Py snake)', () => {
   });
 
   it('turns back to a target behind it when it bounces', () => {
-    const { world } = makeWorld();
+    const { world } = makeWorld(1, withSnake());
     place(world, 'py', 'py', -8);
     const front = place(world, 'front', 'kodee', -3);
     const behind = place(world, 'behind', 'leo', -6, LANE_Z + 3); // passed before the first bite
@@ -71,7 +64,7 @@ describe('projectile geometry: bounces and lifeMs (Py snake)', () => {
     for (let t = 0; t < 2000; t += 50) {
       second.step(50);
       const snake = second.projectiles[0];
-      if (!jumped && snake && snake.bouncesLeft < (geometryOf('tilde', 'projectile').bounces ?? 0)) {
+      if (!jumped && snake && snake.bouncesLeft < 5) {
         jumped = true;
         runner.x = 30; // teleports out of the arena: nothing left to chase
         runner.z = 30;

@@ -50,7 +50,8 @@ describe('effect: whirlwind (Air @ and ∞)', () => {
     tap(world, 'air');
     expect(world.zones).toHaveLength(1);
     expect(air.loaded[0]?.shots).toHaveLength(1);
-    run(world, data.attacks.whirl.intervalMs);
+    // The next one is free once the tornado is over and the stack's interval has passed, whichever is later.
+    run(world, Math.max(data.attacks.whirl.intervalMs, whirl.ticks * whirl.tickMs));
     tap(world, 'air');
     expect(world.zones).toHaveLength(1);
     expect(air.loaded).toHaveLength(0);

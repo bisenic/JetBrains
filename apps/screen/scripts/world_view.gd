@@ -1,6 +1,7 @@
 class_name WorldView
 extends Node3D
-## Renders the snapshot stream: fighters, projectiles, pickups, traps and server-driven enemies (Bug Swarm).
+## Renders the snapshot stream: fighters, projectiles, pickups, traps, summoned creatures and server-driven
+## enemies (Bug Swarm).
 ## Snapshots are buffered and rendered INTERP_DELAY_MS behind the estimated server clock, interpolating
 ## between the two snapshots around that time. Nothing here decides anything about the game: positions,
 ## hp, states, loaded attacks and aim all come from the server.
@@ -33,6 +34,7 @@ const EFFECT_CHAIN: String = "chain"
 const KNOCK_UP_TEXT: String = "Knock-up!"
 ## Flying shots as real objects (wood, stone, ice, a snake...) instead of the neon drawing.
 const NatureShot = preload("res://scripts/nature_shot.gd")
+const SummonView = preload("res://scripts/summon_view.gd")
 
 var camera_basis: Basis = Basis.IDENTITY
 ## PlayerId -> display name (from `lobby`).
@@ -55,6 +57,7 @@ var _projectiles: Dictionary = {}   ## projectile id -> Node3D
 var _pickups: Dictionary = {}       ## pickup id -> Node3D
 var _traps: Dictionary = {}         ## trap id -> Node3D
 var _enemies: Dictionary = {}       ## enemy id -> EnemyView
+var _summons: Dictionary = {}       ## summon id -> SummonView (Py's snakes)
 var _drops: Dictionary = {}         ## drop id -> Node3D (Bug Swarm items and healing orbs)
 var _aim_shown: Dictionary = {}     ## PlayerId -> smoothed aim angle on screen (absent = not aiming)
 
@@ -94,6 +97,7 @@ func on_snapshot(d: Dictionary) -> void:
 		"pickups": _index(d.get("pickups", [])),
 		"traps": _index(d.get("traps", [])),
 		"enemies": _index(d.get("enemies", [])),
+		"summons": _index(d.get("summons", [])),
 		"drops": _index(d.get("drops", [])),
 	})
 	has_enemies = d.has("enemies")
@@ -155,7 +159,7 @@ func clear_round() -> void:
 	has_enemies = false
 	_glyphs.clear()
 	_glyph_order.clear()
-	for dict: Dictionary in [_players, _projectiles, _pickups, _traps, _enemies, _drops]:
+	for dict: Dictionary in [_players, _projectiles, _pickups, _traps, _enemies, _summons, _drops]:
 		for node: Variant in dict.values():
 			(node as Node).queue_free()
 		dict.clear()
@@ -183,6 +187,8 @@ func body_position(id: String) -> Variant:
 		return (_players[id] as Node3D).position
 	if _enemies.has(id):
 		return (_enemies[id] as Node3D).position
+	if _summons.has(id):
+		return (_summons[id] as Node3D).position
 	return null
 
 
@@ -234,6 +240,7 @@ func _process(delta: float) -> void:
 	_render_static(_pickups, s0["pickups"], _make_pickup)
 	_render_static(_traps, s0["traps"], _make_trap)
 	_render_enemies(s0["enemies"], s1["enemies"], alpha)
+	_render_summons(s0["summons"], s1["summons"], alpha, delta)
 	_render_drops(s0["drops"], s1["drops"], alpha)
 
 
@@ -320,6 +327,32 @@ func _render_enemies(e0s: Dictionary, e1s: Dictionary, alpha: float) -> void:
 		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
 		var hp: float = lerpf(float(a.get("hp", 0.0)), float(b.get("hp", 0.0)), alpha)
 		view.apply(pos, rot, hp, float(a.get("maxHp", 1.0)))
+
+
+## Summoned creatures (Py's snakes): interpolated like the bugs, removed when they leave the snapshot.
+func _render_summons(s0s: Dictionary, s1s: Dictionary, alpha: float, delta: float) -> void:
+	for id: String in _summons.keys():
+		if not s0s.has(id):
+			(_summons[id] as Node).queue_free()
+			_summons.erase(id)
+	for id: String in s0s:
+		var a: Dictionary = s0s[id]
+		var b: Dictionary = s1s.get(id, a)
+		var view: Node3D = _summons.get(id)
+		if view == null:
+			var owner_view: CharacterView = _players.get(str(a.get("ownerId", "")))
+			view = SummonView.new()
+			add_child(view)
+			view.call("setup", id, owner_view.color if owner_view != null else Color.WHITE, camera_basis)
+			_summons[id] = view
+			if owner_view != null:
+				owner_view.play_cast()
+		var pa: Vector3 = Vector3(float(a.get("x", 0.0)), 0.0, float(a.get("z", 0.0)))
+		var pb: Vector3 = Vector3(float(b.get("x", 0.0)), 0.0, float(b.get("z", 0.0)))
+		var pos: Vector3 = pa.lerp(pb, alpha) if pa.distance_to(pb) < TELEPORT_M else (pa if alpha < 0.5 else pb)
+		var rot: float = lerp_angle(float(a.get("rot", 0.0)), float(b.get("rot", 0.0)), alpha)
+		var hp: float = lerpf(float(a.get("hp", 0.0)), float(b.get("hp", 0.0)), alpha)
+		view.call("apply", pos, rot, hp, float(a.get("maxHp", 1.0)), delta)
 
 
 func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: float) -> void:

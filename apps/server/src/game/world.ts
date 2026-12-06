@@ -40,6 +40,7 @@ import type {
   FireInfo,
   FireState,
   LoadedEntry,
+  NewSummon,
   NewTrap,
   Projectile,
   Trap,
@@ -76,6 +77,8 @@ export interface NewFighter {
   maxHp?: number;
   /** A server-driven enemy: bites on contact, never respawns, is not a player. */
   npc?: { contactDmg: number; hitMs: number };
+  /** A summoned creature (needs `npc`): where it appears, whom it fights for and until when. */
+  summon?: { ownerId: string; until: number; x: number; z: number; rot: number };
 }
 
 /** A shove is applied in steps this long so it cannot jump through an obstacle. */
@@ -134,6 +137,7 @@ export class World implements EffectContext {
   private nextTrap = 1;
   private nextDrop = 1;
   private nextZone = 1;
+  private nextSummon = 1;
 
   constructor(options: WorldOptions) {
     this.data = options.data;
@@ -149,7 +153,7 @@ export class World implements EffectContext {
 
   // --- roster ---------------------------------------------------------------
 
-  addFighter({ id, name, color, character, team = null, scale = 1, maxHp = character.hp, npc }: NewFighter): Fighter {
+  addFighter({ id, name, color, character, team = null, scale = 1, maxHp = character.hp, npc, summon }: NewFighter): Fighter {
     const fighter: Fighter = {
       id,
       name,
@@ -187,6 +191,7 @@ export class World implements EffectContext {
       team,
       scale,
       npc: npc ? { ...npc, nextHitAt: 0 } : null,
+      summon: summon ? { ownerId: summon.ownerId, until: summon.until } : null,
       items: new Map(),
       stats: NO_ITEMS,
       baseMaxHp: maxHp,
@@ -197,12 +202,20 @@ export class World implements EffectContext {
       nextRocketAt: 0,
     };
     this.fighters.set(id, fighter);
-    this.spawn(fighter);
+    if (summon) {
+      fighter.x = summon.x;
+      fighter.z = summon.z;
+      fighter.rot = summon.rot;
+      this.resolve(fighter);
+    } else {
+      this.spawn(fighter);
+    }
     return fighter;
   }
 
   removeFighter(id: string): void {
     this.fighters.delete(id);
+    for (const fighter of this.fighters.values()) if (fighter.summon?.ownerId === id) this.fighters.delete(fighter.id);
     for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
       if (this.projectiles[i]?.ownerId === id) this.projectiles.splice(i, 1);
     }
@@ -223,10 +236,13 @@ export class World implements EffectContext {
 
   /** Everyone alive the owner can hurt: all others in a free for all, the other team in team modes. */
   enemiesOf(ownerId: string): Fighter[] {
-    const team = this.fighters.get(ownerId)?.team ?? null;
+    const self = this.fighters.get(ownerId);
+    const team = self?.team ?? null;
+    // A summoned creature is on its owner's side: neither hurts the other, nor the owner's other creatures.
+    const side = self?.summon?.ownerId ?? ownerId;
     const out: Fighter[] = [];
     for (const fighter of this.fighters.values()) {
-      if (fighter.id === ownerId || !fighter.alive) continue;
+      if (!fighter.alive || (fighter.summon?.ownerId ?? fighter.id) === side) continue;
       if (team !== null && fighter.team === team) continue; // friendly fire is off
       out.push(fighter);
     }
@@ -239,13 +255,19 @@ export class World implements EffectContext {
     return [...this.fighters.values()].filter((f) => f.id !== ownerId && f.alive && f.team === team);
   }
 
-  /** The people in the round (no server-driven enemies). */
+  /** The people in the round (no server-driven enemies, no summoned creatures). */
   players(): Fighter[] {
     return [...this.fighters.values()].filter((fighter) => !fighter.npc);
   }
 
+  /** Server-driven enemies (bugs, dummies). Not the creatures a player summoned. */
   npcs(): Fighter[] {
-    return [...this.fighters.values()].filter((fighter) => fighter.npc);
+    return [...this.fighters.values()].filter((fighter) => fighter.npc && !fighter.summon);
+  }
+
+  /** Summoned creatures, oldest first. With `ownerId`: only that player's. */
+  summons(ownerId?: string): Fighter[] {
+    return [...this.fighters.values()].filter((f) => f.summon && (ownerId === undefined || f.summon.ownerId === ownerId));
   }
 
   radiusOf(fighter: Fighter): number {
@@ -370,6 +392,10 @@ export class World implements EffectContext {
         else if (this.now >= fighter.respawnAt) this.spawn(fighter);
         continue;
       }
+      if (fighter.summon && (this.now >= fighter.summon.until || !this.fighters.get(fighter.summon.ownerId)?.alive)) {
+        this.fighters.delete(fighter.id); // its time is up, or its owner was knocked out
+        continue;
+      }
       this.tickPoison(fighter);
       if (!fighter.alive) continue;
       if (fighter.npc) this.steerNpc(fighter);
@@ -406,7 +432,7 @@ export class World implements EffectContext {
       fighter.rot = angleTo(fighter.x, fighter.z, target.x, target.z);
       if (this.now >= npc.nextHitAt && this.now >= fighter.stunUntil) {
         npc.nextHitAt = this.now + npc.hitMs;
-        this.damage(target, npc.contactDmg, fighter.id);
+        this.damage(target, npc.contactDmg, fighter.summon?.ownerId ?? fighter.id); // a summon bites for its owner
       }
       return;
     }
@@ -1107,6 +1133,7 @@ export class World implements EffectContext {
     if (target.hp <= 0.001) {
       target.hp = 0;
       target.alive = false;
+      if (target.summon) return dealt; // a summoned creature just disappears: no KO, no point, no drop
       target.deaths += 1;
       target.respawnAt = this.now + (this.respawnMs ?? this.data.event.timings.respawnMs);
       target.poisons = [];
@@ -1235,6 +1262,21 @@ export class World implements EffectContext {
     return placed;
   }
 
+  summon(owner: Fighter, s: NewSummon): Fighter {
+    const { arena } = this.data.event;
+    return this.addFighter({
+      id: `sn${this.nextSummon++}`,
+      name: owner.name,
+      color: owner.color,
+      // A fighter with no attacks: only hp and speed matter.
+      character: { ...owner.character, hp: s.hp, speed: s.mps / arena.moveSpeedMps, maxLoaded: 0 },
+      team: owner.team,
+      scale: s.radiusM / arena.playerRadiusM,
+      npc: { contactDmg: s.biteDmg, hitMs: s.biteMs },
+      summon: { ownerId: owner.id, until: this.now + s.lifeMs, x: s.x, z: s.z, rot: s.rot },
+    });
+  }
+
   fx(payload: FxPayload): void {
     this.events.fx(payload);
   }
@@ -1248,6 +1290,7 @@ export class World implements EffectContext {
 
   /** `timeLeft`: ms left in the round, or ms played so far in a round without a time limit. */
   snapshot(timeLeft: number): Snapshot {
+    const summons = this.summons();
     return {
       t: this.now,
       timeLeft: Math.max(0, Math.round(timeLeft)),
@@ -1289,6 +1332,9 @@ export class World implements EffectContext {
       ],
       pickups: [], // T7
       traps: this.traps.map((t) => ({ id: t.id, type: t.type, x: round2(t.x), z: round2(t.z), ownerId: t.ownerId })),
+      ...(summons.length > 0
+        ? { summons: summons.map((f) => ({ ...this.enemyView(f), ownerId: f.summon?.ownerId ?? '' })) }
+        : {}),
       ...(this.hasNpcs
         ? {
             enemies: this.npcs().map((f) => this.enemyView(f)),

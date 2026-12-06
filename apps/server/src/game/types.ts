@@ -92,6 +92,8 @@ export interface Fighter {
   scale: number;
   /** A server-driven enemy (Bug Swarm): walks at the nearest enemy and bites on contact. Null = a player. */
   npc: Npc | null;
+  /** A creature a player called up (Py's snake): fights for its owner for a while. Always has `npc` too. Null = not one. */
+  summon: Summon | null;
   /** Items held (Bug Swarm drops): id -> copies, in the order they were first picked up. Kept through a KO. */
   items: Map<ItemId, number>;
   /** What the items add up to; recomputed when one is picked up. */
@@ -126,6 +128,30 @@ export interface Npc {
   /** Ms between two bites. */
   hitMs: number;
   nextHitAt: number;
+}
+
+export interface Summon {
+  /** The player it fights for: its bites count as theirs. */
+  ownerId: string;
+  /** Server ms when it disappears. */
+  until: number;
+}
+
+/** What `EffectContext.summon` needs to put a creature on the field. */
+export interface NewSummon {
+  x: number;
+  z: number;
+  /** Facing, radians. */
+  rot: number;
+  hp: number;
+  /** Body radius, metres. */
+  radiusM: number;
+  /** Walking speed, m/s. */
+  mps: number;
+  /** Damage per bite and ms between two bites. */
+  biteDmg: number;
+  biteMs: number;
+  lifeMs: number;
 }
 
 export interface Projectile {
@@ -274,6 +300,11 @@ export interface EffectContext {
   /** Send the next projectile that hits back to its owner for `ms`. */
   reflect(target: Fighter, ms: number): void;
   addTrap(trap: NewTrap): Trap;
+  /**
+   * A creature with its own HP that walks at the owner's nearest enemy and bites it (the damage counts as the
+   * owner's). Anyone who can hurt the owner can hurt it. It is gone after `lifeMs`, or with its owner.
+   */
+  summon(owner: Fighter, summon: NewSummon): Fighter;
   fx(payload: FxPayload): void;
 }
 
