@@ -159,6 +159,27 @@ describe('recognizer: synthetic templates', () => {
     expect(scoreAlone(encodeGlyph(SYNTHETIC_SHAPES.chan), 'chan')).toBeGreaterThan(90);
   });
 
+  it('`||`: straight bars shorter than the template, same gap, still score (committed templates)', () => {
+    const fromFiles = createRecognizer(loadTemplates(DATA_DIR));
+    const bar = (x: number, height: number): Stroke => Array.from({ length: 30 }, (_, i) => ({ x, y: (height * i) / 29 }));
+    // Phone pixels: the gap stays 70 px while the bars get shorter, so the drawing gets relatively wider.
+    for (const height of [300, 200, 150, 120, 100]) {
+      const glyph = encodeGlyph([bar(100, height), bar(170, height)]);
+      expect(fromFiles.score(glyph, 'bang', ['bang', 'check'], normal).score, `height ${height}`).toBeGreaterThan(85);
+    }
+  });
+
+  it('`||`: bent lines score clearly lower than straight ones', () => {
+    const fromFiles = createRecognizer(loadTemplates(DATA_DIR));
+    const bar = (x: number, bend: number): Stroke =>
+      Array.from({ length: 30 }, (_, i) => ({ x: x + bend * Math.sin((Math.PI * i) / 29), y: (300 * i) / 29 }));
+    const score = (bend: number): number =>
+      fromFiles.score(encodeGlyph([bar(100, bend), bar(170, -bend)]), 'bang', ['bang', 'check'], normal).score;
+    expect(score(0)).toBeGreaterThan(95);
+    expect(score(8)).toBeGreaterThan(85); // a slightly shaky hand is fine
+    expect(score(60)).toBeLessThan(score(0) - 20);
+  });
+
   it('punishes a missing stroke: a lone `|` is a weak `||`', () => {
     const bar = encodeGlyph([SYNTHETIC_SHAPES.bang[0] as Stroke]);
     expect(scoreAlone(bar, 'bang')).toBeLessThan(70);

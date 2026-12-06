@@ -131,6 +131,11 @@ export const SYNTHETIC_VARIANTS: Readonly<Partial<Record<ShapeId, Stroke[][]>>> 
   ],
   bang: [
     [line([0.44, 0], [0.44, 1]), line([0.56, 0], [0.56, 1])], // bars close together
+    // Shorter bars with the same gap look WIDER once the drawing is scaled to its longer side, so the gap
+    // must come in every proportion people draw, or short straight bars score 0.
+    [line([0.3, 0], [0.3, 1]), line([0.7, 0], [0.7, 1])],
+    [line([0.2, 0], [0.2, 1]), line([0.8, 0], [0.8, 1])],
+    [line([0.1, 0], [0.1, 1]), line([0.9, 0], [0.9, 1])], // almost as far apart as they are tall
   ],
   braces: [
     [arc(0.35, 0.5, 0.2, 0.5, 270, 90), arc(0.65, 0.5, 0.2, 0.5, -90, 90)], // rounded, like ( )

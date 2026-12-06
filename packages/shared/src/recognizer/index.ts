@@ -1,4 +1,4 @@
-import { decodeGlyph, type Stroke } from '../glyph';
+import { decodeGlyph, pathLength, type Stroke } from '../glyph';
 import { GLYPH_MAX_STROKES, type Glyph, type ShapeId } from '../protocol';
 import { cloudMatch, makeCloud, weightSum, type Cloud } from './qpoint';
 
@@ -63,6 +63,14 @@ export interface RecognizerTuning {
    * scores. Keep them small: the recognizer must stay direction sensitive (`>>` is not `<<`).
    */
   tiltsDeg: readonly number[];
+  /**
+   * Added to the RMS distance per unit of difference in straightness (see `straightness`) beyond
+   * `curveSlack`. Point clouds alone forgive a bent line: without this two curved lines pass as `||`, and
+   * `||` drawn far apart passes as `( )`.
+   */
+  curveMismatch: number;
+  /** Straightness difference that costs nothing: a normal hand wobble. */
+  curveSlack: number;
 }
 
 export const DEFAULT_TUNING: Readonly<RecognizerTuning> = {
@@ -73,6 +81,8 @@ export const DEFAULT_TUNING: Readonly<RecognizerTuning> = {
   strokeMismatch: 0.04,
   minPoints: 8,
   tiltsDeg: [-10, 10],
+  curveMismatch: 0.6,
+  curveSlack: 0.03,
 };
 
 /** RMS distance -> 0..100 (whole numbers). */
@@ -96,6 +106,24 @@ export function easeScore(score: number, ease = 1): number {
 interface Sample {
   cloud: Cloud;
   strokes: number;
+  straightness: number;
+}
+
+/**
+ * How straight the strokes are, 0..1: the distance from each stroke's start to its end, summed, over the
+ * ink actually drawn. 1 = only straight lines; a half circle is ~0.64; a closed loop or a dot adds nothing.
+ */
+function straightness(strokes: readonly Stroke[]): number {
+  let chords = 0;
+  let ink = 0;
+  for (const stroke of strokes) {
+    const first = stroke[0];
+    const last = stroke[stroke.length - 1];
+    if (!first || !last) continue;
+    chords += Math.hypot(last.x - first.x, last.y - first.y);
+    ink += pathLength(stroke);
+  }
+  return ink > 0 ? chords / ink : 1;
 }
 
 function tilt(strokes: readonly Stroke[], degrees: number): Stroke[] {
@@ -113,7 +141,7 @@ function toSample(glyph: Glyph, tuning: Readonly<RecognizerTuning>, tiltDeg = 0)
   const points = strokes.reduce((sum, stroke) => sum + stroke.length, 0);
   if (points < tuning.minPoints) return null;
   const cloud = makeCloud(strokes, tuning.points, tuning.minStrokeShare);
-  return cloud ? { cloud, strokes: strokes.length } : null;
+  return cloud ? { cloud, strokes: strokes.length, straightness: straightness(strokes) } : null;
 }
 
 const REJECTED: ScoreResult = { score: 0, fizzle: true };
@@ -130,14 +158,16 @@ export function createRecognizer(templates: TemplateSet, tuning: Partial<Recogni
   }
 
   /**
-   * Smallest RMS distance (plus the stroke penalty) from `candidate` to any sample of `shape`, or `limit`
+   * Smallest RMS distance (plus the stroke and curve penalties) from `candidate` to any sample of `shape`, or `limit`
    * when none is closer. Each $Q match gets the largest raw distance that could still win, so hopeless
    * samples are abandoned early.
    */
   const nearest = (candidate: Sample, shape: ShapeId, limit: number): number => {
     let best = limit;
     for (const sample of samples.get(shape) ?? []) {
-      const penalty = settings.strokeMismatch * Math.abs(sample.strokes - candidate.strokes);
+      const curve = Math.max(0, Math.abs(sample.straightness - candidate.straightness) - settings.curveSlack);
+      const penalty =
+        settings.strokeMismatch * Math.abs(sample.strokes - candidate.strokes) + settings.curveMismatch * curve;
       const room = best - penalty;
       if (room <= 0) continue;
       const raw = cloudMatch(candidate.cloud, sample.cloud, room === Infinity ? Infinity : room * room * weights);
