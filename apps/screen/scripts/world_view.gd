@@ -196,6 +196,18 @@ func focus_points() -> PackedVector3Array:
 	return pts
 
 
+## Where the grass should part: every fighter on screen (alive or not, a body lies in the grass too) and every
+## enemy.
+func grass_movers() -> PackedVector3Array:
+	var pts: PackedVector3Array = PackedVector3Array()
+	for view: Variant in _players.values():
+		if (view as Node3D).visible:
+			pts.append((view as Node3D).position)
+	for view: Variant in _enemies.values():
+		if is_instance_valid(view) and (view as Node3D).visible:
+			pts.append((view as Node3D).position)
+	return pts
+
 # --- rendering ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:

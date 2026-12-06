@@ -153,6 +153,8 @@ func setup(color: Color, geometry: Dictionary) -> void:
 	_floor_mat.set_shader_parameter("track_start", clampf(EYE_APART / (_width_m * 0.5), 0.0, 1.0))
 	_floor_mat.set_shader_parameter("track_end", clampf(_spread() / (_width_m * 0.5), 0.0, 1.0))
 	_floor_mat.set_shader_parameter("fade", 0.0)
+	# Drawn over the grass (the shader skips the depth test), but before the beams and sparks, so they stay on top.
+	_floor_mat.render_priority = -1
 	var quad: PlaneMesh = PlaneMesh.new()
 	quad.size = Vector2(1.0, _width_m)
 	_floor = MeshInstance3D.new()

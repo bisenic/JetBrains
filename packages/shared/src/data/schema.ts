@@ -335,6 +335,9 @@ export const eventSchema = z.strictObject({
     centreOpacity: z.number().min(0).max(1),
     /** The two edge ticks of a cone or fan: as long as the real range, at the real angle. */
     coneTickOpacity: z.number().min(0).max(1),
+    /** A thin outline around the band (both sides and the round cap), drawn over the grass. */
+    edgeWidthM: z.number().positive(),
+    edgeOpacity: z.number().min(0).max(1),
   }),
   arena: z.strictObject({
     name: text,

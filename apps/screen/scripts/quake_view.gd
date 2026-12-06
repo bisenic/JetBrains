@@ -191,6 +191,9 @@ func _build_shock(color: Color) -> void:
 	_shock_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shock_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_shock_mat.albedo_color = Color(color.lerp(Color.WHITE, 0.6), 0.75)
+	# The sweep over the real cone must always show: drawn over the grass (and anything else in the way).
+	_shock_mat.no_depth_test = true
+	_shock_mat.render_priority = 3
 	_shock = MeshInstance3D.new()
 	_shock.mesh = SlashView.call("_sector", _range * 0.55, _range, _half)
 	_shock.material_override = _shock_mat

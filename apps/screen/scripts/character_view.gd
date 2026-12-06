@@ -48,6 +48,9 @@ var _hp_fg_mat: StandardMaterial3D
 var _shield: MeshInstance3D
 var _shield_mat: StandardMaterial3D
 var _loaded_root: Node3D
+## A thin dark outline around the body (model or placeholder), so a fighter is easy to spot in the grass. One
+## material for all fighters (shaders/outline.gdshader).
+static var _outline: ShaderMaterial
 var _loaded_nodes: Array[MeshInstance3D] = []
 var _loaded_fallback: Array[Label3D] = []
 var _charges: Label3D
@@ -71,8 +74,6 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 
 	_body_mat = StandardMaterial3D.new()
 	_body_mat.roughness = 0.45
-	_body_mat.emission_enabled = true
-	_body_mat.emission_energy_multiplier = 0.35
 
 	var capsule: CapsuleMesh = CapsuleMesh.new()
 	capsule.radius = BODY_RADIUS
@@ -103,6 +104,7 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 	visor.material_override = visor_mat
 	visor.position = Vector3(HEAD_RADIUS * 0.85, head.position.y + 0.03, 0.0)
 	_placeholder.add_child(visor)
+	_add_outline(_placeholder)
 
 	var ring_mesh: TorusMesh = TorusMesh.new()
 	ring_mesh.inner_radius = Config.player_radius() * 0.95
@@ -186,7 +188,6 @@ func setup(id: String, c: Color, camera_basis: Basis) -> void:
 func set_color(c: Color) -> void:
 	color = c
 	_body_mat.albedo_color = c
-	_body_mat.emission = c
 	_ring_mat.albedo_color = Color(c.r * 2.0, c.g * 2.0, c.b * 2.0)
 	_hp_fg_mat.albedo_color = c.lerp(Color.WHITE, 0.15)
 	_shield_mat.albedo_color = Color(c.r, c.g, c.b, 0.22)
@@ -221,6 +222,19 @@ func set_character(character: String) -> void:
 	if _model != null:
 		_body.add_child(_model)
 	_placeholder.visible = _model == null
+	if _model != null:
+		_add_outline(_model)
+
+
+## Puts the outline over every mesh under `node`.
+static func _add_outline(node: Node) -> void:
+	if _outline == null:
+		_outline = ShaderMaterial.new()
+		_outline.shader = preload("res://shaders/outline.gdshader")
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_overlay = _outline
+	for child: Node in node.get_children():
+		_add_outline(child)
 
 
 ## The fighter just fired (a new shot, laser, tornado or slash of theirs appeared).

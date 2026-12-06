@@ -23,8 +23,13 @@ const BORDER_RISE: Vector2 = Vector2(0.95, 1.3)
 ## Rock models (by the start of their name) small and simple enough to line the arena edge.
 const BORDER_MODELS: Array[String] = ["rock_round", "rock_06", "rock_02", "rock_03"]
 
-const GRASS: Color = Color("#5c9e42")
-const GRASS_OUTSIDE: Color = Color("#447a36")
+## The greens come from the palette of the tree and cliff models (tree_palette.png, maze_palette.png), so the
+## meadow, the ground around it, the cliff tops and the crowns read as one place: grass blades at the cliff
+## caps' middle green, the ground under them about the colour of a lit blade, so it reads as more grass.
+const GRASS: Color = Color("#4fb83a")
+const GRASS_OUTSIDE: Color = Color("#46aa37")
+## The ground under the meadow's grass: between the blades' body and their lighter tips, not a dark floor.
+const MEADOW_SOIL: Color = Color("#53b13b")
 const STONE: Color = Color("#9a9a93")
 const STONE_DARK: Color = Color("#7d7f7a")
 ## Between the rocks of the cliff around the arena: the grey of the rock models' shaded sides.
@@ -45,16 +50,29 @@ const SCENERY_BAND_M: float = 12.0
 ## What stands on the plateau around the meadow: [models folder, how many behind, how many on each side, room
 ## each needs (m), smallest and largest scale, model names to pick from (empty = all in the folder)]. Big
 ## things first, so the small ones fill the gaps. The first tree row is the big round crowns that stand out
-## of the forest at the back; the second is the forest itself, packed close.
+## of the forest at the back; the second is the forest itself, packed close. Behind the arena and along the
+## top of the sides the dense forest (FOREST_*) comes first, so these only fill what it leaves.
 const SCENERY: Array = [
 	["rock_big", 2, 1, 6.0, 0.9, 1.1, []],
-	["tree", 16, 5, 3.6, 1.5, 2.0, ["tree_round", "tree_umbrella", "tree_cube"]],
-	["tree", 70, 34, 1.6, 0.85, 1.3, []],
+	["tree", 0, 5, 3.6, 1.5, 2.0, ["tree_round", "tree_umbrella", "tree_cube"]],
+	["tree", 0, 34, 1.6, 0.85, 1.3, []],
 	["camp", 4, 2, 2.6, 2.1, 2.5, []],
 	["rock", 4, 2, 2.2, 0.8, 1.2, []],
 	["camp_kit", 4, 2, 1.8, 4.2, 4.8, []],
 	["bush", 20, 10, 1.2, 0.8, 1.3, []],
 ]
+## A dense forest of big-crowned trees (no pines, no small sparse crowns) behind the arena and down the top
+## part of both sides: trunks this far apart at least (m), so the crowns overlap into one canopy, scaled
+## between the two numbers. On the sides it thins out and stops FOREST_SIDE_SHARE of the way to the front.
+const FOREST_MODELS: Array[String] = ["tree_round", "tree_umbrella", "tree_cube"]
+const FOREST_ROOM_M: float = 2.5
+const FOREST_SCALE: Vector2 = Vector2(1.45, 2.1)
+const FOREST_SIDE_SHARE: float = 0.6
+const FOREST_TRIES: int = 6000
+## How far past the cliff rocks the first trunks stand (m).
+const FOREST_EDGE_M: float = 0.3
+## How high above the plateau the camera keeps the forest behind the arena in the picture (m).
+const FOREST_CROWN_IN_VIEW_M: float = 4.0
 ## In front of the arena there is no plateau but a beach and the sea (shaders/beach.gdshader). At the front
 ## corners the cliffs turn away to the sides in a quarter circle of this radius, so the beach widens into a bay.
 const HEADLAND_M: float = 7.0
@@ -86,6 +104,12 @@ const REED_SCALE: Vector2 = Vector2(3.0, 4.0)
 ## that lean is measured at (m), leaf shiver (m)] per models folder.
 const WIND_SHADER: Shader = preload("res://shaders/wind_foliage.gdshader")
 const WATER_SHADER: Shader = preload("res://shaders/water.gdshader")
+const GROUND_SHADER: Shader = preload("res://shaders/ground.gdshader")
+## Textures read straight from the repo (made by tests/leaf_textures.gd and tests/ground_texture.gd). Missing
+## files just mean plain colours.
+const LEAF_ALBEDO: String = "assets/models/terrain/tree/textures/leaves_albedo.png"
+const LEAF_NORMAL: String = "assets/models/terrain/tree/textures/leaves_normal.png"
+const GROUND_DETAIL: String = "assets/models/terrain/ground/meadow_detail.png"
 const GrassField = preload("res://scripts/grass_field.gd")
 const WIND: Dictionary = {
 	"tree": [0.14, 3.0, 0.025],
@@ -93,10 +117,31 @@ const WIND: Dictionary = {
 }
 ## Grass tufts grow this far past the arena edge (the camera sees little more).
 const GRASS_OUTSIDE_M: float = 16.0
+## Short grass on the flat tops of the maze cliffs: tries per square metre of a cliff's footprint, the colour
+## of the cliff's grassy cap, and how flat (normal y) and high (m) a spot must be to count as the top.
+const CLIFF_GRASS_PER_M2: float = 34.0
+const CLIFF_GRASS: Color = Color("#5cc840")
+const CLIFF_TOP_MIN_NORMAL_Y: float = 0.8
+const CLIFF_TOP_MIN_Y: float = 0.4
+## Grass a character walked through stands up again over this many seconds; a new trail spot is left every
+## GRASS_TRAIL_STEP_M metres.
+const GRASS_RECOVER_S: float = 0.9
+const GRASS_TRAIL_STEP_M: float = 0.6
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## kind -> Array of { "node": Node3D template, "aabb": AABB }
 var _models: Dictionary = {}
+var _grass_mats: Array[ShaderMaterial] = []
+var _leaf_albedo: Texture2D
+## Average colour of each texture, so the shaders use them as detail around 1 (no darker, no change of hue).
+var _texture_means: Dictionary = {}
+var _leaf_normal: Texture2D
+var _ground_detail: Texture2D
+var _ground_patches: NoiseTexture2D
+## The maze cliffs placed from the data's `scenery`, for the grass on their tops.
+var _cliff_nodes: Array[Node3D] = []
+## Where characters walked through the grass lately: x, y, z and how bent it still is (1 -> 0).
+var _grass_trail: Array[Vector4] = []
 
 
 func build() -> void:
@@ -104,7 +149,11 @@ func build() -> void:
 		child.queue_free()
 	_rng.seed = 7  # the same stones every run
 	_free_models()
+	_leaf_albedo = _load_texture(LEAF_ALBEDO)
+	_leaf_normal = _load_texture(LEAF_NORMAL)
+	_ground_detail = _load_texture(GROUND_DETAIL)
 	_models = {}
+	_cliff_nodes.clear()
 	for kind: String in ["rock", "rock_big", "tree", "bush", "wall", "hill", "maze", "shore",
 			"flower", "lily", "reed", "camp", "camp_kit"]:
 		_models[kind] = _load_models(kind)
@@ -113,7 +162,7 @@ func build() -> void:
 
 	_build_plateau(half_w, half_d)
 	_add_box("Meadow", Vector3(0.0, -GROUND_THICKNESS * 0.5, 0.0),
-		Vector3(half_w * 2.0, GROUND_THICKNESS, half_d * 2.0), GRASS, false)
+		Vector3(half_w * 2.0, GROUND_THICKNESS, half_d * 2.0), MEADOW_SOIL, false)
 	_build_border(half_w, half_d)
 
 	for o: Variant in Config.water():
@@ -143,11 +192,40 @@ func build() -> void:
 	_build_flowers(half_w, half_d)
 	if "--show-collision" in OS.get_cmdline_user_args():
 		_show_collision()
-	GrassField.build(self, half_w, half_d, GRASS_OUTSIDE_M, PLATEAU_HEIGHT, Config.water(), Config.obstacles(),
-		GRASS, GRASS_OUTSIDE, _rng, func(x: float, z: float) -> bool: return _on_plateau(x, z, half_w + 0.5, half_d + 0.5))
+	_grass_mats = GrassField.build(self, half_w, half_d, GRASS_OUTSIDE_M, PLATEAU_HEIGHT, Config.water(), Config.obstacles(),
+		GRASS, GRASS_OUTSIDE, _rng, func(x: float, z: float) -> bool: return _on_plateau(x, z, half_w + 0.5, half_d + 0.5),
+		_cliff_tops(), CLIFF_GRASS)
 
 
 ## Points on the arena outline (+ a little height) for the camera to frame.
+## Parts the grass around `points` (where the characters are now) and along the trail they leave behind.
+func update_grass(points: PackedVector3Array, delta: float) -> void:
+	if _grass_mats.is_empty():
+		return
+	var kept: Array[Vector4] = []
+	for t: Vector4 in _grass_trail:
+		t.w -= delta / GRASS_RECOVER_S
+		if t.w > 0.0:
+			kept.append(t)
+	_grass_trail = kept
+	for p: Vector3 in points:
+		# A new trail spot once the character is a step away from every spot still there.
+		var fresh: bool = true
+		for t: Vector4 in _grass_trail:
+			if Vector2(t.x - p.x, t.z - p.z).length() < GRASS_TRAIL_STEP_M:
+				fresh = false
+				break
+		if fresh:
+			_grass_trail.append(Vector4(p.x, p.y, p.z, 1.0))
+	_grass_trail.sort_custom(func(a: Vector4, b: Vector4) -> bool: return a.w > b.w)
+	var movers: PackedVector4Array = PackedVector4Array()
+	for p: Vector3 in points:
+		movers.append(Vector4(p.x, p.y, p.z, 1.0))
+	for t: Vector4 in _grass_trail:
+		movers.append(t)
+	GrassField.set_movers(_grass_mats, movers)
+
+
 func frame_points() -> PackedVector3Array:
 	var pts: PackedVector3Array = PackedVector3Array()
 	var w: float = Config.arena_half_width() + 0.4
@@ -156,6 +234,8 @@ func frame_points() -> PackedVector3Array:
 		pts.append(Vector3(corner.x * w, 0.0, corner.y * d))
 	# Heads/name tags at the back edge must stay on screen too.
 	pts.append(Vector3(0.0, 2.4, -d))
+	# The first crowns of the forest behind the cliff: the top of the screen shows canopy, not bare trunks.
+	pts.append(Vector3(0.0, PLATEAU_HEIGHT + FOREST_CROWN_IN_VIEW_M, -d - BORDER_BAND_M - FOREST_EDGE_M))
 	# In front the view runs on over the beach to the first of the sea.
 	pts.append(Vector3(-w, 0.0, d + BEACH_IN_VIEW_M))
 	pts.append(Vector3(w, 0.0, d + BEACH_IN_VIEW_M))
@@ -189,13 +269,14 @@ func _load_models(kind: String) -> Array:
 			scene.free()
 			continue
 		if WIND.has(kind):
-			_add_wind(scene, WIND[kind])
+			_add_wind(scene, WIND[kind], kind == "tree")
 		out.append({"node": scene, "aabb": box, "name": file.get_basename()})
 	return out
 
 
-## Swaps every material of a model for the wind shader, keeping its colours and palette texture.
-func _add_wind(node: Node, wind: Array) -> void:
+## Swaps every material of a model for the wind shader, keeping its colours and palette texture. `leaves`:
+## the green parts also wear the leaf textures.
+func _add_wind(node: Node, wind: Array, leaves: bool) -> void:
 	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
 		var mi: MeshInstance3D = node
 		for i: int in range(mi.mesh.get_surface_count()):
@@ -211,9 +292,63 @@ func _add_wind(node: Node, wind: Array) -> void:
 				mat.set_shader_parameter("roughness", old.roughness)
 				if old.albedo_texture != null:
 					mat.set_shader_parameter("albedo_tex", old.albedo_texture)
+			if leaves and _leaf_albedo != null and _leaf_normal != null:
+				mat.set_shader_parameter("use_leaves", true)
+				mat.set_shader_parameter("leaf_albedo", _leaf_albedo)
+				mat.set_shader_parameter("leaf_mean", _texture_means.get(_leaf_albedo, Vector3(0.5, 0.5, 0.5)))
+				mat.set_shader_parameter("leaf_normal", _leaf_normal)
 			mi.set_surface_override_material(i, mat)
 	for child: Node in node.get_children():
-		_add_wind(child, wind)
+		_add_wind(child, wind, leaves)
+
+
+## An image from the repo as a mipmapped texture, or null if it is not there.
+func _load_texture(rel_path: String) -> Texture2D:
+	var root: String = Config.repo_root if Config.repo_root != "" else Config.data_dir.get_base_dir()
+	var path: String = root.path_join(rel_path)
+	if root == "" or not FileAccess.file_exists(path):
+		return null
+	var img: Image = Image.load_from_file(path)
+	if img == null or img.is_empty():
+		return null
+	var small: Image = img.duplicate() as Image
+	small.resize(32, 32, Image.INTERPOLATE_BILINEAR)
+	var sum: Vector3 = Vector3.ZERO
+	for y: int in range(32):
+		for x: int in range(32):
+			# Linear, as the shaders read a source_color texture.
+			var c: Color = small.get_pixel(x, y).srgb_to_linear()
+			sum += Vector3(c.r, c.g, c.b)
+	img.generate_mipmaps()
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_texture_means[tex] = sum / 1024.0
+	return tex
+
+
+## The material of a surface: grassy ground (MEADOW_SOIL, GRASS_OUTSIDE) gets the ground shader with its
+## texture of tiny blades, anything else a plain colour.
+func _surface_material(color: Color) -> Material:
+	if _ground_detail != null and (color == MEADOW_SOIL or color == GRASS_OUTSIDE):
+		if _ground_patches == null:
+			var noise: FastNoiseLite = FastNoiseLite.new()
+			noise.seed = 17
+			noise.frequency = 0.02
+			_ground_patches = NoiseTexture2D.new()
+			_ground_patches.width = 128
+			_ground_patches.height = 128
+			_ground_patches.seamless = true
+			_ground_patches.noise = noise
+		var ground: ShaderMaterial = ShaderMaterial.new()
+		ground.shader = GROUND_SHADER
+		ground.set_shader_parameter("color", color)
+		ground.set_shader_parameter("detail", _ground_detail)
+		ground.set_shader_parameter("detail_mean", _texture_means.get(_ground_detail, Vector3(0.5, 0.5, 0.5)))
+		ground.set_shader_parameter("patches", _ground_patches)
+		return ground
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 1.0
+	return mat
 
 
 ## The templates are never in the scene tree, so nothing else frees them.
@@ -365,10 +500,53 @@ func _build_placed(list: Variant) -> void:
 				node.position = _start(item)
 				node.rotation.y = deg_to_rad(float((item as Dictionary).get("yawDeg", 0.0)))
 				add_child(node)
+				if path.begins_with("maze/"):
+					_cliff_nodes.append(node)
 				found = true
 				break
 		if not found:
 			push_warning("[Arena] scenery model not found: %s" % path)
+
+
+## Spots on the flat tops of the maze cliffs, found by dropping rays onto their meshes from above.
+func _cliff_tops() -> PackedVector3Array:
+	var out: PackedVector3Array = PackedVector3Array()
+	for cliff: Node3D in _cliff_nodes:
+		var faces: PackedVector3Array = PackedVector3Array()
+		_collect_faces(cliff, faces)
+		if faces.is_empty():
+			continue
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = faces
+		var mesh: ArrayMesh = ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var tri: TriangleMesh = mesh.generate_triangle_mesh()
+		var box: AABB = AABB(faces[0], Vector3.ZERO)
+		for v: Vector3 in faces:
+			box = box.expand(v)
+		var tries: int = int(box.size.x * box.size.z * CLIFF_GRASS_PER_M2)
+		for i: int in range(tries):
+			var from: Vector3 = Vector3(_rng.randf_range(box.position.x, box.end.x), box.end.y + 1.0,
+				_rng.randf_range(box.position.z, box.end.z))
+			var hit: Dictionary = tri.intersect_ray(from, Vector3.DOWN)
+			if hit.is_empty():
+				continue
+			var at: Vector3 = hit["position"]
+			var n: Vector3 = (hit["normal"] as Vector3).normalized()
+			if absf(n.y) >= CLIFF_TOP_MIN_NORMAL_Y and at.y >= CLIFF_TOP_MIN_Y:
+				out.append(at)
+	return out
+
+
+## Every triangle of the meshes under `node`, in world space.
+func _collect_faces(node: Node, faces: PackedVector3Array) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var xf: Transform3D = (node as MeshInstance3D).global_transform
+		for v: Vector3 in (node as MeshInstance3D).mesh.get_faces():
+			faces.append(xf * v)
+	for child: Node in node.get_children():
+		_collect_faces(child, faces)
 
 
 ## True when a spot is on a pond or inside an obstacle (or closer to one than `margin`).
@@ -446,6 +624,7 @@ func _build_scenery(half_w: float, half_d: float) -> void:
 		Rect2(half_w + HEADLAND_M, half_d, band, HEADLAND_M),
 	]
 	var placed: Array[Vector3] = []  # x, z and, in y, the room that thing needs
+	_build_forest(half_w, half_d, placed)
 	for row: Array in SCENERY:
 		var list: Array = []
 		for entry: Variant in _models.get(str(row[0]), []):
@@ -477,6 +656,49 @@ func _build_scenery(half_w: float, half_d: float) -> void:
 				count -= 1
 				_place_model(list[_rng.randi_range(0, list.size() - 1)], Vector3(x, PLATEAU_HEIGHT, z),
 					_rng.randf_range(float(row[4]), float(row[5])), _rng.randf_range(0.0, TAU))
+
+
+## The dense forest (FOREST_*): as many big-crowned trees as fit behind the arena, and on the sides as many as
+## fit near the top, fewer and fewer towards the front. Adds every tree to `placed`.
+func _build_forest(half_w: float, half_d: float, placed: Array[Vector3]) -> void:
+	var list: Array = []
+	for entry: Variant in _models.get("tree", []):
+		for prefix: String in FOREST_MODELS:
+			if str((entry as Dictionary)["name"]).begins_with(prefix):
+				list.append(entry)
+				break
+	if list.is_empty():
+		return
+	var side_end: float = -half_d + 2.0 * half_d * FOREST_SIDE_SHARE
+	# Right behind the cliff (closer than the other scenery): from the steep camera a tall tree's crown shows
+	# well beyond its foot, so trees any further back would be off the top of the screen.
+	var near: float = BORDER_BAND_M + FOREST_EDGE_M
+	var band: float = SCENERY_BAND_M
+	var forest: Array[Rect2] = [
+		Rect2(-half_w - near - band, -half_d - near - band, (half_w + near + band) * 2.0, band),
+		Rect2(-half_w - near - band, -half_d - near, band, half_d * 2.0),
+		Rect2(half_w + near, -half_d - near, band, half_d * 2.0),
+	]
+	for area: Rect2 in forest:
+		for i: int in range(FOREST_TRIES):
+			var x: float = _rng.randf_range(area.position.x, area.end.x)
+			var z: float = _rng.randf_range(area.position.y, area.end.y)
+			# Thinner towards the front, gone past side_end (always full behind the arena).
+			if z > -half_d and _rng.randf() > 1.0 - smoothstep(-half_d + 2.0, side_end, z):
+				continue
+			if not _on_plateau(x, z, half_w + FOREST_EDGE_M, half_d + FOREST_EDGE_M) \
+					or _crowded(placed, x, z, FOREST_ROOM_M):
+				continue
+			placed.append(Vector3(x, FOREST_ROOM_M, z))
+			_place_model(list[_rng.randi_range(0, list.size() - 1)], Vector3(x, PLATEAU_HEIGHT, z),
+				_rng.randf_range(FOREST_SCALE.x, FOREST_SCALE.y), _rng.randf_range(0.0, TAU))
+
+
+func _crowded(placed: Array[Vector3], x: float, z: float, room: float) -> bool:
+	for other: Vector3 in placed:
+		if Vector2(other.x - x, other.z - z).length() < (other.y + room) * 0.5:
+			return true
+	return false
 
 
 # --- pieces -----------------------------------------------------------------------------------
@@ -554,13 +776,10 @@ func _add_quarter(node_name: String, centre: Vector3, side: float, from_r: float
 			# Both windings, so the sheet shows from either side whichever way `side` turned it.
 			for i: int in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:
 				st.add_vertex(quad[i])
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 1.0
 	var node: MeshInstance3D = MeshInstance3D.new()
 	node.name = node_name
 	node.mesh = st.commit()
-	node.material_override = mat
+	node.material_override = _surface_material(color)
 	node.position = centre
 	add_child(node)
 
@@ -759,13 +978,10 @@ func _add_box(node_name: String, at: Vector3, size: Vector3, color: Color, shado
 
 
 func _add_mesh(node_name: String, mesh: Mesh, at: Vector3, color: Color, shadow: bool) -> MeshInstance3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 1.0
 	var node: MeshInstance3D = MeshInstance3D.new()
 	node.name = node_name
 	node.mesh = mesh
-	node.material_override = mat
+	node.material_override = _surface_material(color)
 	node.position = at
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow \
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

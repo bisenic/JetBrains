@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_disabled, shadows_disabled;
+// depth_test_disabled: where the beam hits must always show, drawn over the grass and anything else in the way.
 
 // The ground under Idea's laser: a charred strip as wide as the real hit band, with two molten tracks under the
 // two eye beams (they start close together at the feet and spread towards the end). UV.x runs along the beam,

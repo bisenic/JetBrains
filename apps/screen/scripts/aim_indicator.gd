@@ -6,7 +6,9 @@ extends Node3D
 ##   - a faint band exactly as long as the range and as wide as the shot's hit width, with the round cap of
 ##     the shot's body at the far end;
 ##   - a thin dashed centre line of the same length;
-##   - for a fan or a cone, two edge ticks at the real angle, as long as the range.
+##   - for a fan or a cone, two edge ticks at the real angle, as long as the range;
+##   - a thin, clearer outline around the band (both sides and the round cap).
+## Drawn over everything (no depth test), so the grass, a cliff or a fighter never hides where a shot goes.
 ## Attacks that do not travel (heal, reflect, trap, wall) show nothing.
 ## Only opacities, dash sizes and the fade time are style, and they come from data/event.json (`aim`).
 ## Lies flat on the floor; local +x is the aim direction.
@@ -17,6 +19,8 @@ const CAP_SEGMENTS: int = 12
 var _band: MeshInstance3D
 var _centre: MeshInstance3D
 var _ticks: Array[MeshInstance3D] = []
+var _edge: MeshInstance3D
+var _edge_mat: StandardMaterial3D
 var _band_mat: StandardMaterial3D
 var _centre_mat: StandardMaterial3D
 var _tick_mat: StandardMaterial3D
@@ -28,6 +32,7 @@ var _built: Vector3 = Vector3(-1.0, -1.0, -1.0)
 var _opacity: float = 0.12
 var _centre_opacity: float = 0.3
 var _tick_opacity: float = 0.2
+var _edge_opacity: float = 0.75
 var _fade_s: float = 0.1
 
 
@@ -35,15 +40,19 @@ func setup(color: Color, start_m: float) -> void:
 	_opacity = Config.aim_num("opacity")
 	_centre_opacity = Config.aim_num("centreOpacity")
 	_tick_opacity = Config.aim_num("coneTickOpacity")
+	_edge_opacity = Config.aim_num("edgeOpacity")
 	_fade_s = maxf(0.001, Config.aim_num("fadeMs") / 1000.0)
 	_start_m = start_m
 	_band_mat = _make_material(color)
 	_centre_mat = _make_material(color)
 	_tick_mat = _make_material(color)
+	_edge_mat = _make_material(color)
 	_band = _mesh_node(_band_mat)
+	_edge = _mesh_node(_edge_mat)
 	_centre = _mesh_node(_centre_mat)
 	add_child(_band)
 	add_child(_centre)
+	add_child(_edge)
 	for i: int in range(2):
 		var tick: MeshInstance3D = _mesh_node(_tick_mat)
 		add_child(tick)
@@ -55,7 +64,7 @@ func setup(color: Color, start_m: float) -> void:
 func set_color(color: Color) -> void:
 	if _band_mat == null:
 		return
-	for m: StandardMaterial3D in [_band_mat, _centre_mat, _tick_mat]:
+	for m: StandardMaterial3D in [_band_mat, _centre_mat, _tick_mat, _edge_mat]:
 		m.albedo_color = Color(color, m.albedo_color.a)
 
 
@@ -82,7 +91,9 @@ func update_aim(has_aim: bool, angle: float, shape: Dictionary, delta: float) ->
 	# Angles are atan2(z, x); local +x forward, so the yaw is -angle.
 	_band.rotation.y = -_angle
 	_centre.rotation.y = -_angle
+	_edge.rotation.y = -_angle
 	_band_mat.albedo_color.a = _opacity * _alpha
+	_edge_mat.albedo_color.a = _edge_opacity * _alpha
 	_centre_mat.albedo_color.a = _centre_opacity * _alpha
 	_tick_mat.albedo_color.a = _tick_opacity * _alpha
 	var cone_half: float = _built.z
@@ -126,6 +137,21 @@ func _build(shape: Vector3) -> void:
 		_band_end = length + r
 	_set_mesh(_band, bv, bi)
 
+	# Outline of the band: a thin strip along both sides, then round the cap.
+	var ev: PackedVector3Array = PackedVector3Array()
+	var ei: PackedInt32Array = PackedInt32Array()
+	if width > 0.0:
+		var r: float = width * 0.5
+		var ew: float = Config.aim_num("edgeWidthM")
+		for side: float in [-1.0, 1.0]:
+			_strip(ev, ei, Vector3(start, 0.0, side * r), Vector3(length, 0.0, side * r), ew)
+		for i: int in range(CAP_SEGMENTS):
+			var a1: float = -PI * 0.5 + PI * float(i) / float(CAP_SEGMENTS)
+			var a2: float = -PI * 0.5 + PI * float(i + 1) / float(CAP_SEGMENTS)
+			_strip(ev, ei, Vector3(length + cos(a1) * r, 0.0, sin(a1) * r),
+				Vector3(length + cos(a2) * r, 0.0, sin(a2) * r), ew)
+	_set_mesh(_edge, ev, ei)
+
 	# Dashed centre line. Dashes are laid from the far end back, so the last dash ends exactly at the range.
 	var cv: PackedVector3Array = PackedVector3Array()
 	var ci: PackedInt32Array = PackedInt32Array()
@@ -151,7 +177,26 @@ static func _make_material(color: Color) -> StandardMaterial3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.albedo_color = Color(color, 0.0)
 	m.disable_receive_shadows = true
+	# Always on top: grass, cliffs and fighters never hide it.
+	m.no_depth_test = true
+	m.render_priority = 4
 	return m
+
+
+## A flat strip `width` wide from `a` to `b` (on the floor).
+static func _strip(verts: PackedVector3Array, indices: PackedInt32Array, a: Vector3, b: Vector3, width: float) -> void:
+	var along: Vector3 = b - a
+	if along.length() < 0.0001:
+		return
+	var across: Vector3 = Vector3(-along.z, 0.0, along.x).normalized() * width * 0.5
+	# A little longer at both ends, so neighbouring strips of the cap join without gaps.
+	var ext: Vector3 = along.normalized() * width * 0.5
+	var base: int = verts.size()
+	verts.append(a - ext - across)
+	verts.append(b + ext - across)
+	verts.append(b + ext + across)
+	verts.append(a - ext + across)
+	indices.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
 
 
 static func _quad(verts: PackedVector3Array, indices: PackedInt32Array, x1: float, x2: float, width: float) -> void:

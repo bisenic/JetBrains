@@ -47,7 +47,7 @@ var tips: Array = []
 const FALLBACK_EVENT: Dictionary = {
 	"eventName": "Syntax Brawl",
 	"aim": { "opacity": 0.12, "fadeMs": 100.0, "dashM": 0.25, "gapM": 0.2, "centreWidthM": 0.05,
-		"centreOpacity": 0.3, "coneTickOpacity": 0.2 },
+		"centreOpacity": 0.3, "coneTickOpacity": 0.2, "edgeWidthM": 0.06, "edgeOpacity": 0.75 },
 	"arena": { "halfWidthM": 15.0, "halfDepthM": 12.5, "playerRadiusM": 0.5, "obstacles": [], "water": [] },
 }
 

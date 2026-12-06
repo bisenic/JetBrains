@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, depth_test_disabled, shadows_disabled;
+// depth_test_disabled: the real hit radius must always show, drawn over the grass and anything else in the way.
 
 // The ground under a stylized tornado, drawn on a flat square (UV 0..1, the centre is the tornado's axis and the
 // square's half side is the real hit radius). A dark patch under the funnel, spiral wind arms turning in towards

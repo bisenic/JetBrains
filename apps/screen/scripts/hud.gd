@@ -15,6 +15,9 @@ const ACCENT3: Color = Color("#7f52ff")
 const TEXT: Color = Color("#ffffff")
 const DIM: Color = Color("#b9b3d6")
 const TITLE_SIZE: int = 150
+const FPS_SIZE: int = 18
+## Seconds between updates of the FPS readout, so the number can be read.
+const FPS_REFRESH_S: float = 0.5
 
 var world: WorldView
 
@@ -43,6 +46,8 @@ var _corner: VBoxContainer
 var _corner_qr: TextureRect
 var _corner_url: Label
 var _status: Label
+var _fps: Label                    ## small frames-per-second readout, bottom right, for the operator
+var _fps_refresh: float = 0.0
 var _overlay: Control
 var _title: Label
 var _subtitle: Label
@@ -162,9 +167,19 @@ func _ready() -> void:
 	_big_url.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_big_qr_box.add_child(_big_url)
 
-	# QR corner and status line stay on top of the phase screens.
+	_fps = _label(FPS_SIZE, DIM, 4)
+	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_fps.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_fps.offset_left = -200
+	_fps.offset_top = -40
+	_fps.offset_right = -14
+	_fps.offset_bottom = -10
+	root.add_child(_fps)
+
+	# QR corner, status line and FPS stay on top of the phase screens.
 	root.move_child(_corner, -1)
 	root.move_child(_status, -1)
+	root.move_child(_fps, -1)
 
 	_http = HTTPRequest.new()
 	_http.timeout = 5.0
@@ -244,6 +259,11 @@ func on_connection(up: bool) -> void:
 # --- per frame --------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_fps_refresh -= delta
+	if _fps_refresh <= 0.0:
+		_fps_refresh = FPS_REFRESH_S
+		_fps.text = "%d FPS" % roundi(Engine.get_frames_per_second())
+
 	if Net.connected:
 		_status.text = "  ·  ".join(Config.warnings)  # data/config problems for the operator, normally empty
 	elif ServerHost.message != "":
