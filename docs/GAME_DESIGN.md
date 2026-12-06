@@ -316,13 +316,15 @@ On pickup, the big screen shows the real shortcut (*"Multi-cursor: Alt+Click in 
   where they draw their character's shapes and see their scores.
 - **Lobby.** After scanning the QR code a player lands in the lobby: they pick a fighter from the ones still free
   (portrait on a pedestal, name, two-word tagline), tap **READY**, and can change the fighter any time before the
-  start. The big screen shows every player's fighter on a pedestal and who is ready.
-- A round never starts on its own: the operator presses **Esc** on the big screen and chooses START GAME. The ready
-  players go to the vote (10 s, skipped with one mode) and straight into the round; whoever is not ready sits it out.
+  start. The big screen shows every player's fighter standing on a pedestal in the fighter's colour: the player's
+  name above, the attack below, and who is ready.
+- **Start.** Once everybody in the lobby is ready, a 10 s countdown runs on the big screen and on every phone, and the
+  round starts by itself (anyone un-readying, changing fighter or joining stops it). **BEGIN MATCH** on the big
+  screen (or **Enter**) starts it right away with the ready players. They go to the vote (10 s, skipped with one
+  mode) and straight into the round; whoever is not ready sits it out.
 - **After a round** the results stay until the players decide: **PLAY AGAIN** (same mode, same fighters, starts when
   every player asked for it) or **RETURN TO LOBBY** (one player is enough, e.g. to let someone else swap in).
-- **Esc** on the big screen is the operator menu: START GAME in the lobby, RETURN TO LOBBY outside it, QUIT GAME
-  always. Pressed during a round it pauses the round for everyone (phones show PAUSED) until RESUME / Esc.
+- **Esc** on the big screen is the operator menu: RETURN TO LOBBY outside the lobby, QUIT GAME always. Pressed during a round it pauses the round for everyone (phones show PAUSED) until RESUME / Esc.
 
 ## 11. Booth / operator features
 

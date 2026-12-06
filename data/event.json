@@ -10,7 +10,7 @@
     { "minScore": 300, "label": "Sticker" },
     { "minScore": 800, "label": "T-shirt" }
   ],
-  "timings": { "resultsMs": 5000, "tipMs": 5000, "voteMs": 10000, "pickMs": 10000, "respawnMs": 3000, "spawnShieldMs": 2000 },
+  "timings": { "resultsMs": 5000, "tipMs": 5000, "voteMs": 10000, "lobbyCountdownMs": 10000, "pickMs": 10000, "respawnMs": 3000, "spawnShieldMs": 2000 },
   "scoring": {
     "perfectBonus": 0.1,
     "otherShapeCap": 50,

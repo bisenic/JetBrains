@@ -804,6 +804,15 @@ input {
 .small-hint {
   font-size: 0.8rem;
 }
+/* Everybody is ready: the round starts on its own (the same countdown as the big screen). */
+.lobby-countdown {
+  margin: 0;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
+}
 .server-pick {
   position: fixed;
   inset: 0;

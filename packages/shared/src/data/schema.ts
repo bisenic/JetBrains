@@ -279,6 +279,8 @@ export const eventSchema = z.strictObject({
     resultsMs: ms,
     tipMs: ms,
     voteMs: ms,
+    /** Lobby: once everybody here is ready, the round starts this long after (the operator can start it sooner). */
+    lobbyCountdownMs: ms,
     pickMs: ms,
     respawnMs: ms,
     spawnShieldMs: ms,

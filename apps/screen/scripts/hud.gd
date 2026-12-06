@@ -8,7 +8,19 @@ extends CanvasLayer
 ## Layout is designed for 1920x1080; the project stretches canvas items to any resolution.
 
 const QR_PATH: String = "/qr.png"
-const BG: Color = Color(0.03, 0.02, 0.07, 0.82)
+## Dark tint over the blurred arena (see BLUR_SHADER): lighter than before, the blur keeps the text readable.
+const BG: Color = Color(0.03, 0.02, 0.07, 0.66)
+const BLUR_SHADER: Shader = preload("res://shaders/backdrop_blur.gdshader")
+## Rounded cartoon display face for the big titles; JetBrains Mono for anything that reads as code.
+const TITLE_FONT: Font = preload("res://fonts/LilitaOne-Regular.ttf")
+const MONO_FONT: Font = preload("res://fonts/JetBrainsMono-ExtraBold.ttf")
+## Fredoka (variable, set to SemiBold) for the smaller running text: rounded like the titles, easy to read.
+const BODY_FONT_FILE: FontFile = preload("res://fonts/Fredoka.ttf")
+const READY_COLOR: Color = Color("#21d789")
+## Lobby tagline, written as code with syntax colours (one colour per step).
+const TAGLINE_BBCODE: String = "[color=#8be9fd]scan[/color][color=#b9b3d6]()[/color]" \
+		+ "[color=#6f6a8f] → [/color][color=#c3a6ff]draw[/color][color=#b9b3d6]()[/color]" \
+		+ "[color=#6f6a8f] → [/color][color=#ff7a9a]smash[/color][color=#b9b3d6]()[/color]"
 const ACCENT: Color = Color("#fe2857")
 const ACCENT2: Color = Color("#fc801d")
 const ACCENT3: Color = Color("#7f52ff")
@@ -51,6 +63,10 @@ var _fps_refresh: float = 0.0
 var _overlay: Control
 var _title: Label
 var _subtitle: Label
+var _tagline: RichTextLabel        ## lobby only: `scan() → draw() → smash()` in the mono font
+var _begin_row: HBoxContainer      ## lobby only: BEGIN MATCH (or Enter) + the auto-start countdown
+var _begin: Button
+var _start_in: Label
 var _body: Label
 var _list: VBoxContainer           ## vote rows / results rows (coloured), shown instead of `_body`
 var _big_qr_box: VBoxContainer
@@ -115,8 +131,16 @@ func _ready() -> void:
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_overlay)
+	var blur: ColorRect = ColorRect.new()
+	var blur_mat: ShaderMaterial = ShaderMaterial.new()
+	blur_mat.shader = BLUR_SHADER
+	blur.material = blur_mat
+	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(blur)
 	var bg: ColorRect = ColorRect.new()
 	bg.color = BG
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(bg)
 
@@ -144,10 +168,28 @@ func _ready() -> void:
 	hbox.add_child(text_col)
 	_title = _label(TITLE_SIZE, TEXT, 18)
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_title.label_settings.font = TITLE_FONT
+	# Hard drop shadow under the outline: the sticker look of a cartoon logo.
+	_title.label_settings.shadow_size = 18
+	_title.label_settings.shadow_color = Color(0, 0, 0, 0.5)
+	_title.label_settings.shadow_offset = Vector2(0, 10)
 	text_col.add_child(_title)
 	_subtitle = _label(64, ACCENT2, 10)
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_col.add_child(_subtitle)
+	_tagline = RichTextLabel.new()
+	_tagline.bbcode_enabled = true
+	_tagline.fit_content = true
+	_tagline.scroll_active = false
+	_tagline.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_tagline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tagline.add_theme_font_override("normal_font", MONO_FONT)
+	_tagline.add_theme_font_size_override("normal_font_size", 58)
+	_tagline.add_theme_constant_override("outline_size", 10)
+	_tagline.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_tagline.text = TAGLINE_BBCODE
+	_tagline.visible = false
+	text_col.add_child(_tagline)
 	_countdown = _label(84, ACCENT, 12)
 	text_col.add_child(_countdown)
 	_body = _label(56, TEXT, 10)
@@ -156,6 +198,31 @@ func _ready() -> void:
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 6)
 	text_col.add_child(_list)
+
+	# Lobby: start now without waiting for the countdown (the server still checks there are enough ready players).
+	_begin_row = HBoxContainer.new()
+	_begin_row.add_theme_constant_override("separation", 36)
+	_begin_row.visible = false
+	text_col.add_child(_begin_row)
+	_begin = Button.new()
+	_begin.text = "BEGIN MATCH"
+	_begin.focus_mode = Control.FOCUS_NONE  # Enter is handled in _unhandled_input, never twice
+	_begin.custom_minimum_size = Vector2(440, 104)
+	_begin.add_theme_font_override("font", TITLE_FONT)
+	_begin.add_theme_font_size_override("font_size", 58)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_begin.add_theme_color_override(state, TEXT)
+	_begin.add_theme_constant_override("outline_size", 10)
+	_begin.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	_begin.add_theme_stylebox_override("normal", _button_box(ACCENT, Color(1, 1, 1, 0.9)))
+	_begin.add_theme_stylebox_override("hover", _button_box(ACCENT.lightened(0.15), TEXT))
+	_begin.add_theme_stylebox_override("pressed", _button_box(ACCENT.darkened(0.2), TEXT))
+	_begin.pressed.connect(_on_begin)
+	_begin_row.add_child(_begin)
+	_start_in = _label(54, TEXT, 10)
+	_start_in.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_start_in.size_flags_vertical = Control.SIZE_FILL
+	_begin_row.add_child(_start_in)
 
 	_big_qr_box = VBoxContainer.new()
 	_big_qr_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -289,6 +356,16 @@ func _process(delta: float) -> void:
 	else:
 		_countdown.text = ""
 
+	if _begin_row.visible:
+		# The attract `endsAt` is the auto-start: everybody here is ready (see PROTOCOL.md).
+		var auto_left: float = (_phase_ends_at - Net.server_now_ms()) / 1000.0 if _phase_ends_at > 0.0 else 0.0
+		if auto_left > 0.0:
+			_start_in.text = "starting in %d" % int(ceil(auto_left))
+			_start_in.label_settings.font_color = TEXT
+		else:
+			_start_in.text = "or press Enter"
+			_start_in.label_settings.font_color = DIM
+
 	_scoreboard_refresh -= delta
 	if _scoreboard_refresh <= 0.0:
 		_scoreboard_refresh = 0.25
@@ -374,6 +451,9 @@ func _show_phase() -> void:
 	_phase_box.offset_bottom = -90
 	_big_qr.custom_minimum_size = Vector2(560, 560)
 	_subtitle.visible = true
+	_tagline.visible = false
+	_begin_row.visible = false
+	_countdown.visible = true
 	_title.label_settings.font_color = TEXT
 	_title.label_settings.font_size = TITLE_SIZE
 	for c: Node in _list.get_children():
@@ -414,8 +494,12 @@ func _show_phase() -> void:
 			_body.text = _tip
 		_:
 			_title.text = _event_name if _event_name != "" else str(Config.event.get("eventName", "Syntax Brawl"))
-			_subtitle.text = "Scan  ·  Draw code  ·  Smash"
+			_subtitle.visible = false
+			_tagline.visible = true
 			_body.text = _attract_text()
+			_body.visible = _body.text != ""
+			_begin_row.visible = _can_begin()
+			_countdown.visible = false  # the lobby's countdown sits next to BEGIN MATCH
 			_big_qr_box.visible = true
 			# With people in the lobby the text and the QR move up: the fighters line up along the bottom.
 			if not _lobby_players.is_empty():
@@ -424,7 +508,7 @@ func _show_phase() -> void:
 				_phase_box.offset_bottom = -600
 				_big_qr.custom_minimum_size = Vector2(330, 330)
 				_title.label_settings.font_size = 104
-				_subtitle.visible = false
+				_tagline.visible = false
 			_stage.call("update_players", _lobby_players)
 
 
@@ -442,14 +526,44 @@ func _rematch_text() -> String:
 
 func _attract_text() -> String:
 	if _lobby_players.is_empty():
-		return "Scan the QR code with your phone to play!"
+		return ""  # the big QR speaks for itself
+	var ready: int = _ready_count()
+	var need: int = Config.min_players_to_start()
+	if ready == 0:
+		return "Pick a fighter and tap READY on your phone"
+	if ready < _lobby_players.size():
+		return "%d of %d ready, waiting for the rest" % [ready, _lobby_players.size()]
+	if ready < need:
+		return "Everyone's ready! Waiting for %d more %s" % [need - ready, "player" if need - ready == 1 else "players"]
+	return "Everyone's ready!"
+
+
+func _ready_count() -> int:
 	var ready: int = 0
 	for p: Variant in _lobby_players:
 		if p is Dictionary and (p as Dictionary).get("ready") == true:
 			ready += 1
-	if ready >= Config.min_players_to_start():
-		return "%d of %d ready  ·  press ESC to start" % [ready, _lobby_players.size()]
-	return "Pick a fighter and tap READY on your phone"
+	return ready
+
+
+## BEGIN MATCH shows only when the server would accept `start`: enough ready players (the rest sit it out).
+func _can_begin() -> bool:
+	return Net.connected and not _lobby_players.is_empty() and _ready_count() >= Config.min_players_to_start()
+
+
+func _on_begin() -> void:
+	if _begin_row.visible:
+		Net.send_start()
+
+
+## Enter on the big screen = BEGIN MATCH. While the Esc menu is open its focused button takes Enter first.
+func _unhandled_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	if (key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER) and _begin_row.visible and _overlay.visible:
+		get_viewport().set_input_as_handled()
+		_on_begin()
 
 
 ## One row per mode in `lobby.votes`: name, live vote count, and the one-line description from data/modes.json.
@@ -498,7 +612,7 @@ func _pick_text() -> String:
 			continue
 		var d: Dictionary = p
 		var ch: Variant = d.get("character")
-		lines.append("%s  →  %s" % [str(d.get("name", "?")), Config.character_name(str(ch)) if ch != null and str(ch) != "" else "choosing..."])
+		lines.append("%s → %s" % [str(d.get("name", "?")), Config.character_name(str(ch)) if ch != null and str(ch) != "" else "choosing..."])
 	return "\n".join(lines)
 
 
@@ -648,9 +762,22 @@ func _on_qr_loaded(result: int, code: int, _headers: PackedStringArray, body: Pa
 
 # --- helpers -------------------------------------------------------------------------------------
 
+static var _body_font: FontVariation = null
+
+
+## The running-text font (Fredoka SemiBold), shared by every label made with _label().
+static func body_font() -> Font:
+	if _body_font == null:
+		_body_font = FontVariation.new()
+		_body_font.base_font = BODY_FONT_FILE
+		_body_font.variation_opentype = { TextServerManager.get_primary_interface().name_to_tag("wght"): 600 }
+	return _body_font
+
+
 static func _label(size: int, color: Color, outline: int) -> Label:
 	var l: Label = Label.new()
 	var s: LabelSettings = LabelSettings.new()
+	s.font = body_font()
 	s.font_size = size
 	s.font_color = color
 	s.outline_size = outline
@@ -667,3 +794,17 @@ static func _qr_rect(size: int) -> TextureRect:
 	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	return r
+
+
+static func _button_box(fill: Color, border: Color) -> StyleBoxFlat:
+	var b: StyleBoxFlat = StyleBoxFlat.new()
+	b.bg_color = fill
+	b.border_color = border
+	b.set_border_width_all(4)
+	b.set_corner_radius_all(26)
+	b.content_margin_left = 40
+	b.content_margin_right = 40
+	b.shadow_color = Color(0, 0, 0, 0.45)
+	b.shadow_size = 1
+	b.shadow_offset = Vector2(0, 8)
+	return b

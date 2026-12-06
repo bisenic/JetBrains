@@ -80,14 +80,37 @@ function setup(seed = 3, enabledModes: ModeId[] = ['deathmatch'], autoStart = tr
 }
 
 describe('lobby and phases', () => {
-  it('never starts on its own: the lobby waits for the operator, and the results wait for the players', () => {
+  it('the lobby counts down once everybody is ready; the operator can start sooner; results wait for the players', () => {
     const t = setup(3, ['deathmatch'], false);
     const ada = t.enter('Ada');
-    t.enter('Bob');
-    t.tick(5000);
+    const bob = t.join('Bob');
+    t.tick(30_000);
+    expect(t.game.phase).toBe('attract'); // Bob has no fighter yet: no countdown
+    expect(t.game.phaseEndsAt).toBe(0);
+
+    const taken = t.last(bob.id, 'lobbyState')?.taken ?? [];
+    t.send(bob.id, 'pickCharacter', { id: data.event.enabledCharacters.find((c) => !taken.includes(c))! });
+    t.send(bob.id, 'ready', { ready: true });
+    t.tick();
+    expect(t.game.phaseEndsAt).toBe(t.now() + timings.lobbyCountdownMs);
+    expect(t.last(ada.id, 'phase')).toMatchObject({ phase: 'attract', endsAt: t.game.phaseEndsAt });
+
+    t.send(bob.id, 'ready', { ready: false }); // a change of heart stops it
+    t.tick();
+    expect(t.game.phaseEndsAt).toBe(0);
+    expect(t.last(ada.id, 'phase')).toMatchObject({ phase: 'attract', endsAt: 0 });
+
+    t.send(bob.id, 'ready', { ready: true });
+    t.tick(timings.lobbyCountdownMs - 500);
+    expect(t.game.phase).toBe('attract');
+    t.tick(1000);
+    expect(t.game.phase).toBe('playing'); // at zero the round starts by itself
+    t.game.toLobby(t.now());
     expect(t.game.phase).toBe('attract');
 
-    expect(t.game.start(t.now())).toBe(true);
+    t.send(ada.id, 'ready', { ready: true });
+    t.send(bob.id, 'ready', { ready: true });
+    expect(t.game.start(t.now())).toBe(true); // the operator does not have to wait for the countdown
     expect(t.game.phase).toBe('playing');
     expect(t.game.start(t.now())).toBe(false); // only from the lobby
     t.tick(roundSeconds * 1000 + 500);
