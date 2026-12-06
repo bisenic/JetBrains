@@ -217,8 +217,8 @@ HP 105 · speed 1.05 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `@` **Agent Whirlwind** | 1 / T2 | STACK ×2 | 6–10 per tick, 4 ticks | Air spins into a **tornado** 2.6 m around itself for 1 s. It hits everyone inside at once and then every 0.25 s, shoving them 0.4 m out each time. It moves with Air; no other shot until it ends. **Holding FIRE** spins out every loaded tornado back to back. |
-| Boost | `∞` **Agent Loop** | 1 / T3 | STACK ×1 | 7–11 per tick, 5 ticks | A bigger tornado (3.4 m, 1.25 s) that **pulls** enemies 0.5 m in on every tick instead. |
+| Base | `@` **Agent Whirlwind** | 1 / T2 | STACK ×2 | 5–8 per tick, 6 ticks | Air spins into a **tornado** 2.6 m around itself for about 2 s. It hits everyone inside at once and then every 0.34 s, shoving them 0.3 m out each time. It moves with Air; no other shot until it ends. **Holding FIRE** spins out every loaded tornado back to back. |
+| Boost | `∞` **Agent Loop** | 1 / T3 | STACK ×1 | 6–9 per tick, 7 ticks | A bigger tornado (3.4 m, about 2.3 s, a hit every 0.33 s) that **pulls** enemies 0.5 m in on every tick instead. |
 
 3D morph: a spinning funnel of wind rings, streaks and debris; the real radius glows on the floor.
 Air's `@` is the same drawing as Py's `@`: they belong to different characters, so it never matters.

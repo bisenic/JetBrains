@@ -72,7 +72,10 @@ func animate(delta: float) -> void:
 	_age += delta
 	match _shape:
 		"lambda", "safe_call":
-			_spinner.rotation.y = _age * 14.0
+			# Spin in world space, not relative to the flight direction: when the boomerang turns for home the
+			# spin (and the wind ribbons) carry on smoothly instead of jumping half a turn.
+			_spinner.rotation.y = _age * 14.0 - rotation.y
+			_update_wind(delta)
 		"go":
 			# Little hops while it runs.
 			_spinner.position.y = _ground_y + absf(sin(_age * 14.0)) * 0.18 * _scale
@@ -106,6 +109,77 @@ func _boomerang(wood: Color, owner_color: Color) -> void:
 	var band: MeshInstance3D = _box(Vector3(0.1, 0.05, 0.13), _mat(owner_color, 0.6))
 	band.position.y = 0.005
 	_spinner.add_child(band)
+	_wind_trail()
+
+
+## The boomerang cuts the air: every arm tip leaves a thin ribbon of pale air behind it, in world space, so the
+## ribbons trace the curls of the spin as it flies across the map. Each ribbon is widest and clearest right at the
+## tip and thins and fades out along its tail. Not glowing: plain translucent white, like moving air.
+const WIND_TRAIL_S: float = 0.24       ## how long a bit of cut air stays visible
+const WIND_WIDTH_M: float = 0.11       ## ribbon width at the tip (times the model scale)
+const WIND_ALPHA: float = 0.5
+const WIND_TIP_R: float = 0.45         ## arm tip distance from the elbow (model units)
+
+var _tips: Array[Node3D] = []
+var _trail_mesh: ImmediateMesh
+var _trail_points: Array = []          ## per tip: Array of [Vector3 world position, float age]
+
+
+func _wind_trail() -> void:
+	for side: float in [-1.0, 1.0]:
+		var tip: Node3D = Node3D.new()
+		tip.position = Vector3(cos(deg_to_rad(52.0)), 0.0, side * sin(deg_to_rad(52.0))) * WIND_TIP_R
+		_spinner.add_child(tip)
+		_tips.append(tip)
+		_trail_points.append([])
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_trail_mesh = ImmediateMesh.new()
+	var ribbons: MeshInstance3D = MeshInstance3D.new()
+	ribbons.mesh = _trail_mesh
+	ribbons.material_override = mat
+	ribbons.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ribbons.top_level = true  # drawn in world coordinates: the air stays where it was cut
+	add_child(ribbons)
+
+
+func _update_wind(delta: float) -> void:
+	if _trail_mesh == null or not is_inside_tree():
+		return
+	_trail_mesh.clear_surfaces()
+	for k: int in range(_tips.size()):
+		var points: Array = _trail_points[k]
+		for pt: Array in points:
+			pt[1] = float(pt[1]) + delta
+		while not points.is_empty() and float(points[0][1]) > WIND_TRAIL_S:
+			points.pop_front()
+		var now_pos: Vector3 = _tips[k].global_position
+		if not points.is_empty() and (points[-1][0] as Vector3).distance_to(now_pos) > 3.0:
+			points.clear()  # it was just placed (or snapped): no streak across the map
+		points.append([now_pos, 0.0])
+		if points.size() < 2:
+			continue
+		_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i: int in range(points.size()):
+			var pos: Vector3 = points[i][0]
+			var t: float = clampf(float(points[i][1]) / WIND_TRAIL_S, 0.0, 1.0)  # 0 at the tip, 1 at the tail
+			var a: Vector3 = points[maxi(i - 1, 0)][0]
+			var b: Vector3 = points[mini(i + 1, points.size() - 1)][0]
+			var along: Vector3 = b - a
+			along.y = 0.0
+			var across: Vector3 = Vector3(-along.z, 0.0, along.x).normalized() if along.length() > 0.0001 else Vector3.RIGHT
+			var half: float = WIND_WIDTH_M * _scale * 0.5 * (1.0 - t) * (0.6 + 0.4 * (1.0 - t))
+			var alpha: float = WIND_ALPHA * pow(1.0 - t, 1.6) * smoothstep(0.0, 0.06, t + 0.02)
+			var c: Color = Color(1.0, 1.0, 1.0, alpha)
+			_trail_mesh.surface_set_color(c)
+			_trail_mesh.surface_add_vertex(pos + across * half)
+			_trail_mesh.surface_set_color(c)
+			_trail_mesh.surface_add_vertex(pos - across * half)
+		_trail_mesh.surface_end()
 
 
 func _critter(owner_color: Color) -> void:

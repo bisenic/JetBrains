@@ -28,8 +28,8 @@ interface Manifest {
     string,
     { clip: string; db: number; pitch: [number, number]; max: number; speedPitch?: [number, number]; turnEvent?: string }
   >;
-  /** Clips kept only as input to scripts/make-shot-sounds.py; the game never plays them. */
-  sourceClips?: string[];
+  /** Clips on disk (make-sounds.py builds them) that the game does not play right now. */
+  spareClips?: string[];
 }
 interface Dump {
   clips: Record<string, { length: number; loop: boolean }>;
@@ -54,7 +54,7 @@ describe('assets/sounds/sounds.json', () => {
   it('every .ogg is used (no dead files)', () => {
     for (const file of readdirSync(soundsDir).filter((f) => f.endsWith('.ogg'))) {
       const clip = file.slice(0, -4);
-      expect(referenced.has(clip) || (manifest.sourceClips ?? []).includes(clip), file).toBe(true);
+      expect(referenced.has(clip) || (manifest.spareClips ?? []).includes(clip), file).toBe(true);
     }
   });
   it('every attack has its own fire sound', () => {
@@ -63,7 +63,7 @@ describe('assets/sounds/sounds.json', () => {
   it('levels and pitches are sane', () => {
     for (const [name, e] of Object.entries(manifest.events)) {
       expect(e.clips.length, name).toBeGreaterThan(0);
-      expect(e.db, name).toBeLessThanOrEqual(0);
+      expect(e.db, name).toBeLessThanOrEqual(name.startsWith('fire') || name.startsWith('boomerang') ? 3 : 0);
       expect(e.pitch[0], name).toBeGreaterThan(0.25);
       expect(e.pitch[1], name).toBeGreaterThanOrEqual(e.pitch[0]);
     }

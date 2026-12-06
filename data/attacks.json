@@ -71,12 +71,12 @@
     "geometry": { "type": "self" },
     "effect": { "id": "heal", "params": { "amount": 25, "teamRadiusM": 3 } } },
 
-  { "shape": "whirl", "name": "Agent Whirlwind", "symbol": "@", "character": "air", "slot": "base", "strokes": 1, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 1000,
-    "dmg": { "min": 6, "max": 10 },
-    "geometry": { "type": "spin", "radiusM": 2.6, "ticks": 4, "tickMs": 250 },
-    "effect": { "id": "whirlwind", "params": { "pushM": 0.4 } } },
-  { "shape": "loop", "name": "Agent Loop", "symbol": "∞", "character": "air", "slot": "boost", "strokes": 1, "tier": 3, "kind": "stack", "charges": 1, "intervalMs": 1250,
-    "dmg": { "min": 7, "max": 11 },
-    "geometry": { "type": "spin", "radiusM": 3.4, "ticks": 5, "tickMs": 250 },
+  { "shape": "whirl", "name": "Agent Whirlwind", "symbol": "@", "character": "air", "slot": "base", "strokes": 1, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 2040,
+    "dmg": { "min": 5, "max": 8 },
+    "geometry": { "type": "spin", "radiusM": 2.6, "ticks": 6, "tickMs": 340 },
+    "effect": { "id": "whirlwind", "params": { "pushM": 0.3 } } },
+  { "shape": "loop", "name": "Agent Loop", "symbol": "∞", "character": "air", "slot": "boost", "strokes": 1, "tier": 3, "kind": "stack", "charges": 1, "intervalMs": 2310,
+    "dmg": { "min": 6, "max": 9 },
+    "geometry": { "type": "spin", "radiusM": 3.4, "ticks": 7, "tickMs": 330 },
     "effect": { "id": "whirlwind", "params": { "pushM": -0.5 } } }
 ]

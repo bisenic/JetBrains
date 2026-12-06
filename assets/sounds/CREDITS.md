@@ -37,7 +37,13 @@ the raw files must not be shared on their own. Keep this repository private, or 
 |---|---|
 | `snake_hiss`, `trap_hiss` | Synthesized in `scripts/make-sounds.py` (band-passed noise with an envelope) |
 | `boomerang_turn` | `scripts/make-shot-sounds.py`: a reversed, pitched-up `swish_heavy_1` rising into a low `swish_light_2` flick |
-| `boomerang_whirr_loop` | `scripts/make-shot-sounds.py`: the swishes above laid in a 7-per-second loop over a band-passed air throb |
+| `boomerang_whirr_loop` | `scripts/make-shot-sounds.py`: the swishes above, 7 per second, with a synthesized air cut on every turn and an airy rush under it |
 | `snake_hiss_long`, `snake_hiss_loop` | `scripts/make-shot-sounds.py`: `snake_hiss` stretched (same pitch), longer tail; the loop is crossfaded and wobbles |
 | `bug_hit` | `scripts/make-shot-sounds.py`: a high-passed, pitched-up `hit_flesh_2` crack, a click and the start of `bug_squeak` |
-| `tornado_swell`, `tornado_swell_long` | `scripts/make-shot-sounds.py`: `tornado` sped to the spin's length with a soft start, a loud middle with an octave-down growl and a sub rumble under it, and a slow end |
+| `tornado_swell`, `tornado_swell_long` | `scripts/make-shot-sounds.py`: synthesized from noise (a roar in three bands swirling at the spin rate, a deep rumble, gusts and flung debris) with a slow swell in and out |
+
+## Picked by the team
+
+| Clips | Source |
+|---|---|
+| `laser_heat_ray`, `laser_heat_ray_loop` | Cut by `scripts/make-shot-sounds.py` from a "heat ray eyes" sound effect the team supplied (not in the repo). Its licence is unknown: check it, or replace the clip, before publishing the game. |
