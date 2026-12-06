@@ -27,6 +27,8 @@ const SlashView: GDScript = preload("res://scripts/slash_view.gd")
 const QuakeView: GDScript = preload("res://scripts/quake_view.gd")
 ## The cone attack whose ground stays broken (data/attacks.json `effect.id`).
 const EFFECT_QUAKE: String = "quake"
+## The cone attack that is drawn from its `fx: chain` arcs (FxLayer), not from its zone: Storm's lightning.
+const EFFECT_CHAIN: String = "chain"
 ## The `fx: stun` text the server sends for a knock-up; `value` = how long, in ms.
 const KNOCK_UP_TEXT: String = "Knock-up!"
 ## Flying shots as real objects (wood, stone, ice, a snake...) instead of the neon drawing.
@@ -175,6 +177,15 @@ func is_player(id: String) -> bool:
 	return names.has(id) or _players.has(id) or last_players.has(id)
 
 
+## Where a fighter or a bug stands on screen right now, or null when it is not on the field.
+func body_position(id: String) -> Variant:
+	if _players.has(id):
+		return (_players[id] as Node3D).position
+	if _enemies.has(id):
+		return (_enemies[id] as Node3D).position
+	return null
+
+
 ## Alive fighter positions, for the camera's zoom-to-fit.
 func focus_points() -> PackedVector3Array:
 	var pts: PackedVector3Array = PackedVector3Array()
@@ -312,6 +323,16 @@ func _render_projectiles(p0s: Dictionary, p1s: Dictionary, alpha: float, delta: 
 		var a: Dictionary = p0s[id]
 		var b: Dictionary = p1s.get(id, a)
 		var kind: String = Config.geometry_type(str(a.get("shape", "")))
+		if kind == "cone" and Config.effect_id(str(a.get("shape", ""))) == EFFECT_CHAIN:
+			# Nothing to draw here: only remember it, so its owner casts once.
+			if not _projectiles.has(id):
+				var cast: Node3D = Node3D.new()
+				add_child(cast)
+				_projectiles[id] = cast
+				var caster: CharacterView = _players.get(str(a.get("ownerId", "")))
+				if caster != null:
+					caster.play_cast()
+			continue
 		if kind == "beam" or kind == "spin" or kind == "cone":
 			_render_zone(id, kind, a, b, alpha, delta)
 			continue

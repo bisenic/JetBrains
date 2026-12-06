@@ -129,7 +129,11 @@ export type TrapType = (typeof TRAP_TYPES)[number];
 export const PLAYER_STATES = ['alive', 'dead', 'shielded'] as const;
 export type PlayerState = (typeof PLAYER_STATES)[number];
 
-export const FX_TYPES = ['hit', 'ko', 'perfect', 'fizzle', 'pickup', 'reflect', 'heal', 'stun'] as const;
+/**
+ * `chain` = one arc of Storm's lightning: it starts at `playerId` (the fighter or bug it jumps from) and lands
+ * at `x`/`z`.
+ */
+export const FX_TYPES = ['hit', 'ko', 'perfect', 'fizzle', 'pickup', 'reflect', 'heal', 'stun', 'chain'] as const;
 export type FxType = (typeof FX_TYPES)[number];
 
 export const GLYPH_MAX_STROKES = 3;

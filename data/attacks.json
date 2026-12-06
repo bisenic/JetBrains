@@ -46,12 +46,12 @@
 
   { "shape": "braces", "name": "Callback Bolts", "symbol": "{}", "character": "storm", "slot": "base", "strokes": 2, "tier": 2, "kind": "burst", "charges": 6, "intervalMs": 150,
     "dmg": { "min": 4, "max": 7 },
-    "geometry": { "type": "projectile", "rangeM": 14, "radiusM": 0.45, "speedMps": 24 },
-    "effect": { "id": "chain", "params": { "jumpM": 2, "dmgFactor": 0.5 } } },
+    "geometry": { "type": "cone", "rangeM": 8, "coneDeg": 40 },
+    "effect": { "id": "chain", "params": { "jumpM": 3, "dmgFactor": 0.5 } } },
   { "shape": "dollar", "name": "Template Storm", "symbol": "$", "character": "storm", "slot": "boost", "strokes": 2, "tier": 3, "kind": "burst", "charges": 10, "intervalMs": 120,
     "dmg": { "min": 5, "max": 8 },
-    "geometry": { "type": "projectile", "rangeM": 15, "radiusM": 0.5, "speedMps": 24 },
-    "effect": { "id": "chain", "params": { "jumpM": 2, "dmgFactor": 0.5 } } },
+    "geometry": { "type": "cone", "rangeM": 9, "coneDeg": 40 },
+    "effect": { "id": "chain", "params": { "jumpM": 3.5, "dmgFactor": 0.5 } } },
 
   { "shape": "sigma", "name": "SELECT SUM()", "symbol": "Σ", "character": "grip", "slot": "base", "strokes": 1, "tier": 1, "kind": "stack", "charges": 2, "intervalMs": 1000,
     "dmg": { "min": 18, "max": 28 },

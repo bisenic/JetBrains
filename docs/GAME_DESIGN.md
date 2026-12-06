@@ -183,8 +183,8 @@ HP 85 · speed 1.15 · maxLoaded 1 clip
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `{}` **Callback Bolts** | 2 / T2 | BURST ×6, hold = 150 ms | 4–7 each | Lightning bolts. Each hit **chains** to a second enemy within 2 m for half damage. |
-| Boost | `$` **Template Storm** | 2 / T3 | BURST ×10, hold = 120 ms | 5–8 each | Bigger bolts with the same chain effect. |
+| Base | `{}` **Callback Bolts** | 2 / T2 | BURST ×6, hold = 150 ms | 4–7 each | **Chain lightning.** Each bolt strikes the nearest enemy in a 40° cone, 8 m, at once (no projectile), then jumps to **every** enemy within 3 m of that target for half damage. Rock and walls block it. |
+| Boost | `$` **Template Storm** | 2 / T3 | BURST ×10, hold = 120 ms | 5–8 each | Bigger bolts: 9 m, and they jump 3.5 m. |
 
 3D morph: cyan `{ }` crackling lightning.
 Tip: *"WebStorm: Alt+Enter on a string → convert to template literal."*

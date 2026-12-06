@@ -253,6 +253,8 @@ export interface EffectContext {
   stealCharge(from: Fighter, to: Fighter): boolean;
   /** Alive teammates of the owner (never the owner; empty in a free for all). */
   alliesOf(ownerId: string): Fighter[];
+  /** Nothing solid (rock, a placed wall) between the two points. */
+  lineOfSight(ax: number, az: number, bx: number, bz: number): boolean;
   /** Body radius in metres (scaled). */
   radiusOf(fighter: Fighter): number;
   /** Returns the damage actually dealt. */

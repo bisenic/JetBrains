@@ -15,8 +15,8 @@ const WHITE: Color = Color("#ffffff")
 const CYAN: Color = Color("#4ae3ff")
 const ORANGE: Color = Color("#ff8a1f")
 
-const LaserView: GDScript = preload("res://scripts/laser_view.gd")
 ## The bomb blast (Ferris's `&`): two stylized explosions from Binbun3D's CC0 pack, played together.
+const LaserView: GDScript = preload("res://scripts/laser_view.gd")
 const BLAST_BURST: PackedScene = preload("res://vfx/explosions/effects/vfx_burst_explosion_01.tscn")
 const BLAST_AIR: PackedScene = preload("res://vfx/explosions/effects/vfx_air_explosion_00.tscn")
 ## How wide each one is at scale 1 (m, measured), so it can be sized to the attack's blast radius.
@@ -24,6 +24,17 @@ const BLAST_BURST_RADIUS_M: float = 5.0
 const BLAST_AIR_RADIUS_M: float = 2.7
 ## The fireball sits at chest height, the shockwave ring on the floor.
 const BLAST_AIR_Y: float = 1.0
+
+## Storm's chain lightning (`fx: chain`): the zap from Binbun3D's CC0 Electric FX pack, laid between two bodies.
+const ZAP: PackedScene = preload("res://vfx/electric/effects/vfx_zap_lightning_01.tscn")
+## Both ends of an arc are at chest height.
+const ZAP_Y: float = 1.0
+## The pack's zap lasts 1.4 s; Storm fires several a second.
+const ZAP_SPEED: float = 2.0
+## The flash on the ground under whoever is struck, against the pack's 4 m one.
+const ZAP_IMPACT_SCALE: float = 0.55
+## An arc that starts nowhere we can see (its source already left the field) comes down from the sky.
+const ZAP_SKY_M: float = 6.0
 
 ## Set by main.gd. Used only to tell a person's KO from a Bug Swarm bug being squashed (`playerId` = "bug12").
 var world: WorldView
@@ -38,6 +49,7 @@ func _ready() -> void:
 	laser.call("setup", Color.WHITE, {})
 	laser.call("update_beam", Vector3(0.0, -200.0, 0.0), Vector3(3.0, -200.0, 0.0), 1.0)
 	laser.call("release")  # it removes itself
+	_bolt(Vector3(0.0, -200.0, 0.0), Vector3(3.0, -200.0, 0.0), false)  # and for Storm's lightning
 
 
 func on_fx(d: Dictionary) -> void:
@@ -78,6 +90,8 @@ func on_fx(d: Dictionary) -> void:
 			_pop(text if text != "" else "reflected!", pos, CYAN, 90, false)
 		Protocol.FX_PICKUP:
 			_pop(text if text != "" else "power-up!", pos, YELLOW, 90, false)
+		Protocol.FX_CHAIN:
+			_arc(d)
 		_:
 			if text != "":
 				_pop(text, pos, WHITE, 90, false)
@@ -133,6 +147,54 @@ func _explosion(scene: PackedScene, pos: Vector3, size: float) -> void:
 	add_child(e)
 	e.connect("finished", e.queue_free)
 	e.call("play")
+
+
+## One arc of Storm's chain lightning: from the body it starts at (`playerId`: Storm, or the target it jumps
+## from) to where it lands. Only an arc that starts at a person lights the ground: a swarm can take many at once.
+func _arc(d: Dictionary) -> void:
+	var to: Vector3 = Vector3(float(d.get("x", 0.0)), ZAP_Y, float(d.get("z", 0.0)))
+	var id: String = str(d.get("playerId", "")) if d.get("playerId") != null else ""
+	var source: Variant = world.body_position(id) if world != null else null
+	if source == null:
+		_bolt(to + Vector3.UP * ZAP_SKY_M, to, false)
+		return
+	_bolt((source as Vector3) + Vector3.UP * ZAP_Y, to, world.is_player(id))
+
+
+## A lightning bolt from `from` to `to`, with a flash on the ground under `to`. Played once, then removed.
+func _bolt(from: Vector3, to: Vector3, lit: bool) -> void:
+	var span: Vector3 = from - to
+	var length: float = span.length()
+	if length < 0.05:
+		return
+	var zap: Node3D = ZAP.instantiate() as Node3D
+	zap.set("autoplay", false)
+	zap.set("one_shot", true)
+	# The pack's bolt stands on its origin and reaches up its +y: that axis goes from where it lands back to its start.
+	var up: Vector3 = span / length
+	var side: Vector3 = up.cross(Vector3.UP)
+	side = side.normalized() if side.length() > 0.01 else Vector3.RIGHT
+	zap.basis = Basis(side, up, side.cross(up))
+	zap.position = to
+	add_child(zap)
+	for part: String in ["Zap", "ZapExtra"]:
+		var p: GPUParticles3D = zap.get_node(part) as GPUParticles3D
+		var mesh: CylinderMesh = (p.draw_pass_1 as CylinderMesh).duplicate() as CylinderMesh  # shared by every zap
+		mesh.height = length
+		p.draw_pass_1 = mesh
+		p.position.y = length * 0.5
+		p.visibility_aabb = AABB(Vector3(-1.5, -length * 0.5 - 0.5, -1.5), Vector3(3.0, length + 1.0, 3.0))
+	# The flash stays flat on the ground under the target, whatever way the bolt came in.
+	var ground: Transform3D = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * ZAP_IMPACT_SCALE), Vector3(to.x, 0.06, to.z))
+	for part: String in ["ZapImpact", "ZapStreaks"]:
+		(zap.get_node(part) as Node3D).global_transform = ground
+	(zap.get_node("VFXOmniLightBB") as Node3D).visible = lit
+	for c: Node in zap.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	zap.set("speed_scale", ZAP_SPEED)
+	zap.connect("finished", zap.queue_free)
+	zap.call("play")
 
 
 ## A puff of dust (and, for a blast or a KO, clods of dirt) where something hit: lit by the sun, no glow.
