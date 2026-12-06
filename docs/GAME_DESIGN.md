@@ -149,7 +149,7 @@ HP 150 · speed 0.8 · maxLoaded 2
 
 | | Shape | Strokes / tier | Type | Damage | Effect |
 |-|-------|----------------|------|--------|--------|
-| Base | `&` **Borrow Bomb** | 1 / T2 | STACK ×2 | 20–30 | A **slow thrown bomb** (8 m/s, half the speed of most shots). It **explodes** where it stops: on a hit, at max range (10 m) or against an obstacle, and every enemy within 2.2 m takes the full damage. Easy to dodge, so it is best into a crowd. |
+| Base | `&` **Borrow Bomb** | 1 / T2 | STACK ×2 | 14–21 | A **slow thrown bomb** (8 m/s, half the speed of most shots). It **explodes** where it stops: on a hit, at max range (10 m) or against an obstacle, and every enemy within 2.2 m takes the full damage. Easy to dodge, so it is best into a crowd. |
 | Boost | `?` **Try Operator** | 2 / T3 | STACK ×1 | 0 + reflect | For 2 s, the **next projectile that hits Ferris is reflected** back to its owner at full damage. |
 
 3D morph: orange `&` becomes a snapping crab claw.

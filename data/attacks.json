@@ -18,7 +18,7 @@
     "effect": { "id": "none", "params": {} } },
 
   { "shape": "amp", "name": "Borrow Bomb", "symbol": "&", "character": "ferris", "slot": "base", "strokes": 1, "tier": 2, "kind": "stack", "charges": 2, "intervalMs": 600,
-    "dmg": { "min": 20, "max": 30 },
+    "dmg": { "min": 14, "max": 21 },
     "geometry": { "type": "projectile", "rangeM": 10, "radiusM": 0.6, "speedMps": 8 },
     "effect": { "id": "explode", "params": { "blastM": 2.2 } } },
   { "shape": "try", "name": "Try Operator", "symbol": "?", "character": "ferris", "slot": "boost", "strokes": 2, "tier": 3, "kind": "stack", "charges": 1, "intervalMs": 500,
