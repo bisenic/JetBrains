@@ -1,5 +1,6 @@
 import { decodeGlyph, pathLength, type Stroke } from '../glyph';
 import { GLYPH_MAX_STROKES, type Glyph, type ShapeId } from '../protocol';
+import { decoyTemplates } from './decoys';
 import { cloudMatch, makeCloud, weightSum, type Cloud } from './qpoint';
 
 export { checkDrawing, isTooSmall, type CanvasSize, type DrawingRejection, type DrawingRules } from './drawing';
@@ -31,7 +32,7 @@ export interface ScoreResult {
 export interface Recognizer {
   /**
    * How well `glyph` matches `targetShape`. Capped at `otherShapeCap` when it is closer to another of
-   * `characterShapes`. A glyph with too many strokes, too few points or no templates to compare with
+   * `characterShapes`, and a fizzle when it is closer to one of the target's decoys (`decoys.ts`). A glyph with too many strokes, too few points or no templates to compare with
    * scores 0 and fizzles.
    */
   score(glyph: Glyph, targetShape: ShapeId, characterShapes: readonly ShapeId[], options: ScoreOptions): ScoreResult;
@@ -71,6 +72,11 @@ export interface RecognizerTuning {
   curveMismatch: number;
   /** Straightness difference that costs nothing: a normal hand wobble. */
   curveSlack: number;
+  /**
+   * A decoy (`decoys.ts`) only turns a drawing into a fizzle when it is closer than the target by at least this
+   * RMS distance, so a borderline real drawing keeps its score.
+   */
+  decoyMargin: number;
 }
 
 export const DEFAULT_TUNING: Readonly<RecognizerTuning> = {
@@ -83,6 +89,7 @@ export const DEFAULT_TUNING: Readonly<RecognizerTuning> = {
   tiltsDeg: [-10, 10],
   curveMismatch: 0.6,
   curveSlack: 0.03,
+  decoyMargin: 0.005,
 };
 
 /** RMS distance -> 0..100 (whole numbers). */
@@ -146,25 +153,45 @@ function toSample(glyph: Glyph, tuning: Readonly<RecognizerTuning>, tiltDeg = 0)
 
 const REJECTED: ScoreResult = { score: 0, fizzle: true };
 
-export function createRecognizer(templates: TemplateSet, tuning: Partial<RecognizerTuning> = {}): Recognizer {
+let builtInDecoys: TemplateSet | undefined;
+/** The decoys of `decoys.ts`, built once per process. */
+function defaultDecoys(): TemplateSet {
+  builtInDecoys ??= decoyTemplates();
+  return builtInDecoys;
+}
+
+/**
+ * `decoys`: per shape, drawings that must NOT count as that shape (default: `decoys.ts`). A drawing closer to
+ * one of them than to its target fizzles. Pass `{}` for none.
+ */
+export function createRecognizer(
+  templates: TemplateSet,
+  tuning: Partial<RecognizerTuning> = {},
+  decoys: TemplateSet = defaultDecoys(),
+): Recognizer {
   const settings: RecognizerTuning = { ...DEFAULT_TUNING, ...tuning };
   const weights = weightSum(settings.points);
-  const samples = new Map<ShapeId, Sample[]>();
-  for (const [shape, glyphs] of Object.entries(templates) as [ShapeId, Glyph[] | undefined][]) {
-    const built = (glyphs ?? [])
-      .flatMap((glyph) => [0, ...settings.tiltsDeg].map((degrees) => toSample(glyph, settings, degrees)))
-      .filter((s): s is Sample => s !== null);
-    if (built.length > 0) samples.set(shape, built);
-  }
+  const build = (set: TemplateSet): Map<ShapeId, Sample[]> => {
+    const out = new Map<ShapeId, Sample[]>();
+    for (const [shape, glyphs] of Object.entries(set) as [ShapeId, Glyph[] | undefined][]) {
+      const built = (glyphs ?? [])
+        .flatMap((glyph) => [0, ...settings.tiltsDeg].map((degrees) => toSample(glyph, settings, degrees)))
+        .filter((s): s is Sample => s !== null);
+      if (built.length > 0) out.set(shape, built);
+    }
+    return out;
+  };
+  const samples = build(templates);
+  const decoySamples = build(decoys);
 
   /**
    * Smallest RMS distance (plus the stroke and curve penalties) from `candidate` to any sample of `shape`, or `limit`
    * when none is closer. Each $Q match gets the largest raw distance that could still win, so hopeless
    * samples are abandoned early.
    */
-  const nearest = (candidate: Sample, shape: ShapeId, limit: number): number => {
+  const nearest = (candidate: Sample, shape: ShapeId, limit: number, pool = samples): number => {
     let best = limit;
-    for (const sample of samples.get(shape) ?? []) {
+    for (const sample of pool.get(shape) ?? []) {
       const curve = Math.max(0, Math.abs(sample.straightness - candidate.straightness) - settings.curveSlack);
       const penalty =
         settings.strokeMismatch * Math.abs(sample.strokes - candidate.strokes) + settings.curveMismatch * curve;
@@ -184,6 +211,10 @@ export function createRecognizer(templates: TemplateSet, tuning: Partial<Recogni
 
       const target = nearest(candidate, targetShape, Infinity);
       let score = easeScore(distanceToScore(target, settings), options.ease);
+      // Closer to something it must not be (a mirrored `λ`, a straight `~`, `( )` for `{ }`...): a fizzle.
+      if (nearest(candidate, targetShape, target, decoySamples) < target - settings.decoyMargin) {
+        score = Math.min(score, Math.max(0, options.fizzleBelow - 1));
+      }
       for (const other of characterShapes) {
         if (other === targetShape) continue;
         // Only a sample strictly closer than the target matters.

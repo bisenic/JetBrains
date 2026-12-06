@@ -17,7 +17,12 @@ const normal: ScoreOptions = {
   otherShapeCap: event.scoring.otherShapeCap,
 };
 
-const templates = syntheticTemplates(1, 5);
+/** 5 per shape, or one per way of drawing it (base + variants) when there are more. */
+const perShape = (shape: ShapeId): number => Math.max(5, synthetics(shape).length);
+const allTemplates = syntheticTemplates(1, Math.max(...SHAPE_IDS.map(perShape)));
+const templates = Object.fromEntries(
+  SHAPE_IDS.map((shape) => [shape, allTemplates[shape].slice(0, perShape(shape))]),
+) as Record<ShapeId, Glyph[]>;
 const recognizer = createRecognizer(templates);
 /** Fresh hand-drawn variants, never seen as templates. */
 const candidates = syntheticTemplates(2, 10);
@@ -128,7 +133,9 @@ describe('recognizer: synthetic templates', () => {
     const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
     const fizzled = scores.filter((score) => score < normal.fizzleBelow).length / scores.length;
     expect(mean).toBeGreaterThan(75);
-    expect(fizzled).toBeLessThan(0.05);
+    // 6%, not 5%: the decoys (decoys.ts) make `{ }` and `~` deliberately stricter, and at this much tilt and
+    // stretch a few of them start to look like `( )` or a straight line (3 of 360 more than without decoys).
+    expect(fizzled).toBeLessThan(0.06);
   });
 
   it.each(SHAPE_IDS)('%s: new hand-drawn variants are recognized', (shape) => {
@@ -308,5 +315,83 @@ describe('easeScore', () => {
     expect(easeScore(100, 0.7)).toBe(100);
     expect(easeScore(60, 0.7)).toBeGreaterThan(60);
     expect(easeScore(50, 0.7)).toBeLessThan(easeScore(70, 0.7));
+  });
+});
+
+/** Playtest reports: drawings that passed but must not, and real ones that must keep passing. */
+describe('recognizer: decoys (committed templates, real event settings)', () => {
+  const fromFiles = createRecognizer(loadTemplates(DATA_DIR));
+  const live: ScoreOptions = { ...normal, ease: event.scoring.ease };
+  const pt = (x: number, y: number): { x: number; y: number } => ({ x, y });
+  const seg = (...c: [number, number][]): Stroke =>
+    c.flatMap(([x, y], i) => {
+      if (i === 0) return [pt(x, y)];
+      const [px, py] = c[i - 1] as [number, number];
+      return Array.from({ length: 20 }, (_, s) => pt(px + ((x - px) * (s + 1)) / 20, py + ((y - py) * (s + 1)) / 20));
+    });
+  const bow = (cx: number, rx: number, from: number, to: number): Stroke =>
+    Array.from({ length: 25 }, (_, i) => {
+      const a = ((from + ((to - from) * i) / 24) * Math.PI) / 180;
+      return pt(cx + rx * Math.cos(a), 0.5 + 0.5 * Math.sin(a));
+    });
+  const wave = (amp: number): Stroke => Array.from({ length: 41 }, (_, i) => pt(i / 40, 0.5 - amp * Math.sin((2 * Math.PI * i) / 40)));
+  const passRate = (form: Stroke[], shape: ShapeId, shapes: ShapeId[], seed: number): number => {
+    const random = seededRandom(seed);
+    const runs = Array.from({ length: 20 }, () =>
+      fromFiles.score(encodeGlyph(place(vary(form, random, HAND_DRAWN), 300, 40, 20)), shape, shapes, live),
+    );
+    return runs.filter((r) => !r.fizzle).length / runs.length;
+  };
+
+  const kodee: ShapeId[] = ['lambda', 'safe_call'];
+  it.each([
+    ['mirrored λ', [seg([0.8, 0], [0.2, 1]), seg([0.5, 0.5], [0.8, 1])]],
+    ['mirrored λ with a hook', [seg([0.85, 0.05], [0.7, 0], [0.15, 1]), seg([0.48, 0.45], [0.85, 1])]],
+    ['λ turned upside down', [seg([0.8, 1], [0.2, 0]), seg([0.5, 0.5], [0.8, 0])]],
+    ['X', [seg([0.1, 0], [0.9, 1]), seg([0.7, 0.1], [0.2, 0.95])]],
+    ['lopsided X', [seg([0.2, 0], [0.8, 1]), seg([0.9, 0.2], [0.1, 0.8])]],
+  ] as [string, Stroke[]][])('Kodee: %s is not a λ', (_, form) => {
+    expect(passRate(form, 'lambda', kodee, 3)).toBe(0);
+  });
+
+  it('Py: a straight line (flat or sloped) is not a `~`, a gentle wave is', () => {
+    for (const form of [[seg([0, 0.5], [1, 0.5])], [seg([0, 0.6], [1, 0.4])], [wave(0.02)]]) {
+      expect(passRate(form, 'tilde', ['tilde', 'at'], 4)).toBeLessThanOrEqual(0.05);
+    }
+    expect(passRate([wave(0.08)], 'tilde', ['tilde', 'at'], 4)).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('Storm: `( )` and `[ ]` are not `{ }`', () => {
+    const forms: Stroke[][] = [
+      [bow(0.35, 0.2, 90, 270), bow(0.65, 0.2, -90, 90)],
+      [bow(0.2, 0.15, 90, 270), bow(0.8, 0.15, -90, 90)],
+      [seg([0.35, 0], [0.2, 0], [0.2, 1], [0.35, 1]), seg([0.65, 0], [0.8, 0], [0.8, 1], [0.65, 1])],
+    ];
+    for (const form of forms) expect(passRate(form, 'braces', ['braces', 'dollar'], 5)).toBeLessThanOrEqual(0.05);
+  });
+
+  it('Grip: `[` and `C` are not `Σ`, a Σ with a shallow middle point is', () => {
+    for (const form of [[seg([0.8, 0], [0.1, 0], [0.1, 1], [0.85, 1])], [seg([0.9, 0.1], [0.15, 0], [0.15, 1], [0.9, 0.9])]]) {
+      expect(passRate(form, 'sigma', ['sigma', 'empty_set'], 6)).toBe(0);
+    }
+    expect(passRate([seg([0.8, 0], [0.1, 0], [0.4, 0.5], [0.1, 1], [0.85, 1])], 'sigma', ['sigma', 'empty_set'], 6)).toBe(1);
+  });
+
+  it('Gopher: `<-` passes however the head and shaft are drawn', () => {
+    const shaft = seg([0.02, 0.5], [1, 0.5]);
+    const styles: Stroke[][] = [
+      [seg([0, 0.5], [0.35, 0.2]), seg([0, 0.5], [0.35, 0.8]), shaft],
+      [seg([1, 0.5], [0, 0.5], [0.35, 0.2]), seg([0, 0.5], [0.35, 0.8])],
+      [seg([0.4, 0.35], [0, 0.5], [0.4, 0.65]), shaft],
+      [seg([0.3, 0.05], [0, 0.5], [0.3, 0.95]), shaft],
+      [seg([0.3, 0.1], [0, 0.55], [0.38, 0.75]), seg([0.02, 0.55], [1, 0.3])],
+    ];
+    for (const form of styles) expect(passRate(form, 'chan', ['chan', 'go'], 7)).toBe(1);
+  });
+
+  it('real drawings of every shape still pass', () => {
+    for (const shape of SHAPE_IDS) {
+      for (const form of synthetics(shape)) expect(passRate(form, shape, [shape], 8), shape).toBeGreaterThanOrEqual(0.9);
+    }
   });
 });

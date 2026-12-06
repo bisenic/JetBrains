@@ -47,6 +47,29 @@ const questionHook = (): Stroke => join(arc(0.35, 0.25, 0.2, 0.2, 180, 450), lin
 const chevron = (x: number, width: number, height: number): Stroke =>
   line([x, 0], [x + width, height / 2], [x, height]);
 
+/**
+ * A rounded `{` (or `}` when `tip` > `back`): hook at the top, straight down, a point at `tip` in the middle,
+ * straight down again, hook at the bottom. `bulge` pushes the middle point further out.
+ */
+function curlyBrace(tip: number, back: number, bulge: number): Stroke {
+  const dir = Math.sign(back - tip);
+  const spine = tip + (back - tip) * 0.55;
+  const t = tip - dir * bulge;
+  return line(
+    [back, 0.02],
+    [spine + dir * 0.04, 0.03],
+    [spine, 0.1],
+    [spine, 0.38],
+    [spine - dir * 0.04, 0.46],
+    [t, 0.5],
+    [spine - dir * 0.04, 0.54],
+    [spine, 0.62],
+    [spine, 0.9],
+    [spine + dir * 0.04, 0.97],
+    [back, 0.98],
+  );
+}
+
 /** A coiled `@`: small inner ring, a tail, then the big outer loop. */
 const atSign = (): Stroke =>
   join(arc(0.5, 0.5, 0.15, 0.15, 0, -360), line([0.65, 0.5], [0.66, 0.66], [0.8, 0.66]), arc(0.5, 0.5, 0.38, 0.38, 25, -290));
@@ -120,6 +143,10 @@ export const SYNTHETIC_VARIANTS: Readonly<Partial<Record<ShapeId, Stroke[][]>>> 
     [line([0.2, 0.33], [0, 0.5], [0.2, 0.67]), line([0.02, 0.5], [1, 0.5])], // small head, long shaft
     [line([0.5, 0.05], [0, 0.5], [0.5, 0.95]), line([0.05, 0.5], [0.9, 0.5])], // big head
     [line([1, 0.5], [0, 0.5], [0.32, 0.22], [0, 0.5], [0.32, 0.78])], // one stroke: shaft, then both barbs
+    [line([0, 0.5], [0.35, 0.2]), line([0, 0.5], [0.35, 0.8]), line([0.02, 0.5], [1, 0.5])], // each barb on its own
+    [line([1, 0.5], [0, 0.5], [0.35, 0.2]), line([0, 0.5], [0.35, 0.8])], // shaft into one barb, then the other
+    [line([0.4, 0.35], [0, 0.5], [0.4, 0.65]), line([0.02, 0.5], [1, 0.5])], // narrow head
+    [line([0.3, 0.05], [0, 0.5], [0.3, 0.95]), line([0.02, 0.5], [1, 0.5])], // wide, flat head
   ],
   shr: [
     [chevron(0, 0.45, 0.6), chevron(0.55, 0.45, 0.6)], // flat chevrons
@@ -128,6 +155,7 @@ export const SYNTHETIC_VARIANTS: Readonly<Partial<Record<ShapeId, Stroke[][]>>> 
   ],
   tilde: [
     [Array.from({ length: 33 }, (_, i) => p(i / 32, 0.5 - 0.22 * Math.sin((2 * Math.PI * i) / 32)))], // big waves
+    [Array.from({ length: 33 }, (_, i) => p(i / 32, 0.5 - 0.075 * Math.sin((2 * Math.PI * i) / 32)))], // gentle waves
   ],
   bang: [
     [line([0.44, 0], [0.44, 1]), line([0.56, 0], [0.56, 1])], // bars close together
@@ -137,8 +165,11 @@ export const SYNTHETIC_VARIANTS: Readonly<Partial<Record<ShapeId, Stroke[][]>>> 
     [line([0.2, 0], [0.2, 1]), line([0.8, 0], [0.8, 1])],
     [line([0.1, 0], [0.1, 1]), line([0.9, 0], [0.9, 1])], // almost as far apart as they are tall
   ],
+  // Always with the pointy middle and the hooked ends: plain `( )` must NOT be a brace (see decoys.ts).
   braces: [
-    [arc(0.35, 0.5, 0.2, 0.5, 270, 90), arc(0.65, 0.5, 0.2, 0.5, -90, 90)], // rounded, like ( )
+    [curlyBrace(0.06, 0.32, 0), curlyBrace(0.94, 0.68, 0)], // rounded hooks
+    [curlyBrace(0.2, 0.4, 0), curlyBrace(0.8, 0.6, 0)], // narrow, close together
+    [curlyBrace(0.02, 0.35, 0.08), curlyBrace(0.98, 0.65, 0.08)], // big middle point
   ],
   sigma: [
     [line([0.85, 0.08], [0.1, 0], [0.55, 0.5], [0.1, 1], [0.9, 0.92])], // slanted bars
