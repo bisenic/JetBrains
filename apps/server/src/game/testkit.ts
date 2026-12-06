@@ -1,6 +1,7 @@
 import type { AttackGeometry, CharacterId, FxPayload, GameData, Glyph, ServerToScreen, ShapeId } from '@sb/shared';
 import { loadData } from '../data';
 import { mulberry32 } from './math';
+import { TEST_ARENA } from './testArena';
 import type { Fighter } from './types';
 import { World } from './world';
 
@@ -10,15 +11,16 @@ import { World } from './world';
 export const realData: GameData = loadData();
 /**
  * What the simulation tests run on: the real data, but one drawing = the attack's own `charges`
- * (`ammoMultiplier` 1), so their counts read like attacks.json. world.test.ts covers the multiplier itself.
+ * (`ammoMultiplier` 1), so their counts read like attacks.json (world.test.ts covers the multiplier itself),
+ * and the fixed test arena instead of the map in data/event.json.
  */
 export const data: GameData = {
   ...realData,
-  event: { ...realData.event, drawing: { ...realData.event.drawing, ammoMultiplier: 1 } },
+  event: { ...realData.event, arena: TEST_ARENA, drawing: { ...realData.event.drawing, ammoMultiplier: 1 } },
 };
 export const GLYPH: Glyph = { strokes: [[0, 0, 255, 255]] };
 export const STEP_MS = 50;
-/** A line across the arena that is clear of every obstacle in data/event.json. */
+/** A line across the test arena that is clear of every obstacle. */
 export const LANE_Z = -9;
 
 /** An attack's geometry, checked to be of the expected type (tests read the same numbers the server does). */

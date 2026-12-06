@@ -338,10 +338,21 @@ export const eventSchema = z.strictObject({
     /** Speed of a character with `speed: 1.0`. */
     moveSpeedMps: z.number().positive(),
     playerRadiusM: z.number().positive(),
-    /** Solid: block movement and projectiles. `kind` only tells the screen what to draw. */
-    obstacles: z.array(arenaShape.extend({ kind: z.enum(['rock', 'hill', 'wall', 'tree']) })),
+    /**
+     * Solid: block movement and projectiles. `kind` only tells the screen what to draw. A `cliff` is drawn by
+     * nothing: it is the solid part of a big model listed in `scenery` (one model may need several shapes).
+     */
+    obstacles: z.array(arenaShape.extend({ kind: z.enum(['rock', 'hill', 'wall', 'tree', 'cliff']) })),
     /** Blocks movement only: shots fly over it. */
     water: z.array(arenaShape),
+    /**
+     * Models the screen draws at a fixed spot (the server ignores them): `model` is a file under
+     * assets/models/terrain without ".glb" ("maze/maze_L_01"), turned `yawDeg` around the up axis.
+     * Written by scripts/make-arena.ts together with their `cliff` obstacles.
+     */
+    scenery: z
+      .array(z.strictObject({ model: text, x: z.number(), z: z.number(), yawDeg: z.number().optional() }))
+      .optional(),
   }),
 });
 export type EventConfig = z.infer<typeof eventSchema>;

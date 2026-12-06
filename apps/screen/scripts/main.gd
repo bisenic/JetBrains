@@ -16,7 +16,7 @@ extends Node3D
 ##   --mute                   start with sound off (M toggles it; see sound_layer.gd)
 
 ## Camera tilt below the horizon (Brawl Stars style). Fixed: the camera only moves and zooms, never rotates.
-const PITCH_DEG: float = 40.0
+const PITCH_DEG: float = 70.0
 const FOV_DEG: float = 38.0
 ## Share of the screen the framed content may use (1 = edge to edge). Vertical is tighter so the
 ## timer at the top does not sit on the back edge of the arena.
